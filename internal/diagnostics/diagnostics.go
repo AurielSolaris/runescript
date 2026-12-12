@@ -115,11 +115,11 @@ const (
 	TypeArgs            Code = "TYPE-025" // wrong type arguments, e.g. Signal<Error>
 	TypeStructLit       Code = "TYPE-026" // a struct literal with a missing, unknown, or repeated field
 	TypeRecursiveStruct Code = "TYPE-027" // a struct that contains itself by value
-	TypeNoZeroValue     Code = "TYPE-028" // `T x;` for a type without a zero value
 	RunNoMountTarget    Code = "RUN-009"  // dom.renderApp found no element
 	RunDOMValue         Code = "RUN-010"  // a {{ }} value an attribute cannot take
 	RunIndex            Code = "RUN-011"  // an array index out of range, or pop of an empty array
 	RunShift            Code = "RUN-012"  // a shift count outside 0 to the width minus 1
+	RunNullValue        Code = "RUN-013"  // an operation requires a non-null value
 
 	// Warnings. A warning does not stop a program from running unless
 	// warnings are treated as errors (-Werror).

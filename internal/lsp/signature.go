@@ -130,7 +130,7 @@ func (a *analysis) callSignatures(call *ast.CallExpr) []signatureInformation {
 		return []signatureInformation{signature(declSig(decl), labels(decl.Params))}
 	}
 	if nf := info.Natives[call]; nf != nil {
-		return nativeSignatures(call.Pkg.Name, nf, stdlib.Lookup(nf.Package))
+		return nativeSignatures(nativeQualifier(call, nf), nf, stdlib.Lookup(nf.Package))
 	}
 	if ext := info.Externs[call]; ext != nil {
 		return []signatureInformation{signature(externSig(ext), labels(ext.Decl.Params))}
@@ -160,6 +160,13 @@ func nativeSignatures(qual string, first *stdlib.Func, pkg *stdlib.Package) []si
 	return sigs
 }
 
+func nativeQualifier(call *ast.CallExpr, f *stdlib.Func) string {
+	if call.Pkg != nil {
+		return call.Pkg.Name
+	}
+	return stdlib.Lookup(f.Package).Qualifier
+}
+
 func incompleteSignatures(a *analysis, tokens []lexer.Token, open int) []signatureInformation {
 	name := tokens[open-1].Text
 	if name == "trace" {
@@ -170,6 +177,10 @@ func incompleteSignatures(a *analysis, tokens []lexer.Token, open int) []signatu
 	}
 	if open >= 3 && tokens[open-2].Kind == lexer.Dot {
 		q := tokens[open-3].Text
+		if open >= 5 && tokens[open-4].Kind == lexer.Dot {
+			name = q + "." + name
+			q = tokens[open-5].Text
+		}
 		for _, u := range a.file.Uses {
 			if qualifier(u) != q {
 				continue

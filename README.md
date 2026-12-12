@@ -45,8 +45,8 @@ protected int main() {
   the entry point `protected int main()`, whose result is the exit status
 - Nested functions, prototypes, function types (`int(int, int)`), callbacks, and lambdas (`(int a) => a * 2`)
 - `int`/`sint`, `uint`, `bool`, `string`, `void`
-- Variables, `=`, `+= -= *= /= %=`, `++`/`--`; `int n;` starts at the zero
-  value (there is no `null`); shadowing in nested blocks, with a warning
+- Variables, `=`, `+= -= *= /= %=`, `++`/`--`; `int n;` starts at `int.null` and `n.isNull` checks
+  for absence. Shadowing in nested blocks produces a warning
 - Arithmetic, comparison, and logical operators
 - `if`/`else if`/`else`, `while`, `for`, `break`, `continue`, `return`
 - `trace(...)`
@@ -207,37 +207,57 @@ directory. Run a category with `go run ./bench/rsbench run`, `size`,
 `compile`, or `diag`, and check correctness with `go run ./bench/rsbench
 verify`.
 
-Measured on 2026-11-24 with RuneScript v0.7.0-dev, Go 1.25.11, and Node.js
-24.16.0 on Windows x64. Timings are medians of five runs. Runtime rows
-use small inputs and include process startup. The empty program shows
-the startup cost for each runner.
+The runtime suite was rerun on Linux x64 with Go 1.27.4, Bun 1.4.5
+for both JavaScript columns, and TypeScript 0.9.7.0. Timings are medians
+of three runs on small inputs with one warm-up per case. Process startup
+is included. The empty program measures startup for each runner.
 
-| | RS-VM | RS-JS | TS |
+| Workload (ms) | RS-VM | RS-JS | TS |
 |---|---:|---:|---:|
-| Empty program (ms) | 635.7 | 86.9 | 84.5 |
-| Three-body simulation, 100k steps (ms) | 1,978.3 | 161.5 | 92.5 |
-| Merge sort, 50k integers (ms) | 1,670.4 | 169.6 | 107.4 |
-| Matrix multiply, 64×64 float64 (ms) | 918.3 | 131.3 | 92.3 |
-| Recursive Fibonacci, n = 24 (ms) | 681.5 | 100.6 | 83.1 |
-| Throw and catch 20k errors (ms) | 727.6 | 134.2 | 347.6 |
-| Empty program, minified + gzip (bytes) | – | 4,862 | 20 |
-| Compile a 2,000-function file (ms) | – | 948.1 | 1,894.9 |
+| Empty program | 6.0 | 17.9 | 4.7 |
+| Three-body simulation, 100k steps | 1,483.0 | 98.2 | 24.9 |
+| Merge sort, 50k integers | 1,013.3 | 93.7 | 34.6 |
+| Matrix multiply, 64×64 float64 | 243.5 | 50.0 | 17.8 |
+| Recursive Fibonacci, n = 24 | 40.9 | 21.0 | 15.7 |
+| Throw and catch 20k errors | 61.4 | 45.7 | 26.4 |
+| Integer division and remainder | 473.9 | 242.1 | 24.1 |
+
+The 2,000-function compiler workload took 130.6 ms for RuneScript's
+check and JS build and 1,402.6 ms for TypeScript's check and emit
+(medians of five runs). The empty generated module measured 5,206 bytes
+after minification and gzip. The TypeScript output measured 20 bytes.
+
+### rcat vs GNU cat
+
+[`rcat`](examples/rcat.rsc) reimplements core `cat` behavior in RuneScript
+with binary-safe streaming. Run `go run ./bench/rsbench rcat` to reproduce
+the comparison. The runner verifies each output against the original bytes
+before timing either program.
+
+| Workload | RuneScript rcat (ms) | GNU cat 9.12 (ms) |
+|---|---:|---:|
+| 4 KiB cached file | 8.765 | 1.667 |
+| 16 MiB cached file | 651.582 | 5.421 |
+| 4 MiB piped stdin | 313.748 | 3.977 |
+
+Medians of ten runs on Linux x64, including startup and draining the stdout
+pipe. The RuneScript CLI was built before timing.
 
 ### Compiler stages
 
 The in-process benchmarks below measure JavaScript generation with source
 maps off. Times include IR verification and exclude process startup and
-output writes. Values are medians of five runs on Windows x64 with Go
-1.25.11 and an Intel Core Ultra 7 155H.
+output writes. Values are medians of five runs on Linux x64 with Go 1.27.4 and an
+Intel Core Ultra 7 155H.
 
-| Workload | Before (ms) | After (ms) |
-| --- | ---: | ---: |
-| 2,000 functions, mostly unused | 56.7 | 45.0 |
-| 2,000 functions, all used | 67.2 | 45.5 |
-| 101 files | 5.0 | 4.2 |
+| Workload | Load + parse (ms) | Check (ms) | Lower (ms) | Verify + emit JS (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 2,000 functions, mostly unused | 46.8 | 12.5 | 8.3 | 28.4 |
 
-On the mostly unused workload, IR lowering also fell from 20.8 ms to
-15.0 ms. Source maps remain opt-in with `--source-map`.
+Source maps remain opt-in with `--source-map`. Verify and emit JS with
+maps took 47.3 ms on the same fixture. In separate scalar tests, the
+opt-in register VM ran the loop in 99 ms versus 176 ms for closures,
+and the direct-call workload in 146 ms versus 220 ms.
 
 ```sh
 go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
@@ -251,10 +271,10 @@ stylesheet, with syntax highlighting disabled and no browser JavaScript.
 
 | Builder | Median build (ms) | HTML + CSS (bytes) | Gzip (bytes) |
 | --- | ---: | ---: | ---: |
-| RuneScript | 37.7 | 2,212 | 1,172 |
-| Astro 7.3.8 | 3,291.9 | 2,028 | 1,126 |
+| RuneScript | 7.1 | 2,212 | 1,171 |
+| Astro 7.3.8 | 1,295.3 | 2,028 | 1,124 |
 
-Measured on Windows x64 with Go 1.25.11 and Node.js 24.16.0. Nine timed
+Measured on Linux x64 with Go 1.27.4 and Bun 1.4.5. Three timed
 builds per tool include process startup and writes to fresh output
 directories. Run `go run ./bench/rsbench web-docs` to reproduce this
 [two-page comparison](bench/README.md#static-markdown-benchmark).
@@ -264,10 +284,10 @@ RuneScript compiles the stylesheet in Go. Astro uses its Sass pipeline.
 
 | Builder with SCSS | Median build (ms) | HTML + CSS (bytes) | Gzip (bytes) |
 | --- | ---: | ---: | ---: |
-| RuneScript | 41.5 | 2,496 | 1,327 |
-| Astro 7.3.8 | 3,589.0 | 2,264 | 1,260 |
+| RuneScript | 7.3 | 2,496 | 1,328 |
+| Astro 7.3.8 | 1,342.5 | 2,264 | 1,260 |
 
-Run `go run ./bench/rsbench web-docs -scss` to reproduce the nine-sample
+Run `go run ./bench/rsbench web-docs -scss -runs 3` to reproduce the
 comparison. It keeps syntax highlighting and browser JavaScript disabled.
 The [enhanced docs example](examples/static-docs/#optional-syntax-highlighting-and-copy-buttons)
 uses the same native styles and adds build-time highlighting and a
@@ -278,25 +298,30 @@ its payload and mount time with hand-written JavaScript. The two-page
 payload counts identical runtime and CSS assets once. Mount timings use
 a fake DOM and exclude browser layout and paint.
 
-On the two-page sample with Node.js 24.16, these were the gzipped
+On the two-page sample with Bun 1.4.5, these were the gzipped
 JavaScript and CSS totals, excluding HTML.
 
 | Build | First page | Both pages |
 | --- | ---: | ---: |
 | Hand-written JavaScript and CSS | 399 B | 700 B |
-| Standalone RuneScript modules | 11,739 B | 23,483 B |
-| RuneScript web build with inline CSS | 11,687 B | 12,784 B |
-| RuneScript web build with CSS extraction | 11,796 B | 12,864 B |
+| Standalone RuneScript modules | 12,371 B | 24,746 B |
+| RuneScript web build with inline CSS | 12,159 B | 13,281 B |
+| RuneScript web build with CSS extraction | 12,267 B | 13,358 B |
 
-Sharing the runtime cut the two-page payload by about 45%. Extracting CSS
-reduced the first page's own gzipped JavaScript from 1,093 B to 1,064 B.
-The separate stylesheet increased the combined payload by 80 B on this
-sample.
+Sharing the runtime cut the two-page payload by about 46%. Extracting CSS
+reduced the first page's own gzipped JavaScript from 1,117 B to 1,087 B.
+The separate stylesheet increased the combined payload by 77 B. Median
+mounts took 71 ns for hand-written JavaScript, 212 ns with inline CSS,
+and 198 ns with extracted CSS across three runs of 100,000 mounts.
 
 See [`bench/README.md`](bench/README.md) for the methodology, commands
 that generate full reports, and instructions for adding a benchmark.
 
 ## Examples
+
+[`rcat`](examples/rcat.rsc) is a command-line utility written entirely in
+RuneScript. Run `runescript run examples/rcat.rsc file.txt` to copy a file
+or pipe input into it. It supports `-` for stdin, `-u`, and `--`.
 
 [`examples/`](examples/README.md) has programs for every feature: the
 basics, `std:string`, callbacks and lambdas, a prime counter, a
@@ -315,7 +340,7 @@ graphics bindings.
 - [Language specification](docs/LANGUAGE_SPEC.md): grammar and rules, with each rule's implementation status
 - [Standard library: std:string](docs/guide/10-std-string.md)
 - [Text and lists: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
-- [No null, no any, no generics](docs/guide/17-no-null-any-generics.md)
+- [Typed nulls, concrete types, and generics](docs/guide/17-no-null-any-generics.md)
 - [Numbers in depth: widths, literals, bits, std:math](docs/guide/18-numbers.md)
 - [Structs](docs/guide/19-structs.md)
 - [Classes](docs/guide/24-classes.md)

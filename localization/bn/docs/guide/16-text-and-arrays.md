@@ -349,4 +349,4 @@ protected int main() {
 > JavaScript-এর `extern` ফাংশনে অ্যারে পাঠানো। `main` কমান্ড-লাইন আর্গুমেন্ট নিতে
 > পারে না; `process.args()` ব্যবহার করুন ([অধ্যায় ২০](20-files-and-input.md))।
 
-পরবর্তী: [`null` নেই, `any` নেই, জেনেরিক নেই](17-no-null-any-generics.md)
+পরবর্তী: [টাইপযুক্ত null, নির্দিষ্ট টাইপ এবং জেনেরিক](17-no-null-any-generics.md)

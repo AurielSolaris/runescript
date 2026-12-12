@@ -28,7 +28,22 @@ with their JavaScript helper modules instead of here.
 | [`temperatures.rsc`](temperatures.rsc) | `float`, `float32`, and checked conversions such as `(int) f` and `(float) "98.6"` |
 | [`errors.rsc`](errors.rsc) | `throw`, `try`/`catch`/`finally`, error types, and catching a runtime error |
 | [`wordcount.rsc`](wordcount.rsc) | A text report: `Array<T>`, `char` callbacks, `+`, `$"…"`, and `string.split`/`fields`/`map`/`join` |
+| [`rcat.rsc`](rcat.rsc) | A binary-safe `rcat` using stream reads and writes |
 | [`brainfuck.rsc`](brainfuck.rsc) | A Brainfuck interpreter with 32,768 cells: `std:fs`, `std:io`, `std:process`, structs, `Array<uint8>`. Programs to run are in [`bf/`](bf/): `hello.bf`, `alphabet.bf`, `cat.bf`, `rot13.bf` |
+
+## rcat
+
+```sh
+runescript run examples/rcat.rsc first.txt second.txt
+printf 'from stdin\n' | runescript run examples/rcat.rsc first.txt - second.txt
+```
+
+With no operands, the program copies stdin. Use `-` to read stdin at a
+particular point, and `--` before a filename that starts with a dash.
+It accepts `-u` and writes each chunk immediately. Input errors go to
+stderr and set exit status 1 while later operands are still processed.
+
+## Programs that produce diagnostics
 
 These two are **rejected on purpose**. Run them with `check` to see the
 diagnostics:

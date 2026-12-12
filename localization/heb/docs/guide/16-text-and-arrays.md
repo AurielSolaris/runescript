@@ -395,6 +395,6 @@ protected int main() {
 > והעברת מערכים לפונקציות `extern` של JavaScript. `main` לא יכולה לקבל ארגומנטים
 > משורת הפקודה; השתמשו ב-`process.args()` ([פרק 20](20-files-and-input.md)).
 
-הבא: [בלי `null`, בלי `any`, בלי גנריות](17-no-null-any-generics.md)
+הבא: [ערכי null מטופסים, טיפוסים קונקרטיים וגנריקה](17-no-null-any-generics.md)
 
 </div>

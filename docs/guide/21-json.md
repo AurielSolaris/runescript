@@ -218,9 +218,10 @@ protected int main() {
   (U+FFFD), because RuneScript strings are always valid UTF-8.
 - **Strict JSON only.** No comments, trailing commas, single quotes, or
   leading zeros. Arrays and objects can nest 1,000 deep.
-- **`json.Value` has no zero value**, so `json.Value v;` is an error; give
-  it a value. Values can't be compared with `==` or passed to `trace`
-  directly; trace `json.stringify(v)`.
+- **`json.Value v;` starts at `json.Value.null`.** Check for an absent value
+  with `v.isNull`. A present value returned by `json.nullValue()` represents
+  JSON null, which you can check with `json.isNull(v)`. Use
+  `trace(json.stringify(v))` to display a present JSON value.
 - **Both targets agree.** The interpreter and the JavaScript target use the
   same parser, so a text is accepted or rejected, and every error reads,
   the same way on both.

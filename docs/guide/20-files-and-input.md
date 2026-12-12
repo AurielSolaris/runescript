@@ -202,6 +202,30 @@ protected int main() {
 }
 ```
 
+### Binary streams
+
+Use `std:io` to copy raw data a chunk at a time. Each read takes a positive
+byte limit. A short chunk can arrive before EOF, and an empty array marks
+EOF. Read and write failures throw an `Error`.
+
+| Function | Behavior |
+|---|---|
+| `io.stream.read(int limit)` | Reads up to `limit` bytes from stdin as `Array<uint8>` |
+| `io.stream.write(Array<uint8> bytes)` | Writes the bytes to stdout |
+| `io.stream.open(string path)` | Opens a file and returns an `io.Reader` |
+| `io.stream.read(io.Reader reader, int limit)` | Reads the next chunk from the file |
+| `io.stream.close(io.Reader reader)` | Closes the reader. Closing it again succeeds. Reading from a closed reader throws an error. |
+
+Copied handles share one position and close together. Close a file reader
+in a `finally` block to release it promptly. The runtime closes any
+remaining readers when the program exits.
+
+The [`rcat` example](../../examples/rcat.rsc) streams files and stdin to
+stdout. See the [comparison with GNU cat](../../README.md#rcat-vs-gnu-cat).
+When embedding generated JavaScript, supply `stdoutBytes(bytes)`
+to `run()` to receive binary output as a `Uint8Array`. Running the
+generated module directly wires this to standard output.
+
 ## Paths
 
 `std:path` has the functions of Node.js's `path` module, written for

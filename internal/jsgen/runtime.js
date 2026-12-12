@@ -67,7 +67,7 @@ function createRuntime() {
     return e;
   };
   // FAULTS are the error types of runtime errors that can be caught.
-  const FAULTS = { [CODES.overflow]: "RangeError", [CODES.divideByZero]: "RangeError", [CODES.nativeFailed]: "Error", [CODES.externThrew]: "Error", [CODES.noMountTarget]: "Error", [CODES.index]: "RangeError", [CODES.shift]: "RangeError" };
+  const FAULTS = { [CODES.overflow]: "RangeError", [CODES.divideByZero]: "RangeError", [CODES.nativeFailed]: "Error", [CODES.externThrew]: "Error", [CODES.noMountTarget]: "Error", [CODES.index]: "RangeError", [CODES.shift]: "RangeError", [CODES.nullValue]: "TypeError" };
 
   // at returns the file, line, and column of a call site.
   const at = (site) => {
@@ -364,7 +364,13 @@ function createRuntime() {
   // so less is called in the same order on both targets; the copy
   // replaces a's contents only when sorting finishes.
   function asort(a, less, site) {
-    const cmp = less === null ? (x, y) => x < y : less === strLess ? strLess : (x, y) => less(x, y, site);
+    const cmp = less === null || less === strLess
+      ? (x, y) => {
+          requireValue(x, site);
+          requireValue(y, site);
+          return less === null ? x < y : strLess(x, y);
+        }
+      : (x, y) => requireValue(less(x, y, site), site);
     const work = a.slice();
     msort(work, new Array(work.length), 0, work.length, cmp);
     a.length = 0;
@@ -397,9 +403,10 @@ function createRuntime() {
   // comparable: numbers (NaN equals nothing), strings, bools, chars,
   // structs, and objects (by identity).
   function structEq(a, b) {
+    if (a === null || b === null) return a === b;
     for (const k in a) {
       const x = a[k], y = b[k];
-      if (typeof x === "object" && !(x instanceof Obj) ? !structEq(x, y) : x !== y) return false;
+      if (x !== null && typeof x === "object" && !(x instanceof Obj) ? !structEq(x, y) : x !== y) return false;
     }
     return true;
   }
@@ -446,6 +453,13 @@ function createRuntime() {
     throw unwind(e, site);
   }
 
+  function requireValue(value, site) {
+    if (value === null) fail(CODES.nullValue, site, "operation requires a non-null value");
+    return value;
+  }
+
+  const showNullable = (value, format) => value === null ? "null" : format(value);
+
   function trace(...args) {
     sink(args.map(String).join(" "));
   }
@@ -462,7 +476,17 @@ function createRuntime() {
 
   // native calls a standard library function. Its failures become runtime
   // errors, and integer results are range-checked like the interpreter's.
+  const nativeCallback = (fn, site) => (value) => requireValue(fn(value, site), site);
+
+  function checkNativeArg(value, site) {
+    requireValue(value, site);
+    if (Array.isArray(value)) {
+      for (const item of value) checkNativeArg(item, site);
+    }
+  }
+
   function native(site, name, result, impl, ...args) {
+    for (const arg of args) checkNativeArg(arg, site);
     let r;
     try {
       r = impl(...args);
@@ -1804,21 +1828,20 @@ function createRuntime() {
   //@end
 
   //@section io
-  // Standard input is read in chunks of bytes; inBuf[inPos..] are the bytes
+  // Standard input is read in chunks of bytes; host.input.buf[host.input.pos..] are the bytes
   // read but not used yet.
   const RED = "\x1b[31m", YELLOW = "\x1b[33m", RESET = "\x1b[0m";
-  let inBuf = new Uint8Array(0), inPos = 0, inEnd = false;
   // more makes a byte available, reporting false at the end of the input.
   function more() {
-    while (inPos >= inBuf.length) {
-      if (inEnd) return false;
+    while (host.input.pos >= host.input.buf.length) {
+      if (host.input.end) return false;
       const chunk = host.readStdin();
       if (chunk === null || chunk.length === 0) {
-        inEnd = true;
+        host.input.end = true;
         return false;
       }
-      inBuf = chunk;
-      inPos = 0;
+      host.input.buf = chunk;
+      host.input.pos = 0;
     }
     return true;
   }
@@ -1828,11 +1851,11 @@ function createRuntime() {
     const parts = [];
     let total = 0;
     while (more()) {
-      const nl = inBuf.indexOf(10, inPos);
-      const end = nl === -1 ? inBuf.length : nl + 1;
-      parts.push(inBuf.subarray(inPos, end));
-      total += end - inPos;
-      inPos = end;
+      const nl = host.input.buf.indexOf(10, host.input.pos);
+      const end = nl === -1 ? host.input.buf.length : nl + 1;
+      parts.push(host.input.buf.subarray(host.input.pos, end));
+      total += end - host.input.pos;
+      host.input.pos = end;
       if (nl !== -1) break;
     }
     const out = new Uint8Array(total);
@@ -1857,8 +1880,8 @@ function createRuntime() {
     readAll() {
       const parts = [];
       while (more()) {
-        parts.push(inBuf.subarray(inPos));
-        inPos = inBuf.length;
+        parts.push(host.input.buf.subarray(host.input.pos));
+        host.input.pos = host.input.buf.length;
       }
       const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
       let at = 0;
@@ -1868,7 +1891,33 @@ function createRuntime() {
       }
       return decodeUTF8(out);
     },
-    readByte: () => (more() ? inBuf[inPos++] : -1),
+    streamReadInput(limit) {
+      if (limit <= 0) throw new Fault("ArgumentError", "byte count must be positive");
+      let available;
+      try {
+        available = more();
+      } catch (e) {
+        throw new Fault("Error", "cannot read standard input");
+      }
+      if (!available) return [];
+      const input = host.input;
+      const end = Math.min(input.pos + limit, input.buf.length);
+      const bytes = Array.from(input.buf.subarray(input.pos, end));
+      input.pos = end;
+      return bytes;
+    },
+    streamWrite(bytes) {
+      if (host.stdoutBytes === null) throw new Fault("Error", "binary standard output needs run({ stdoutBytes })");
+      try {
+        host.stdoutBytes(Uint8Array.from(bytes));
+      } catch (e) {
+        throw new Fault("Error", "cannot write standard output");
+      }
+    },
+    streamOpen: (path) => fs.openRead(path),
+    streamReadFile: (reader, limit) => fs.readChunk(reader, limit),
+    streamClose: (reader) => fs.close(reader),
+    readByte: () => (more() ? host.input.buf[host.input.pos++] : -1),
     atEnd: () => !more(),
   };
   std.io = io;
@@ -1951,6 +2000,27 @@ function createRuntime() {
     return out;
   }
   const fs = {
+    openRead(path) {
+      mustFile("open", path);
+      const fd = attempt("open", path, () => nodeFs().openSync(path, "r"));
+      const reader = { path, fd };
+      host.fileReaders.add(reader);
+      return reader;
+    },
+    readChunk(reader, limit) {
+      if (reader.fd === null) fsFail("read", reader.path, "reader is closed");
+      if (limit <= 0) throw new Fault("ArgumentError", "byte count must be positive");
+      const data = new Uint8Array(Math.min(limit, 65536));
+      const n = attempt("read", reader.path, () => nodeFs().readSync(reader.fd, data, 0, data.length, null));
+      return Array.from(data.subarray(0, n));
+    },
+    close(reader) {
+      if (reader.fd === null) return;
+      const fd = reader.fd;
+      reader.fd = null;
+      host.fileReaders.delete(reader);
+      attempt("close", reader.path, () => nodeFs().closeSync(fd));
+    },
     readFile(path) {
       mustFile("read", path);
       return decodeUTF8(attempt("read", path, () => nodeFs().readFileSync(path)));
@@ -3471,6 +3541,7 @@ function createRuntime() {
   //       (or console.log) and console.error
   //   trace(line)  receives each line of standard output, when stdout is
   //       not given
+  //   stdoutBytes(bytes)  receives raw Uint8Array output from io.stream.write
   //   stdin()      returns the next chunk of standard input as a
   //       Uint8Array, or null at its end (default: no input)
   //   args, env    command-line arguments (an array of strings) and
@@ -3489,6 +3560,9 @@ function createRuntime() {
     const stderr = options.stderr ?? lineWriter((line) => console.error(line));
     host = {
       stdout, stderr,
+      stdoutBytes: options.stdoutBytes ?? null,
+      fileReaders: new Set(),
+      input: { buf: new Uint8Array(0), pos: 0, end: false },
       readStdin: options.stdin ?? (() => null),
       args: options.args ?? [],
       env: options.env ?? {},
@@ -3502,12 +3576,17 @@ function createRuntime() {
     depth = 0;
     fatal = false;
     try {
-      return program.main(program.entrySite);
+      return requireValue(program.main(program.entrySite), program.entrySite);
     } catch (e) {
       throw e instanceof RSError ? report(e) : e;
     } finally {
       depth = 0;
       fatal = false;
+      for (const reader of host.fileReaders) {
+        try { host.fs.closeSync(reader.fd); } catch (e) {}
+        reader.fd = null;
+      }
+      host.fileReaders.clear();
       if (stdout.flush) stdout.flush();
       if (stderr.flush) stderr.flush();
     }
@@ -3517,7 +3596,7 @@ function createRuntime() {
     addI, subI, mulI, divI, modI, addU, subU, mulU, divU, modU, arN, arW, ga, shift,
     f32str, cast, isNaN: Number.isNaN, isFinite: Number.isFinite,
     newError, thrown, caught, isA, fatal: () => fatal,
-    enter, leave, unwind, trace, native, RSError, run, aget, aset, aupd, apop, ainsert, aremove, aslice, aindex, areverse, asort, strLess, withField, structEq, Obj, fupd,
+    enter, leave, unwind, trace, native, nativeCallback, requireValue, showNullable, RSError, run, aget, aset, aupd, apop, ainsert, aremove, aslice, aindex, areverse, asort, strLess, withField, structEq, Obj, fupd,
     //@section extern
     ext,
     //@end

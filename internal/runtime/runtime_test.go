@@ -2,13 +2,16 @@ package runtime_test
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/runtime"
+	"github.com/AurielSolaris/runescript/stdlib"
 )
 
 func run(t *testing.T, src string) (string, int, error) {
@@ -19,6 +22,56 @@ func run(t *testing.T, src string) (string, int, error) {
 		t.Fatalf("compile errors: %v", diags)
 	}
 	return out.String(), code, err
+}
+
+func TestNestedCallArguments(t *testing.T) {
+	src := []byte(`package p;
+use "std:string";
+
+public int record(int n) { trace(n); return n; }
+public int pair(int a, int b) { return a * 10 + b; }
+public int fail() { throw new Error("argument failed"); }
+
+protected int main() {
+    int(int, int) f = pair;
+    int value = f(record(1), f(record(2), record(3)));
+    trace(value);
+    try {
+        value = f(record(4), f(fail(), record(5)));
+    } catch (Error e) {
+        trace(e.message);
+    } finally {
+        trace(pair(6, 7));
+    }
+    int found = pair(record(8), string.indexFunc("ab", (char c) => pair((int) c, 0) == 980));
+    trace(found);
+    return 0;
+}
+`)
+	info, diags := driver.Check(src)
+	if len(diags) != 0 {
+		t.Fatalf("check: %v", diags)
+	}
+	p := ir.Lower(info)
+	if err := ir.Verify(p); err != nil {
+		t.Fatal(err)
+	}
+	const want = "1\n2\n3\n33\n4\nargument failed\n67\n8\n81\n"
+	for _, engine := range []struct {
+		name string
+		run  func(*ir.Program, *stdlib.Env) (int, error)
+	}{
+		{"tree", runtime.RunEnv},
+		{"compiled", runtime.RunCompiledEnv},
+	} {
+		t.Run(engine.name, func(t *testing.T) {
+			var out strings.Builder
+			code, err := engine.run(p, stdlib.NewEnv(&out, io.Discard, nil, nil))
+			if err != nil || code != 0 || out.String() != want {
+				t.Fatalf("output %q, exit %d, error %v", out.String(), code, err)
+			}
+		})
+	}
 }
 
 func TestPrograms(t *testing.T) {

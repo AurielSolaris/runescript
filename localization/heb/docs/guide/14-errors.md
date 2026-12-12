@@ -114,6 +114,7 @@ protected int main() {
 | `ASX-RUN-003`: חלוקה של מספר שלם באפס | `RangeError` |
 | `ASX-RUN-004`: פונקציה של הספרייה הסטנדרטית נכשלה | `Error` |
 | `ASX-RUN-006`: המרה נכשלה | `RangeError` או `TypeError` |
+| `ASX-RUN-013`: הפעולה דורשת ערך קיים | `TypeError` |
 
 </div>
 

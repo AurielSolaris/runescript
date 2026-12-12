@@ -87,7 +87,7 @@ func (a *analysis) describeIdent(n *ast.Ident, parent, grand node) string {
 			case info.Callees[p] != nil:
 				return code(funcSig(info.Callees[p]))
 			case info.Natives[p] != nil:
-				return a.nativeText(p.Pkg.Name, info.Natives[p])
+				return a.nativeText(nativeQualifier(p, info.Natives[p]), info.Natives[p])
 			case info.Externs[p] != nil:
 				return code(externSig(info.Externs[p]))
 			case info.Builtins[p] != "":
@@ -113,6 +113,11 @@ func (a *analysis) describeIdent(n *ast.Ident, parent, grand node) string {
 		}
 	case *ast.SelectorExpr:
 		if n == p.Name {
+			if call, ok := grand.(*ast.CallExpr); ok && call.Callee == p {
+				if nf := info.Natives[call]; nf != nil {
+					return a.nativeText(nativeQualifier(call, nf), nf)
+				}
+			}
 			if f := info.QualRefs[p]; f != nil {
 				return code(funcSig(f))
 			}

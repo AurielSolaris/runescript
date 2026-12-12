@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -43,6 +43,11 @@ if (typeof document !== "undefined") run();
 }
 const rawSources = pages.map(({title, message}) => rawModule(title, message));
 const [rawHome, rawAbout] = rawSources;
+const rawModules = pages.map((page, index) => {
+  const file = join(root, page.name + "-hand.mjs");
+  writeFileSync(file, rawSources[index]);
+  return pathToFileURL(file);
+});
 const rawCSS = ".card { padding: 24px; background-color: #edf4ff; color: #183454; border-radius: 12px; }\n";
 const shared = readdirSync(join(root, "extracted/__runescript"));
 const runtimes = shared.filter(name => name.startsWith("runtime-"));
@@ -75,7 +80,7 @@ console.log(JSON.stringify({
 }, null, 2));
 
 const modules = await Promise.all(pages.map((page, index) => Promise.all([
-  import("data:text/javascript," + encodeURIComponent(rawSources[index])),
+  import(rawModules[index]),
   import(pathToFileURL(join(root, "inline/__runescript/pages", page.entry))),
   import(pathToFileURL(join(root, "extracted/__runescript/pages", page.entry))),
   import(pathToFileURL(join(root, singleBundle(page)))),

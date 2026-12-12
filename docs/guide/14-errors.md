@@ -104,6 +104,7 @@ you can catch:
 | `ASX-RUN-003`: integer division by zero | `RangeError` |
 | `ASX-RUN-004`: a standard library function failed | `Error` |
 | `ASX-RUN-006`: a conversion failed | `RangeError` or `TypeError` |
+| `ASX-RUN-013`: an operation needs a present value | `TypeError` |
 
 ```actionscript
 package main;

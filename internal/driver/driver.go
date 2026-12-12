@@ -42,6 +42,8 @@ type Input struct {
 	Stderr io.Writer
 	Args   []string
 	Color  bool
+
+	RegisterVM bool // opt in to the experimental register engine
 }
 
 // WarningPolicy controls warnings. Warnings are only reported for programs
@@ -161,7 +163,11 @@ func RunInput(in Input, out io.Writer) (int, []*diagnostics.Diagnostic, error) {
 	}
 	env := stdlib.NewEnv(out, stderr, in.Stdin, in.Args)
 	env.Color = in.Color
-	code, err := runtime.RunCompiledEnv(p, env)
+	run := runtime.RunCompiledEnv
+	if in.RegisterVM {
+		run = runtime.RunRegisterEnv
+	}
+	code, err := run(p, env)
 	return code, nil, err
 }
 

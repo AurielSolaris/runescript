@@ -1,8 +1,18 @@
-0 0 0 0 0 0 [] false 0
-Point{x: 0, y: 0}
-Point{x: 0, y: 0} [] 0 0 false 0
-1 0
-1 1
+true true
+false 0
+false 5
+true true
+null null false false
+true true
+true true true
+true false true
+true true true
+false Point{x: null, y: 0} true
+true true
+TypeError 13
+operation requires a non-null value
+13
+13
 n 0
 n 1
 n 2

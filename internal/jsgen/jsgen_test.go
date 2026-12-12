@@ -55,8 +55,8 @@ protected int main() {
 	// Single operations use the int32/uint32 helpers; nested ones compute
 	// wide intermediates with $ga (OQ-NUM-01), checking only the outermost
 	// result against the type.
-	for _, want := range []string{"$mulU(a, b,", "$divU(a, b,", "$modU(a, b,", "x = $addI(x, 4,", "$subI(0, x,",
-		`$ga("*", a, b, "w",`, `$ga("-", 0, x, "w",`, `, "i", `, `, "u", `} {
+	for _, want := range []string{"$mulU($requireValue(a,", "$divU($requireValue(a,", "$modU($requireValue(a,", "x = $addI($requireValue(x,", "$subI(0, $requireValue(x,",
+		`$ga("*", $requireValue(a,`, `$ga("-", 0, $requireValue(x,`, `"w",`, `, "i", `, `, "u", `} {
 		if !strings.Contains(body, want) {
 			t.Errorf("generated code lacks %q:\n%s", want, body)
 		}

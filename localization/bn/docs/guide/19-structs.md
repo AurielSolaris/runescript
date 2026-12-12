@@ -55,8 +55,7 @@ protected int main() {
 - একটি ফিল্ড যেকোনো মান-টাইপের হতে পারে: সংখ্যা, `bool`, `string`, `char`, অ্যারে, ফাংশন,
   এরর, এবং অন্য স্ট্রাক্ট।
 - একটি স্ট্রাক্ট লিটারাল প্রতিটি ফিল্ডের নাম দেয়: লিটারালে কোনো ডিফল্ট নেই। মান ছাড়া
-  ঘোষিত একটি স্ট্রাক্ট ভেরিয়েবল, `Point p;`, প্রতিটি ফিল্ড তার শূন্য মানে রেখে শুরু হয়
-  ([অধ্যায় ৩](03-types-and-variables.md))।
+  `Point p;` ঘোষণা `Point.null` দিয়ে শুরু হয়।
 
 ## একটি স্ট্রাক্ট তৈরি
 
@@ -158,35 +157,24 @@ protected int main() {
 ([অধ্যায় ১২](12-packages-and-files.md)): `geom.Point p = geom.Point{x: 1, y: 2};`।
 স্ট্রাক্টটি `public` হতে হবে।
 
-## "কোনো মান নেই"-এর জন্য একটি স্ট্রাক্ট
+## অনুপস্থিত মানসহ ফিল্ড
 
-একটি মান আর তার "এটি কি আছে?" ফ্ল্যাগকে একসঙ্গে রাখার সবচেয়ে পরিষ্কার উপায় হলো একটি
-স্ট্রাক্ট, [অধ্যায় ১৭](17-no-null-any-generics.md)-এর `null`-এর জায়গায় `false` প্যাটার্ন:
+একটি উপস্থিত স্ট্রাক্টের কোনো ফিল্ড অনুপস্থিত থাকতে পারে। সেই ফিল্ডের
+টাইপযুক্ত null দিয়ে শুরু করুন, তারপর `.isNull` দিয়ে পরীক্ষা করুন।
 
 ```actionscript
 package main;
 
-use "std:string";
-
-public struct MaybeInt {
-    bool present;   // false means "no value"
-    int value;
-}
-
-public MaybeInt parseAge(string text) {
-    string digits = string.trimSpace(text);
-    if (digits == "" || string.indexFunc(digits, (char c) => c < '0' || c > '9') >= 0) {
-        return MaybeInt{present: false, value: 0};
-    }
-    return MaybeInt{present: true, value: (int) digits};
+public struct Profile {
+    string name;
+    int score;
 }
 
 protected int main() {
-    MaybeInt age = parseAge(" 42 ");
-    if (age.present) {
-        trace("age", age.value);   // age 42
-    }
-    trace(parseAge("forty").present);   // false
+    Profile player = Profile{name: "Ada", score: int.null};
+    trace(player.isNull, player.score.isNull); // false true
+    player.score = 0;
+    trace(player.score.isNull, player.score);  // false 0
     return 0;
 }
 ```
@@ -222,7 +210,6 @@ protected int main() {
 
 `Point{x: 3, y: 4}`-এর মতো নামযুক্ত ফিল্ডের লিটারাল সরাসরি ফিল্ডের মান বসায়।
 কনস্ট্রাক্টর ও মেথডে ফাংশনের মতোই অ্যাক্সেস মডিফায়ার থাকে। একটি স্ট্রাক্টে একটি
-কনস্ট্রাক্টর থাকতে পারে। কোনো ফিল্ডের শূন্য মান না থাকলে `this` ব্যবহারের আগে
-কনস্ট্রাক্টরের শুরুতেই সেই ফিল্ডে মান বসান।
+কনস্ট্রাক্টর থাকতে পারে। প্রাথমিক মান ছাড়া ফিল্ড তার টাইপযুক্ত null দিয়ে শুরু হয়।
 
 পরবর্তী: [ফাইল, ইনপুট ও আউটপুট](20-files-and-input.md)

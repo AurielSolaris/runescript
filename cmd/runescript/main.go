@@ -28,7 +28,7 @@ import (
 const Version = "0.7.0-dev"
 
 const usage = `usage:
-  runescript run [flags] [--watch] <file> [args...]
+  runescript run [flags] [--watch] [--register-vm] <file> [args...]
                              check and run a program, passing it args
                              (process.args() in std:process); --watch
                              runs it again whenever one of its files
@@ -89,9 +89,10 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	fs, policy := flags(args[0], stderr)
-	watching := false
+	var watching, registerVM bool
 	if args[0] == "run" {
 		fs.BoolVar(&watching, "watch", false, "")
+		fs.BoolVar(&registerVM, "register-vm", false, "use the experimental register VM")
 	}
 	// Everything after the file is the program's own arguments, for run.
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() < 1 || (args[0] == "check" && fs.NArg() != 1) || policy.err != nil {
@@ -100,6 +101,7 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	}
 	in, err := input(fs.Arg(0), stderr)
 	in.Warnings = policy.WarningPolicy
+	in.RegisterVM = registerVM
 	in.Args = fs.Args()[1:]
 	in.Stdin, in.Stderr, in.Color = stdin, stderr, colored(stderr)
 	if err != nil {

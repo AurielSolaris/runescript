@@ -1,49 +1,73 @@
-// Zero values for declarations without an initializer (OQ-VAR-01), and
-// shadowing in nested blocks (OQ-SCOPE-01, ASX-WARN-009).
+// Typed nulls and shadowing in nested blocks.
 package tests.js;
+
+use "std:json";
 
 public struct Point {
     int x;
     int y;
 }
 
-public struct Tagged {
-    Point at;
-    string tag;
-    Array<int> marks;
-    char c;
-    bool on;
-    float64 weight;
+public class Holder {
+    public Point point;
+    public int count;
 }
 
-public int count() {
-    Array<int> fresh;     // a new empty array on every call
-    fresh.push(1);
-    return fresh.length;
+public int identity(int n) {
+    return n;
 }
 
 protected int main() {
-    int i;
-    uint u;
-    int64 big;
-    uint8 small;
-    float f;
-    float32 f32;
-    string s;
-    bool b;
-    char c;
-    trace(i, u, big, small, f, f32, "[" + s + "]", b, (int) c);
+    int n;
+    trace(n.isNull, n == int.null);
+    n = 0;
+    trace(n.isNull, n);
+    n = 5;
+    trace(n.isNull, n);
+    n = int.null;
+    trace(identity(n).isNull, n != 0);
+
+    float32 ratio;
+    char ch;
+    bool ready = false;
+    string name = "";
+    trace(ratio, ch, ready.isNull, name.isNull);
+    trace(Array<Array<int>>.null.isNull, [int.null, 0][0].isNull);
+    trace(int(int).null.isNull, Error.null.isNull, json.Value.null.isNull);
+    json.Value v;
+    trace(v.isNull, json.nullValue().isNull, json.isNull(json.nullValue()));
 
     Point p;
-    trace(p);
-    Tagged t;
-    trace(t.at, "[" + t.tag + "]", t.marks.length, (int) t.c, t.on, t.weight);
-    t.marks.push(3);
-    Tagged t2;
-    trace(t.marks.length, t2.marks.length);
-    trace(count(), count());
+    Holder h = new Holder();
+    trace(p.isNull, h.point.isNull, h.count.isNull);
+    h.count = 0;
+    h.point = Point{x: int.null, y: 0};
+    trace(h.count.isNull, h.point, h.point == Point{x: int.null, y: 0});
+    trace(p == Point.null, p != h.point);
 
-    for (int n; n < 3; n++) {
+    try {
+        n++;
+    } catch (TypeError e) {
+        trace(e.name, e.errorID);
+    }
+    try {
+        trace(p.x);
+    } catch (TypeError e) {
+        trace(e.message);
+    }
+
+    try {
+        Array<int>.null.push(1);
+    } catch (TypeError e) {
+        trace(e.errorID);
+    }
+    try {
+        void().null();
+    } catch (TypeError e) {
+        trace(e.errorID);
+    }
+
+    for (int n = 0; n < 3; n++) {
         trace("n", n);
     }
 

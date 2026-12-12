@@ -48,8 +48,8 @@ protected int main() {
   প্রবেশবিন্দু `protected int main()`, যার ফল এক্সিট স্ট্যাটাস
 - নেস্টেড ফাংশন, প্রোটোটাইপ, ফাংশন টাইপ (`int(int, int)`), কলব্যাক এবং ল্যাম্বডা (`(int a) => a * 2`)
 - `int`/`sint`, `uint`, `bool`, `string`, `void`
-- ভেরিয়েবল, `=`, `+= -= *= /= %=`, `++`/`--`; `int n;` শূন্য মান দিয়ে শুরু হয়
-  (কোনো `null` নেই); নেস্টেড ব্লকে শ্যাডোইং, একটি সতর্কবার্তাসহ
+- ভেরিয়েবল, `=`, `+= -= *= /= %=`, `++`/`--`। `int n;` শুরু হয় `int.null` দিয়ে।
+  `n.isNull` দিয়ে অনুপস্থিতি পরীক্ষা করুন। নেস্টেড ব্লকে শ্যাডোইং করলে সতর্কবার্তা আসে।
 - গাণিতিক, তুলনা ও লজিক্যাল অপারেটর
 - `if`/`else if`/`else`, `while`, `for`, `break`, `continue`, `return`
 - `trace(...)`
@@ -187,7 +187,15 @@ go test ./tests -run '^$' -fuzz=FuzzRun        # fuzz the interpreter
 মাউন্ট করার সময় হাতে লেখা JavaScript-এর সঙ্গে তুলনা করতে
 `go run ./bench/rsbench web` চালান। সর্বশেষ ফলাফল [মূল README-তে](../../README.md#benchmarks)।
 
+কম্পাইলারের ধাপগুলোর সময় মাপতে এই কমান্ড চালান।
+
+```sh
+go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
+```
+
 ## উদাহরণ
+
+[`rcat`](../../examples/rcat.rsc) হলো RuneScript-এ লেখা একটি কমান্ড-লাইন ইউটিলিটি। `runescript run examples/rcat.rsc file.txt` দিয়ে ফাইল কপি করুন। এটি বাইনারি ডেটা, স্ট্যান্ডার্ড ইনপুটের জন্য `-`, এবং `-u` ও `--` সমর্থন করে। [GNU cat-এর সঙ্গে বেঞ্চমার্ক](../../README.md#rcat-vs-gnu-cat)।
 
 [`examples/`](../../examples/README.md)-এ প্রতিটি বৈশিষ্ট্যের প্রোগ্রাম আছে: মৌলিক
 বিষয়, `std:string`, কলব্যাক ও ল্যাম্বডা, একটি মৌলিক সংখ্যা গণক, ৩২,৭৬৮ ঘরের একটি
@@ -201,7 +209,7 @@ go test ./tests -run '^$' -fuzz=FuzzRun        # fuzz the interpreter
 - [ভাষার স্পেসিফিকেশন](../../docs/LANGUAGE_SPEC.md) (ইংরেজিতে): ব্যাকরণ ও নিয়ম, প্রতিটি নিয়ম কতটা বাস্তবায়িত তা সহ
 - [স্ট্যান্ডার্ড লাইব্রেরি: std:string](docs/guide/10-std-string.md)
 - [লেখা ও তালিকা: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
-- [null নেই, any নেই, জেনেরিক নেই](docs/guide/17-no-null-any-generics.md)
+- [টাইপযুক্ত null, নির্দিষ্ট টাইপ এবং জেনেরিক](docs/guide/17-no-null-any-generics.md)
 - [সংখ্যার গভীরে: প্রস্থ, লিটারাল, বিট, std:math](docs/guide/18-numbers.md)
 - [স্ট্রাক্ট](docs/guide/19-structs.md)
 - [ফাইল, ইনপুট ও আউটপুট: std:io, std:process, std:fs, std:path](docs/guide/20-files-and-input.md)

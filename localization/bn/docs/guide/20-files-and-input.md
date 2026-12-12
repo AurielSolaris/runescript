@@ -202,6 +202,15 @@ protected int main() {
 }
 ```
 
+### বাইনারি স্ট্রিম
+
+`io.stream.read(limit)` স্ট্যান্ডার্ড ইনপুট থেকে সর্বোচ্চ `limit` বাইট পড়ে।
+`io.stream.open(path)` একটি `io.Reader` দেয়। ফাইলের পরের অংশ পড়তে
+`io.stream.read(reader, limit)` এবং রিডার বন্ধ করতে
+`io.stream.close(reader)` ব্যবহার করুন। খালি অ্যারে মানে ইনপুট শেষ।
+`io.stream.write(bytes)` বাইট অপরিবর্তিতভাবে স্ট্যান্ডার্ড আউটপুটে লেখে।
+[rcat উদাহরণ](../../../../examples/rcat.rsc) এই API ব্যবহার করে।
+
 ## পাথ
 
 `std:path`-এ Node.js-এর `path` মডিউলের ফাংশনগুলো আছে, RuneScript-এর জন্য লেখা (এগুলো

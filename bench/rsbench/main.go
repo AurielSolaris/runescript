@@ -33,6 +33,7 @@ commands:
             error count, and both compilers' messages side by side
   web       two-page payload sizes and DOM mount timings vs hand-written JavaScript
   web-docs  static English Markdown build time and payload vs Astro
+  rcat      verify and time the RuneScript utility vs GNU cat
 
 A benchmark is selected by its directory name, ID (e.g. A03), or name.
 With none given, every benchmark in the command's category is used.
@@ -58,6 +59,7 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		"diag":     cmdDiag,
 		"web":      cmdWeb,
 		"web-docs": cmdWebDocs,
+		"rcat":     cmdRcat,
 	}
 	run, ok := cmds[args[0]]
 	if !ok {

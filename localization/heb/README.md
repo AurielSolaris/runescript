@@ -58,8 +58,8 @@ protected int main() {
   נקודת הכניסה `protected int main()`, שהתוצאה שלה היא קוד היציאה
 - פונקציות מקוננות, אבות-טיפוס (prototypes), טיפוסי פונקציה (`int(int, int)`), פונקציות callback וביטויי למבדה (`(int a) => a * 2`)
 - `int`/`sint`, `uint`, `bool`, `string`, `void`
-- משתנים, `=`, `+= -= *= /= %=`, `++`/`--`; `int n;` מתחיל בערך האפס (אין `null`);
-  הסתרה בבלוקים מקוננים, עם אזהרה
+- משתנים, `=`, `+= -= *= /= %=`, `++`/`--`. ההצהרה `int n;` מתחילה ב־`int.null`.
+  בודקים אם הערך חסר עם `n.isNull`. הסתרת משתנה בבלוק מקונן מפיקה אזהרה.
 - אופרטורים אריתמטיים, אופרטורי השוואה ואופרטורים לוגיים
 - `if`/`else if`/`else`, `while`, `for`, `break`, `continue`, `return`
 - `trace(...)`
@@ -205,7 +205,15 @@ go test ./tests -run '^$' -fuzz=FuzzRun        # fuzz the interpreter
 `go run ./bench/rsbench web` משווה את גודל הקבצים ואת זמן יצירת ה-DOM של אתר בן
 שני עמודים ל-JavaScript שנכתב ידנית. התוצאות העדכניות מופיעות [ב-README הראשי](../../README.md#benchmarks).
 
+הפקודה הבאה מודדת את זמני השלבים של המהדר.
+
+```sh
+go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
+```
+
 ## דוגמאות
+
+[`rcat`](../../examples/rcat.rsc) הוא כלי שורת פקודה שנכתב ב־RuneScript. הפקודה `runescript run examples/rcat.rsc file.txt` מעתיקה קובץ. הכלי תומך בנתונים בינאריים, ב־`-` לקלט סטנדרטי, ובאפשרויות `-u` ו־`--`. [מדידת ביצועים מול GNU cat](../../README.md#rcat-vs-gnu-cat).
 
 ב-[`examples/`](../../examples/README.md) יש תוכניות לכל תכונה: היסודות,
 `std:string`, פונקציות callback וביטויי למבדה, מונה מספרים ראשוניים,
@@ -218,7 +226,7 @@ go test ./tests -run '^$' -fuzz=FuzzRun        # fuzz the interpreter
 - [מפרט השפה](../../docs/LANGUAGE_SPEC.md) (באנגלית): הדקדוק והכללים, ומצב המימוש של כל כלל
 - [הספרייה הסטנדרטית: std:string](docs/guide/10-std-string.md)
 - [טקסט ורשימות: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
-- [בלי null, בלי any, בלי גנריות](docs/guide/17-no-null-any-generics.md)
+- [ערכי null מטופסים, טיפוסים קונקרטיים וגנריקה](docs/guide/17-no-null-any-generics.md)
 - [מספרים לעומק: רוחב, ליטרלים, סיביות, std:math](docs/guide/18-numbers.md)
 - [מבנים](docs/guide/19-structs.md)
 - [קבצים, קלט ופלט: std:io, std:process, std:fs, std:path](docs/guide/20-files-and-input.md)

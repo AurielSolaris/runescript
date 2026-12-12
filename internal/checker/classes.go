@@ -19,8 +19,7 @@ import (
 // everywhere, protected is this package, private is this file. Objects
 // are made with `new Name(args)`. Inside methods and the constructor the
 // object is `this`, which is required to reach its fields and methods.
-// There is no inheritance, no static member, and no nested class yet, and
-// no null: a variable of a class type must be initialized.
+// There is no inheritance, no static member, and no nested class yet.
 
 // MemberSet holds the members of a declared struct or class.
 type MemberSet struct {
@@ -44,8 +43,7 @@ type MemberSet struct {
 	CtorVis ast.Visibility
 	// CtorPrefix is the number of statements the constructor's body
 	// starts with that only set fields, `this.f = value;` with no other
-	// use of `this`. They run before the object exists: a field whose
-	// type has no zero value may be given its first value there.
+	// use of `this`. They run before the object exists.
 	CtorPrefix int
 }
 
@@ -154,11 +152,8 @@ func (c *checker) aggregateMembers() {
 }
 
 // firstValues finds the constructor's prefix that sets fields before the
-// object is used (MemberSet.CtorPrefix), and reports every field that has
-// no value then: no initializer, no zero value, and not set there. There
-// is no null, so an object never has a field without a value.
+// object is used (MemberSet.CtorPrefix).
 func (c *checker) firstValues(cs *MemberSet) {
-	set := map[string]bool{}
 	if def := cs.Ctor.Def; def != nil {
 		for _, st := range def.Body.Stmts {
 			s, ok := st.(*ast.SetStmt)
@@ -172,18 +167,8 @@ func (c *checker) firstValues(cs *MemberSet) {
 			if _, ok := unparen(sel.X).(*ast.ThisExpr); !ok {
 				break
 			}
-			set[sel.Name.Name] = true
 			cs.CtorPrefix++
 		}
-	}
-	for i, fd := range cs.Fields {
-		t := cs.Type.Fields[i].Type
-		if fd.Init != nil || set[fd.Name.Name] || t.Kind == types.Invalid || types.HasZero(t) {
-			continue
-		}
-		c.errorf(diagnostics.TypeNoZeroValue, fd.Name.Span, "field '%s' of type '%s' has no zero value: give it an initial value", fd.Name.Name, t).
-			WithHelp(fmt.Sprintf("write `%s %s %s = ...;`, or set it at the start of the constructor, before any other use of this: `this.%s = ...;`",
-				fd.Visibility, fd.Type, fd.Name.Name, fd.Name.Name))
 	}
 }
 

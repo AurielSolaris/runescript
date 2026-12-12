@@ -222,6 +222,15 @@ protected int main() {
 
 <div dir="rtl">
 
+### זרמים בינאריים
+
+`io.stream.read(limit)` קוראת לכל היותר `limit` בתים מהקלט הסטנדרטי.
+`io.stream.open(path)` מחזירה `io.Reader`. הפונקציה
+`io.stream.read(reader, limit)` קוראת את המקטע הבא מהקובץ,
+ו־`io.stream.close(reader)` סוגרת את הקורא. מערך ריק מציין סוף קלט.
+`io.stream.write(bytes)` כותבת את הבתים לפלט הסטנדרטי ללא שינוי.
+[הדוגמה rcat](../../../../examples/rcat.rsc) משתמשת בממשק הזה.
+
 ## נתיבים
 
 ב-`std:path` יש את הפונקציות של המודול `path` ב-Node.js, כתובות עבור RuneScript (הן

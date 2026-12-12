@@ -144,7 +144,7 @@ func (l *lowerer) lowerMembers(cs *checker.MemberSet) {
 
 // ctor returns the constructor function of class cs, creating it on first
 // use; buildCtor gives it its body. It creates the object with every field at its initial value (the
-// field's initializer, in declaration order, or its zero value), runs the
+// field's initializer, in declaration order, or its typed null), runs the
 // constructor's body, and returns the object.
 func (l *lowerer) ctor(cs *checker.MemberSet) *Func {
 	if f, ok := l.ctors[cs]; ok {
@@ -167,7 +167,7 @@ func (l *lowerer) buildCtor(cs *checker.MemberSet, f *Func) {
 			f.Params = append(f.Params, l.declare(p.Name.Name, cs.Ctor.Type.Params[i], true))
 		}
 	}
-	// The field values: initializers (or zero values) in declaration
+	// The field values: initializers (or typed nulls) in declaration
 	// order, then the constructor's prefix that sets fields before the
 	// object is used (checker.MemberSet.CtorPrefix). With such a prefix,
 	// each value is computed into a hidden variable first, in that order.
@@ -177,8 +177,8 @@ func (l *lowerer) buildCtor(cs *checker.MemberSet, f *Func) {
 		switch {
 		case fd.Init != nil:
 			values[i] = l.expr(fd.Init)
-		case types.HasZero(cs.Type.Fields[i].Type):
-			values[i] = zero(cs.Type.Fields[i].Type)
+		default:
+			values[i] = &Null{T: cs.Type.Fields[i].Type}
 		}
 		if cs.CtorPrefix > 0 && values[i] != nil {
 			v := l.declare("init$"+fd.Name.Name, cs.Type.Fields[i].Type, false)
@@ -368,14 +368,14 @@ func (l *lowerer) stmt(s ast.Stmt) Stmt {
 		if s.Init != nil {
 			init = l.expr(s.Init) // the initializer cannot see the new variable
 		} else {
-			init = zero(t)
+			init = &Null{T: t}
 		}
 		return &Decl{Var: l.declare(s.Name.Name, t, false), Init: init}
 	case *ast.AssignStmt:
 		v := l.lookup(s.Target.Name)
 		value := l.expr(s.Value)
 		if s.Op == "+=" && v.Type.Kind == types.String {
-			return &Assign{Var: v, Value: concat(&Load{Var: v}, value)}
+			return &Assign{Var: v, Value: binary("+", v.Type, &Load{Var: v}, value, s.Span)}
 		}
 		if s.Op != "=" {
 			value = binary(strings.TrimSuffix(s.Op, "="), v.Type, &Load{Var: v}, value, s.Span)
@@ -394,7 +394,7 @@ func (l *lowerer) stmt(s ast.Stmt) Stmt {
 	case *ast.IncDecStmt:
 		v := l.lookup(s.Target.Name)
 		one := &IntConst{T: v.Type, Value: 1}
-		return &Assign{Var: v, Value: &Arith{Op: operator(s.Op[:1]), T: v.Type, X: &Load{Var: v}, Y: one, Site: s.Span}}
+		return &Assign{Var: v, Value: binary(s.Op[:1], v.Type, &Load{Var: v}, one, s.Span)}
 	case *ast.ExprStmt:
 		return &Eval{X: l.expr(s.Call)}
 	case *ast.ReturnStmt:
@@ -411,7 +411,7 @@ func (l *lowerer) stmt(s ast.Stmt) Stmt {
 	case *ast.IfStmt:
 		return l.ifStmt(s)
 	case *ast.WhileStmt:
-		return &While{Cond: l.expr(s.Cond), Body: l.block(s.Body)}
+		return &While{Cond: l.value(s.Cond), Body: l.block(s.Body)}
 	case *ast.ForStmt:
 		l.scopes = append(l.scopes, map[string]*Var{})
 		defer func() { l.scopes = l.scopes[:len(l.scopes)-1] }()
@@ -420,7 +420,7 @@ func (l *lowerer) stmt(s ast.Stmt) Stmt {
 			f.Init = l.stmt(s.Init)
 		}
 		if s.Cond != nil {
-			f.Cond = l.expr(s.Cond)
+			f.Cond = l.value(s.Cond)
 		}
 		if s.Post != nil {
 			f.Post = l.stmt(s.Post)
@@ -435,7 +435,7 @@ func (l *lowerer) stmt(s ast.Stmt) Stmt {
 		}
 		return &Continue{}
 	case *ast.ThrowStmt:
-		return &Throw{X: l.expr(s.Value), Site: s.Span}
+		return &Throw{X: l.value(s.Value), Site: s.Span}
 	case *ast.TemplateStmt:
 		return &Return{Value: &Template{Root: l.telement(s.Root)}}
 	case *ast.TryStmt:
@@ -472,7 +472,7 @@ func (l *lowerer) store(target ast.Expr, useOld bool, update func(old Expr) Expr
 		v := l.lookup(t.Name)
 		return &Assign{Var: v, Value: update(&Load{Var: v})}
 	case *ast.IndexExpr:
-		set := &IndexSet{X: l.expr(t.X), I: l.expr(t.Index), Site: site, Compound: useOld}
+		set := &IndexSet{X: l.value(t.X), I: l.value(t.Index), Site: site, Compound: useOld}
 		set.Value = update(&IndexOld{T: l.concrete(t, l.info.Types[t])})
 		return set
 	case *ast.SelectorExpr:
@@ -482,12 +482,13 @@ func (l *lowerer) store(target ast.Expr, useOld bool, update func(old Expr) Expr
 			l.ice("%s has no field %s", st, t.Name.Name)
 		}
 		if st.Kind == types.Class { // an object: set its field in place
-			set := &ObjectSet{X: l.expr(t.X), Index: i, Compound: useOld}
+			set := &ObjectSet{X: l.value(t.X), Index: i, Compound: useOld}
 			set.Value = update(&IndexOld{T: st.Fields[i].Type})
 			return set
 		}
 		return l.store(t.X, true, func(old Expr) Expr {
-			return &WithField{X: old, Index: i, Value: update(&GetField{X: old, Index: i})}
+			recv := requireValue(old, site)
+			return &WithField{X: recv, Index: i, Value: update(&GetField{X: recv, Index: i})}
 		}, site)
 	}
 	l.ice("cannot store to %T", target)
@@ -505,7 +506,7 @@ func unparenAST(e ast.Expr) ast.Expr {
 }
 
 func (l *lowerer) ifStmt(s *ast.IfStmt) *If {
-	out := &If{Cond: l.expr(s.Cond), Then: l.block(s.Then)}
+	out := &If{Cond: l.value(s.Cond), Then: l.block(s.Then)}
 	switch e := s.Else.(type) {
 	case *ast.Block:
 		out.Else = l.block(e)
@@ -532,6 +533,21 @@ func (l *lowerer) concrete(e ast.Expr, t *types.Type) *types.Type {
 	return t
 }
 
+func (l *lowerer) value(e ast.Expr) Expr {
+	return requireValue(l.expr(e), e.NodeSpan())
+}
+
+func requireValue(e Expr, site Span) Expr {
+	switch e.(type) {
+	case *IntConst, *FloatConst, *StringConst, *BoolConst, *CharConst,
+		*FuncRef, *Lambda, *ArrayLit, *StructLit, *ObjectNew, *NewError,
+		*RequireValue, *IsNull, *Arith, *Bits, *Complement, *Shift, *Neg,
+		*Not, *Logic, *Compare, *Concat, *Convert, *ArrayLen:
+		return e
+	}
+	return &RequireValue{X: e, Site: site}
+}
+
 func (l *lowerer) expr(e ast.Expr) Expr {
 	if v, ok := l.info.StringConsts[e]; ok {
 		return &StringConst{Value: v, Span: e.NodeSpan()}
@@ -546,7 +562,7 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 	case *ast.FloatLit:
 		l.ice("float literal at %s was not given a type", e.Span.Start)
 	case *ast.CastExpr:
-		return &Convert{X: widen(l.expr(e.X)), To: l.concrete(e, l.info.Types[e]), Site: e.Span}
+		return &Convert{X: requireValue(widen(l.expr(e.X)), e.X.NodeSpan()), To: l.concrete(e, l.info.Types[e]), Site: e.Span}
 	case *ast.ThisExpr:
 		return &Load{Var: l.lookup("this")}
 	case *ast.NewExpr:
@@ -559,17 +575,22 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 		}
 		n := &NewError{T: l.concrete(e, l.info.Types[e])}
 		if len(e.Args) > 0 {
-			n.Message = l.expr(e.Args[0])
+			n.Message = l.value(e.Args[0])
 		}
 		if len(e.Args) > 1 {
-			n.ID = l.expr(e.Args[1])
+			n.ID = l.value(e.Args[1])
 		}
 		return n
+	case *ast.NullExpr:
+		return &Null{T: l.concrete(e, l.info.Types[e])}
 	case *ast.SelectorExpr:
 		if sym, ok := l.info.QualRefs[e]; ok {
 			return &FuncRef{Func: l.fn(sym)}
 		}
-		x := l.expr(e.X)
+		if e.Name.Name == "isNull" {
+			return &IsNull{X: l.expr(e.X)}
+		}
+		x := l.value(e.X)
 		if x.Type().Kind == types.Array {
 			return &ArrayLen{X: x}
 		}
@@ -590,7 +611,7 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 			if e.Parts[i] != "" {
 				parts = append(parts, &StringConst{Value: e.Parts[i], Span: e.Span})
 			}
-			v := l.expr(x)
+			v := l.value(x)
 			if v.Type().Kind != types.String {
 				v = &Convert{X: v, To: types.StringT, Site: x.NodeSpan()}
 			}
@@ -617,7 +638,7 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 		}
 		return lit
 	case *ast.IndexExpr:
-		return &Index{X: l.expr(e.X), I: l.expr(e.Index), Site: e.Span}
+		return &Index{X: l.value(e.X), I: l.value(e.Index), Site: e.Span}
 	case *ast.IntLit:
 		l.ice("integer literal at %s was not given a type", e.Span.Start)
 	case *ast.Ident:
@@ -630,7 +651,7 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 	case *ast.CallExpr:
 		return l.call(e)
 	case *ast.UnaryExpr:
-		x := l.expr(e.X)
+		x := l.value(e.X)
 		if e.Op == "!" {
 			return &Not{X: x}
 		}
@@ -646,8 +667,10 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 		x, y := l.expr(e.X), l.expr(e.Y)
 		switch e.Op {
 		case "&&", "||":
-			return &Logic{Op: operator(e.Op), X: x, Y: y}
-		case "==", "!=", "<", "<=", ">", ">=":
+			return &Logic{Op: operator(e.Op), X: requireValue(x, e.X.NodeSpan()), Y: requireValue(y, e.Y.NodeSpan())}
+		case "<", "<=", ">", ">=":
+			return &Compare{Op: operator(e.Op), X: requireValue(widen(x), e.X.NodeSpan()), Y: requireValue(widen(y), e.Y.NodeSpan())}
+		case "==", "!=":
 			return &Compare{Op: operator(e.Op), X: widen(x), Y: widen(y)}
 		}
 		return binary(e.Op, l.concrete(e, l.info.Types[e]), x, y, e.OpPos)
@@ -659,6 +682,10 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 // binary is x op y for an arithmetic, bitwise, or shift operator, or + on
 // strings, with result type t.
 func binary(op string, t *types.Type, x, y Expr, site Span) Expr {
+	if generic(t) && op != "&" && op != "|" && op != "^" && op != "<<" && op != ">>" {
+		x, y = widen(x), widen(y)
+	}
+	x, y = requireValue(x, site), requireValue(y, site)
 	switch op {
 	case "&", "|", "^":
 		return &Bits{Op: operator(op), T: t, X: x, Y: y}
@@ -668,9 +695,6 @@ func binary(op string, t *types.Type, x, y Expr, site Span) Expr {
 		if t.Kind == types.String {
 			return concat(x, y)
 		}
-	}
-	if generic(t) {
-		x, y = widen(x), widen(y)
 	}
 	return &Arith{Op: operator(op), T: t, X: x, Y: y, Site: site}
 }
@@ -713,6 +737,7 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 		} else {
 			recv = l.expr(e.Callee.(*ast.SelectorExpr).X)
 		}
+		recv = requireValue(recv, e.Span)
 		switch method {
 		case "push":
 			return &ArrayPush{X: recv, V: l.expr(e.Args[0])}
@@ -720,13 +745,17 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 			return &ArrayPop{X: recv, Site: e.Span}
 		}
 		call := &ArrayCall{Method: method, X: recv, Site: e.Span}
-		for _, a := range e.Args {
-			call.Args = append(call.Args, l.expr(a))
+		for i, a := range e.Args {
+			arg := l.expr(a)
+			if method == "removeAt" || method == "slice" || method == "sort" || (method == "insert" && i == 0) {
+				arg = requireValue(arg, a.NodeSpan())
+			}
+			call.Args = append(call.Args, arg)
 		}
 		return call
 	}
 	if mc, ok := l.info.MethodCalls[e]; ok {
-		args := []Expr{l.expr(mc.Recv)} // the object, then the arguments
+		args := []Expr{l.value(mc.Recv)} // the object, then the arguments
 		for _, a := range e.Args {
 			args = append(args, l.expr(a))
 		}
@@ -734,33 +763,40 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 			return &CallFunc{Func: l.fn(mc.Method), Args: args, Site: e.Span}
 		}
 		if args[0].Type().Kind == types.Struct {
-			return &CallValue{Callee: &GetField{X: args[0], Index: mc.Field}, Args: args[1:], Site: e.Span}
+			return &CallValue{Callee: requireValue(&GetField{X: args[0], Index: mc.Field}, e.Span), Args: args[1:], Site: e.Span}
 		}
-		return &CallValue{Callee: &ObjectGet{X: args[0], Index: mc.Field}, Args: args[1:], Site: e.Span}
+		return &CallValue{Callee: requireValue(&ObjectGet{X: args[0], Index: mc.Field}, e.Span), Args: args[1:], Site: e.Span}
 	}
 	var callee Expr
-	if e.Callee != nil {
-		callee = l.expr(e.Callee) // evaluated before the arguments
+	if e.Callee != nil && l.info.Natives[e] == nil {
+		callee = l.value(e.Callee) // evaluated before the arguments
 	}
 	args := make([]Expr, len(e.Args))
 	for i, a := range e.Args {
 		args[i] = l.expr(a)
 	}
 	if nf, ok := l.info.Natives[e]; ok {
-		return &CallNative{Pkg: e.Pkg.Name, Func: nf, Args: args, Site: e.Span}
+		for i, a := range args {
+			args[i] = requireValue(a, e.Args[i].NodeSpan())
+		}
+		pkg := nf.Package
+		if e.Pkg != nil {
+			pkg = e.Pkg.Name
+		}
+		return &CallNative{Pkg: pkg, Func: nf, Args: args, Site: e.Span}
 	}
 	if op, ok := l.info.Signals[e]; ok {
 		switch op.Op {
 		case "new":
 			return &NewSignal{T: op.T, Init: args[0]}
 		case "get":
-			return &SignalGet{X: l.runeOf(e)}
+			return &SignalGet{X: requireValue(l.runeOf(e), e.Span)}
 		default:
-			return &SignalSet{X: l.runeOf(e), Value: args[0]}
+			return &SignalSet{X: requireValue(l.runeOf(e), e.Span), Value: args[0]}
 		}
 	}
 	if l.info.DOMCalls[e] == "renderApp" {
-		return &RenderApp{Component: args[0], Selector: args[1], Site: e.Span}
+		return &RenderApp{Component: requireValue(args[0], e.Span), Selector: requireValue(args[1], e.Span), Site: e.Span}
 	}
 	if x, ok := l.info.Externs[e]; ok {
 		return &CallExtern{Extern: l.extern(x), Args: args, Site: e.Span}
@@ -772,13 +808,13 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 		return &CallFunc{Func: l.fn(sym), Args: args, Site: e.Span}
 	}
 	if name, ok := l.info.Builtins[e]; ok {
-		return &FloatTest{Name: name, X: args[0]}
+		return &FloatTest{Name: name, X: requireValue(args[0], e.Span)}
 	}
 	if e.Fn.Name == "trace" {
 		return &Trace{Args: args}
 	}
 	// A variable holding a function value.
-	return &CallValue{Callee: &Load{Var: l.lookup(e.Fn.Name)}, Args: args, Site: e.Span}
+	return &CallValue{Callee: requireValue(&Load{Var: l.lookup(e.Fn.Name)}, e.Span), Args: args, Site: e.Span}
 }
 
 // extern returns the IR form of an extern function, adding it to the
@@ -832,7 +868,7 @@ func (l *lowerer) telement(e *ast.MElement) *TElement {
 		ta := &TAttr{Name: a.Name, Mode: attrMode(at.Kind), Site: a.Span}
 		switch {
 		case a.Expr != nil:
-			ta.Value = l.expr(a.Expr)
+			ta.Value = l.value(a.Expr)
 			if at.Kind == dom.Enum {
 				ta.Values = at.Values
 			}
@@ -856,17 +892,17 @@ func (l *lowerer) tnodes(nodes []ast.Markup) []TNode {
 		case *ast.MText:
 			out = append(out, &TText{Text: n.Text})
 		case *ast.MInterp:
-			out = append(out, &TInterp{X: l.expr(n.X)})
+			out = append(out, &TInterp{X: l.value(n.X)})
 		case *ast.MIf:
 			t := &TIf{}
 			for i, c := range n.Conds {
-				t.Conds = append(t.Conds, l.expr(c))
+				t.Conds = append(t.Conds, l.value(c))
 				t.Branches = append(t.Branches, l.tnodes(n.Branches[i]))
 			}
 			t.Else = l.tnodes(n.Else)
 			out = append(out, t)
 		case *ast.MForEach:
-			x := l.expr(n.X)
+			x := l.value(n.X)
 			l.scopes = append(l.scopes, map[string]*Var{})
 			t := &TForEach{Var: l.declare(n.Name.Name, l.typeOf(n.Type), false), X: x}
 			t.Body = l.tnodes(n.Body)
@@ -875,33 +911,6 @@ func (l *lowerer) tnodes(nodes []ast.Markup) []TNode {
 		}
 	}
 	return out
-}
-
-// zero is the zero value of t, the initial value of `T x;` (OQ-VAR-01).
-// The checker allows that only for types.HasZero types. An array's zero
-// value is a new empty array each time the declaration runs.
-func zero(t *types.Type) Expr {
-	switch t.Kind {
-	case types.Signed, types.Unsigned:
-		return &IntConst{T: t}
-	case types.Float:
-		return &FloatConst{T: t}
-	case types.Char:
-		return &CharConst{}
-	case types.String:
-		return &StringConst{}
-	case types.Bool:
-		return &BoolConst{}
-	case types.Array:
-		return &ArrayLit{T: t}
-	case types.Struct:
-		lit := &StructLit{T: t}
-		for i, f := range t.Fields {
-			lit.Inits = append(lit.Inits, FieldInit{Index: i, Value: zero(f.Type)})
-		}
-		return lit
-	}
-	panic("ir: no zero value for " + t.String())
 }
 
 // forEach lowers `for each (T x in a) body` to an indexed loop over a copy
@@ -916,7 +925,7 @@ func zero(t *types.Type) Expr {
 func (l *lowerer) forEach(s *ast.ForEachStmt) Stmt {
 	l.scopes = append(l.scopes, map[string]*Var{})
 	defer func() { l.scopes = l.scopes[:len(l.scopes)-1] }()
-	x := l.expr(s.X)
+	x := l.value(s.X)
 	arr := l.declare("each$a", x.Type(), false)
 	i := l.declare("each$i", types.Int, false)
 	elem := l.declare(s.Name.Name, l.typeOf(s.Type), false)

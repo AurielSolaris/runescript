@@ -349,6 +349,10 @@ func (c *checker) place(e ast.Expr) *types.Type {
 		c.info.Types[e] = t
 		return t
 	case *ast.SelectorExpr:
+		if e.Name.Name == "isNull" {
+			c.errorf(diagnostics.NameAssignToParam, e.Name.Span, "isNull is read-only")
+			return types.InvalidT
+		}
 		if c.isPackageRef(e) {
 			c.errorf(diagnostics.NameAssignToParam, e.Span, "cannot assign to %s.%s", e.X.(*ast.Ident).Name, e.Name.Name)
 			return types.InvalidT

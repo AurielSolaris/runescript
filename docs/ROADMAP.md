@@ -61,7 +61,7 @@ conditionals, loops, and basic functions.
 - [x] Explicit checked conversion syntax: C-style `(T) x` (v0.3)
 - [x] Unsigned → signed and mixed signedness: always an explicit, checked conversion; mixed arithmetic stays an error
 - [x] Entry point: exactly `protected int main()` (`ASX-ENTRY-002` otherwise); arguments come from `std:process`
-- [x] Relaxed: `T x;` takes the zero value (`ASX-TYPE-028` for types without one); shadowing is allowed in nested blocks, with `ASX-WARN-009`. Kept: read-only parameters, mandatory braces
+- [x] Relaxed: `T x;` initially took the zero value (superseded by typed nulls); shadowing is allowed in nested blocks, with `ASX-WARN-009`. Kept: read-only parameters, mandatory braces
 
 ### JavaScript target ✅
 - [x] Typed IR (`internal/ir`) lowered from the checked AST, with an independent verifier
@@ -254,7 +254,7 @@ Depends on: `use` (v0.3), floats (v0.5), and structs for colours and vectors (v0
 
 - [x] Simple classes (owner decisions, 2026-11-01): `public class Name { … }` with fields, methods, and one constructor `public Name(…) { … }`; objects made with `new` (`new pkg.Name(…)`), shared by reference, `==` by identity, traced as `[object Name]`; `this` required; no nested classes. Both targets, guide chapter 24 (2026-11-01)
 - [x] Visibility enforcement on members: `public` / `protected` (package) / `private` (file), as at the top level (2026-11-01)
-- [x] No null: fields without a zero value need an initializer or a first value at the start of the constructor (2026-11-01, provisional)
+- [x] Typed nulls for all value types. Fields without an initializer start at `Type.null`. Check a value with `value.isNull`.
 - [ ] Inheritance / interfaces (design first)
 - [ ] `static` members, methods as values, getters and setters
 - [ ] Objects across the JavaScript boundary

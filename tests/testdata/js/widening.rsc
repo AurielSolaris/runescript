@@ -66,5 +66,28 @@ protected int main() {
     } catch (RangeError e) {
         trace(e.message);
     }
+    int minusOne = -1;
+    int zero = 0;
+    int64 min64 = -9223372036854775808;
+    int64 minusOne64 = -1;
+    uint64 max64 = 18446744073709551615;
+    uint64 largeDivisor = 9223372036854775808;
+    trace((min * max + min * max + min + min) % minusOne, min64 % minusOne64);
+    trace((a - b) / b, (int64) ((a - b) % b), max64 / largeDivisor, max64 % largeDivisor);
+    try {
+        trace((int64) ((min * max + min * max + min + min) / minusOne));
+    } catch (RangeError e) {
+        trace(e.message);
+    }
+    try {
+        trace(min64 / minusOne64);
+    } catch (RangeError e) {
+        trace(e.message);
+    }
+    try {
+        trace(min % zero);
+    } catch (RangeError e) {
+        trace(e.errorID, e.message);
+    }
     return 0;
 }

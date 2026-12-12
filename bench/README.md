@@ -76,6 +76,7 @@ go run ./bench/rsbench run -impl rs-js,ts       # only some implementations
 go run ./bench/rsbench size                     # generated JS: raw, minified, gzip, brotli
 go run ./bench/rsbench compile [-large]         # runescript check/build vs tsc on generated projects
 go run ./bench/rsbench diag                     # the same mistakes in both languages
+go run ./bench/rsbench rcat [-runs 10]          # binary streaming versus GNU cat
 go run ./bench/rsbench web                      # payload and DOM mounts vs hand-written JS
 go run ./bench/rsbench web-docs                 # static English Markdown site vs Astro
 go run ./bench/rsbench bless [benchmark...]     # record expected/test.out from the interpreter
@@ -90,6 +91,15 @@ Markdown reports to `bench/results/` (git-ignored).
 (`tests/bench_test.go`): every benchmark is well formed, every program
 prints its expected output on both back ends at the `test` size, and
 every diagnostics case is rejected on the right line.
+
+## rcat benchmark
+
+`go run ./bench/rsbench rcat` compares the [RuneScript utility](../examples/rcat.rsc) with GNU `cat`.
+It checks SHA-256 output for a 4 KiB cached file, a 16 MiB cached file, and
+4 MiB of piped stdin before timing either implementation. Runs alternate
+order and include process startup and draining stdout to a pipe.
+Override the GNU executable with `-cat` and the sample count with `-runs`.
+Results are in the [README](../README.md#rcat-vs-gnu-cat).
 
 ## Web benchmark
 

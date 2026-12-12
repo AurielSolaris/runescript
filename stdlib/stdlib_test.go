@@ -28,7 +28,14 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 				case types.Float:
 					args[i] = 0.0
 				case types.Opaque:
-					args[i] = jsonNull // the only opaque type so far
+					switch p {
+					case JSONValue:
+						args[i] = jsonNull
+					case fileReaderType:
+						args[i] = &fileReader{path: "closed"}
+					default:
+						t.Fatalf("std:%s.%s: unsupported opaque parameter type %s", path, name, p)
+					}
 				case types.Array:
 					switch {
 					case p.Elem.Kind == types.String:
@@ -71,7 +78,12 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 			case types.Float:
 				_, ok = out.(float64)
 			case types.Opaque:
-				_, ok = out.(*jsonValue)
+				switch f.Result {
+				case JSONValue:
+					_, ok = out.(*jsonValue)
+				case fileReaderType:
+					_, ok = out.(*fileReader)
+				}
 			case types.Array:
 				switch e := f.Result.Elem; {
 				case e.Kind == types.String:
@@ -110,6 +122,7 @@ func call(t *testing.T, f *Func, args []any) (out any, faulted bool) {
 	}()
 	if f.EnvImpl != nil {
 		env := NewEnv(io.Discard, io.Discard, nil, nil)
+		defer env.CloseFileReaders()
 		dir := t.TempDir()
 		env.Getwd = func() (string, error) { return dir, nil }
 		return f.EnvImpl(env, args), false

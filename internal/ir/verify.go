@@ -199,8 +199,20 @@ func (v *verifier) expr(e Expr) *types.Type {
 	if a, ok := e.(*Arith); ok && a.Wide && !v.wideOK {
 		v.fail("wide intermediate %s used outside integer arithmetic, a comparison, or a conversion", a.Op)
 	}
+	wideOK := v.wideOK
 	v.wideOK = false
 	switch e := e.(type) {
+	case *Null:
+		if e.T.Kind == types.Void {
+			v.fail("null of type void")
+		}
+	case *IsNull:
+		if v.expr(e.X).Kind == types.Void {
+			v.fail("null check of type void")
+		}
+	case *RequireValue:
+		v.wideOK = wideOK
+		v.expr(e.X)
 	case *IntConst:
 		if !types.InRange(e.T, e.Value) && !(e.T.Kind == types.Unsigned && types.IntBits(e.T) == 64) {
 			v.fail("constant %d does not fit in %s", e.Value, e.T)

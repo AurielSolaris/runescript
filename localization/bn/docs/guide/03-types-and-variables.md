@@ -21,38 +21,32 @@ protected int main() {
 }
 ```
 
-প্রাথমিক মান ছাড়া ঘোষিত ভেরিয়েবল তার টাইপের **শূন্য মান (zero value)** দিয়ে শুরু হয়:
+প্রাথমিক মান ছাড়া ঘোষিত ভেরিয়েবল তার টাইপের null মান দিয়ে শুরু হয়। মান মুছতে `Type.null` এবং মান অনুপস্থিত কি না দেখতে `value.isNull` ব্যবহার করুন।
 
 ```actionscript
 package main;
 
-public struct Point {
-    int x;
-    int y;
-}
-
 protected int main() {
-    int count;            // 0
-    float ratio;          // 0
-    string name;          // ""
-    bool ready;           // false
-    char initial;         // the character U+0000
-    Array<string> names;  // a new, empty array
-    Point origin;         // Point{x: 0, y: 0}: every field at its zero value
-    trace(count, ratio, "[" + name + "]", ready, names.length, origin);
-    return 0;                            // 0 0 [] false 0 Point{x: 0, y: 0}
+    int count;
+    trace(count.isNull);        // true
+    count = 0;
+    trace(count.isNull, count); // false 0
+    count = int.null;
+    trace(count.isNull);        // true
+    return 0;
 }
 ```
 
-ফাংশন টাইপ, এরর এবং রুনের কোনো শূন্য মান নেই: "এখনো সেট হয়নি" বোঝানোর জন্য
-RuneScript-এ কোনো `null` নেই ([অধ্যায় ১৭](17-no-null-any-generics.md))। এগুলোকে মান ছাড়া
-ঘোষণা করা একটি এরর (`ASX-TYPE-028`):
+ফাংশনের মানও অনুপস্থিত হতে পারে। কল করার আগে মানটি পরীক্ষা করুন।
 
 ```actionscript
 package main;
 
 protected int main() {
-    int(int) twice; // error: ASX-TYPE-028
+    int(int) twice = int(int).null;
+    trace(twice.isNull);   // true
+    twice = (int n) => n * 2;
+    trace(twice(4));       // 8
     return 0;
 }
 ```

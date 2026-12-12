@@ -154,7 +154,7 @@ Stmt         = FuncDecl                 (* nested function or prototype *)
              | IfStmt | WhileStmt | ForStmt | ForEachStmt | TryStmt
              | TemplateStmt ;                               (* §13 *)
 SimpleStmt   = VarDecl | Assignment | IncDec | Call ;
-VarDecl      = Type Ident [ "=" Expr ] ;      (* without "=": the zero value, §7.1 *)
+VarDecl      = Type Ident [ "=" Expr ] ;      (* without "=": the typed null, §7.1 *)
 Assignment   = ( Ident | Postfix "[" Expr "]" ) AssignOp Expr ;
 AssignOp     = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 IncDec       = Ident ( "++" | "--" ) ;
@@ -186,8 +186,9 @@ CastType     = "int" | "sint" | "uint" | "int8" | "int16" | "int32" | "int64"
              | "float" | "float32" | "float64" | "string" | "bool" | "char" ;
 Postfix      = Primary { "(" [ Expr { "," Expr } ] ")" | "." Ident | "[" Expr "]" } ;   (* calls, fields, elements *)
 Primary      = IntLit | FloatLit | StringLit | InterpString | CharLit | "true" | "false"
-             | Ident | Call | Lambda | New | "this" | "(" Expr ")"
+             | Ident | Call | Lambda | New | TypedNull | "this" | "(" Expr ")"
              | "[" [ Expr { "," Expr } ] "]" ;   (* array literal, §5.1c *)
+TypedNull    = Type "." "null" ;   (* §6.3 *)
 InterpString = '$"' { Text | "{" Expr "}" } '"' ;   (* §2.4 *)
 New          = "new" [ Ident "." ] Ident "(" [ Expr { "," Expr } ] ")" ;   (* errors; classes, §5.1g *)
 Lambda       = "(" [ Type Ident { "," Type Ident } ] ")" "=>" ( Expr | Block ) ;
@@ -396,10 +397,8 @@ yet: `main` is a top-level function).
 | `Error`, `RangeError`, `TypeError`, `ArgumentError` | [v0.3] | Error values (§7.6). The last three are subtypes of `Error`. |
 | `void` | [v0.1] | Means "no value". Valid only as a return type; you can't store it, pass it, or trace it. |
 
-There is no `any` type and never will be (CLAUDE.md §4). **[decided
-2026-10-17]** There is no `null` either: every value is a real value of its
-type, and absence is expressed with a `bool` (guide, chapter 17). And there
-are no user-defined generics: functions and types cannot take type
+Every value type has a typed null (§6.3). There is no `any` type
+(CLAUDE.md §4). There are no user-defined generics: functions and types cannot take type
 parameters (`ASX-PARSE-001`); `Array<T>` and `Signal<T>` are built-in
 type constructors, not a generics feature.
 
@@ -545,11 +544,9 @@ StructLit  = [ Ident "." ] Ident "{" [ Ident ":" Expr { "," Ident ":" Expr } ] "
   value fields is an error. Array and class fields retain their reference
   semantics.
 - A struct can declare one explicit constructor, `public Name(args) { … }`.
-  `new Name(args)` calls it. Inside it `this` is writable. Fields start at
-  their zero values where available. Fields without a zero value need a
-  direct assignment at the start of the constructor, before any other
-  access to `this`. Named-field literals remain available and initialize
-  the struct directly.
+  `new Name(args)` calls it. Inside it `this` is writable. Fields without an
+  initializer start at their typed null. Named-field literals initialize
+  every field directly.
 - **[undecided]** Field visibility and passing
   structs across the JavaScript boundary.
 
@@ -560,10 +557,10 @@ declare variables, parameters, results, struct fields, and array elements
 of an opaque type, and pass its values around; it sees inside them only
 through the package's functions. Each opaque type is its own type.
 
-- Values are never changed once made, so sharing one is the same as
-  copying it.
-- Opaque types have no zero value (`json.Value v;` is `ASX-TYPE-028`), are
-  not comparable (`==`), not traceable, not convertible, not interpolable,
+- Opaque values share the underlying object when copied. Immutable types
+  such as `json.Value` can be shared freely. Copies of an `io.Reader` share
+  one file position and close together.
+- Opaque types start at their typed null and are not comparable (`==`), not traceable, not convertible, not interpolable,
   and cannot cross the JavaScript boundary.
 - `json.Value(json.Value) f` declares a function value whose types are
   qualified, as for structs of other packages.
@@ -597,14 +594,8 @@ Provisional (owner to confirm):
   its class. Without a constructor, a class has one taking no arguments,
   as visible as the class.
 - `new` gives every field its initial value in declaration order (its
-  initializer, or its type's zero value), then runs the constructor's
+  initializer or its typed null), then runs the constructor's
   body. A bare `return;` in the constructor ends it, keeping the object.
-- There is no null, so every field always has a value: a field whose type
-  has no zero value (§7.1) needs an initializer, or must be set by the
-  statements the constructor starts with that only set fields
-  (`this.f = e;`, with no other use of `this`), which run before the
-  object exists (`ASX-TYPE-028` otherwise). A variable of a class type has
-  no zero value either.
 - Field initializers and nested functions and lambdas can't use `this`
   (`ASX-NAME-001`, `ASX-NAME-009`): functions don't capture.
 - A method can only be called; `p.m` without a call is `ASX-NAME-004`. A
@@ -754,15 +745,24 @@ compile-time error: `(uint) -2.5` is `ASX-TYPE-007`, `(int) 3e10` is
 `f(a, b)` evaluates arguments left to right, then calls `f`. A call to a
 `void` function can only be a statement.
 
+### 6.3 Typed nulls
+
+`Type.null` is a value of `Type` that represents absence. Every value
+type supports it. The read-only property `value.isNull` evaluates its
+receiver once and returns a `bool`. Assignment, parameter passing, and
+return preserve typed nulls and use the ordinary assignability rules.
+
+For types that support equality, two null values compare equal and a
+null value compares unequal to a present value. Arithmetic, ordering,
+conversions, conditions, calls through function values, and member or
+index access on a null receiver require present values. A null operand
+in those operations raises a catchable `TypeError` (`ASX-RUN-013`).
+
 ## 7. Statements
 
 ### 7.1 Variables **[v0.1]**
 `Type name = expr;` declares a variable in the current block.
-- **[decided 2026-10-17]** `Type name;` gives the variable its type's zero
-  value: `0` for numbers, U+0000 for `char`, `""`, `false`, a new empty
-  array, or a struct whose fields have their zero values. Function types,
-  error types, runes, and structs containing one have no zero value: they
-  need an initializer (`ASX-TYPE-028`). There is no `null`.
+- `Type name;` initializes the variable to `Type.null`.
 - **[decided 2026-10-17]** A variable declared in a nested block may
   **shadow** a variable or parameter of an enclosing block of the same
   function, with warning `ASX-WARN-009`; the initializer still sees the
@@ -885,7 +885,7 @@ of it. A NaN's sign is not observable:
 |---|---|
 | `std:string` | 45 functions: Go's `strings` functions expressible with `string`, `int`, `bool`, `char`, callbacks, and `Array<string>`, plus `len`, `runeCount`, `slice`, and [2026-10-20] `bytes` (UTF-8 encoding, `Array<uint8>`) and `fromBytes` (decoding, invalid UTF-8 → U+FFFD as WHATWG) (see `docs/guide/10-std-string.md`) |
 | `std:math` | [2026-10-17] Go's `math` on `float64`: `abs ceil floor trunc round roundToEven sqrt min max mod remainder dim nextafter copysign signbit isInf inf nan ldexp`, and `sin cos tan asin acos atan atan2 sinh cosh tanh asinh acosh atanh exp exp2 expm1 log log10 log2 log1p cbrt pow hypot`; the int helpers `abs min max clamp`; untyped constants `pi e phi sqrt2 sqrtE sqrtPi sqrtPhi ln2 log2E ln10 log10E maxFloat64 smallestNonzeroFloat64 maxFloat32 smallestNonzeroFloat32` and `minInt/maxInt` … `maxUint64` for every integer type. |
-| `std:io` | [2026-10-17] `print` (no newline), `error` and `warn` (a line on standard error, red or yellow when standard error is a terminal and `NO_COLOR` is unset), and standard input: `readLine`, `readByte` (`-1` at the end), `readAll`, `atEnd`. Input is decoded as UTF-8 the WHATWG way (invalid bytes become U+FFFD). `trace` and `print` share standard output. |
+| `std:io` | [2026-10-17] `print` (no newline), `error` and `warn` (a line on standard error, red or yellow when standard error is a terminal and `NO_COLOR` is unset), and standard input: `readLine`, `readByte` (`-1` at the end), `readAll`, `atEnd`. Input is decoded as UTF-8 the WHATWG way (invalid bytes become U+FFFD). `trace` and `print` share standard output. Binary streams: `io.stream.open(path)` returns an `io.Reader`, `io.stream.read(limit)` reads stdin, `io.stream.read(reader, limit)` reads an open file, `io.stream.write(bytes)` writes raw bytes to stdout, and `io.stream.close(reader)` closes a file reader. Reads return up to a positive byte limit as `Array<uint8>`; an empty chunk means EOF. |
 | `std:process` | [2026-10-17] `args()` (a new array each call), `env(name)` (`""` if unset), `hasEnv(name)`, `cwd()`, `platform()` (`"windows"`, `"linux"`, `"macos"`, or the system's own name; `"browser"` where the JavaScript host gives none) |
 | `std:fs` | [2026-10-17] `readFile writeFile appendFile` [2026-10-20] `readBytes writeBytes appendBytes` (bytes as `Array<uint8>`, unchanged) `exists isFile isDir size copyFile rename remove removeAll mkdir mkdirAll readDir walk tempDir`. Paths are relative to the working directory; text is UTF-8. A failure throws an `Error` whose message is `<qualifier>.<function>: cannot <operation> <path>: <reason>`, with the reasons "no such file or directory", "already exists", "is a directory", "not a directory", "directory not empty", and "permission denied" worded the same on every target and platform. `readDir` sorts by code point; `walk` lists a directory before its contents and does not follow symbolic links. |
 | `std:json` | [2026-10-20] The opaque `json.Value` (§5.1f). `parse stringify stringifyIndent`; reading: `kind isNull asBool asString asInt asInt64 asFloat length at items has get keys`; building: `nullValue fromBool fromString fromInt fromInt64 fromFloat fromArray fromObject`. RFC 8259 JSON only, nesting at most 1,000 deep, parsed by one algorithm on both targets with the same messages (`json.parse: <reason> at byte <UTF-8 offset>`). Numbers keep their text (`asInt`/`asInt64` need integer syntax and range, else `TypeError`/`RangeError`; `asFloat` rounds, `RangeError` if infinite); objects keep key order, a repeated key keeping its first position and last value; lone surrogate escapes become U+FFFD. Wrong kinds are `TypeError`s, `at` out of range a `RangeError`, a missing key in `get` an `Error`, NaN/infinite `fromFloat` and mismatched `fromObject` lengths `ArgumentError`s. Output escapes as `JSON.stringify`. |
@@ -923,7 +923,8 @@ The checker reports every semantic error it finds. The parser stops at the
 first syntax error. A runtime error that nothing catches (§7.6) ends the
 program with exit status 1 and reports the source location where it
 happened. **[v0.3]** The runtime errors `ASX-RUN-002` to `ASX-RUN-004` and
-`ASX-RUN-006` to `ASX-RUN-008` are thrown as error values and can be caught; exceeding the
+`ASX-RUN-006` to `ASX-RUN-008` are thrown as error values and can be caught.
+`ASX-RUN-013` is a catchable `TypeError`. Exceeding the
 call depth (`ASX-RUN-001`) cannot be caught.
 
 ## 10. Comparison with ActionScript 3
@@ -950,7 +951,7 @@ purpose:
 | Type names | `String`, `Boolean` | `string`, `bool`; `sint` alias added |
 | Truthiness | `if (count)` allowed | Conditions must be `bool` |
 | Variable scope | `var` is function-scoped and hoisted | Block-scoped; shadowing only in nested blocks, with a warning |
-| Declarations without a value | `var n:int;` is `0`, `var s:String;` is `null` | `int n;` is `0`, `string s;` is `""`; no `null` |
+| Declarations without a value | `var n:int;` is `0`, `var s:String;` is `null` | `int n;` is `int.null`, `string s;` is `string.null` |
 | Visibility | `public protected private internal`; default `internal` | `public` (everywhere), `protected` (package), `private` (file); always written |
 | Casts | `T(x)` and `x as T`; `int("x")` is `0` | `(T) x`, checked: `(int) "x"` throws a `TypeError` [v0.3] |
 | Exceptions | `throw` any value; `catch (e:Error)`, `catch (e)` | `throw` error values only; `catch (Error e)`, `catch (e)`; runtime errors are catchable [v0.3] |

@@ -100,7 +100,7 @@ package main;
 
 public class Player {
     public string name;
-    public int score;
+    public int score = 0;
 
     public Player(string name) {
         this.name = name;
@@ -131,16 +131,12 @@ instead.
 ## Creating objects
 
 `new Name(arguments)` creates an object. First every field gets its
-initial value, in the order the fields are declared: its initializer, or
-its type's zero value (0, `""`, `false`, an empty array, ...). Then the
+initial value in declaration order. Fields with an initializer use it,
+and other fields start at their typed null. Then the
 constructor's body runs. A field's initializer can't use `this`, and a
 bare `return;` in the constructor ends it early, with the object as it is.
 
-RuneScript has no null (see [chapter 17](17-no-null-any-generics.md)), so
-every field always has a value. A field whose type has no zero value,
-such as another class, an error, or a function type, needs an initializer,
-or it must be set at the very start of the constructor, before `this` is
-used for anything else:
+The constructor can assign values to fields before they are used.
 
 ```actionscript
 package main;
@@ -175,8 +171,9 @@ protected int main() {
 }
 ```
 
-A local variable of a class type must be initialized too: `Point p;` is a
-compile error, because there is no object to start with.
+A declaration such as `Point p;` starts at `Point.null`. Check
+`p.isNull` before accessing fields or calling methods when the object
+may be absent.
 
 ## References
 
@@ -188,7 +185,7 @@ package main;
 
 public class Item {
     public string name;
-    public int count;
+    public int count = 0;
 
     public Item(string name) {
         this.name = name;

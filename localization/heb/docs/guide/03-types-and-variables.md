@@ -27,36 +27,27 @@ protected int main() {
 
 <div dir="rtl">
 
-הצהרה בלי ערך התחלתי מתחילה ב**ערך האפס** של הטיפוס:
+משתנה שמוצהר ללא ערך התחלתי מתחיל בערך ה־null של הטיפוס שלו. השתמשו ב־`Type.null` כדי לאפס ערך וב־`value.isNull` כדי לבדוק אם הוא חסר.
 
 </div>
 
 ```actionscript
 package main;
 
-public struct Point {
-    int x;
-    int y;
-}
-
 protected int main() {
-    int count;            // 0
-    float ratio;          // 0
-    string name;          // ""
-    bool ready;           // false
-    char initial;         // the character U+0000
-    Array<string> names;  // a new, empty array
-    Point origin;         // Point{x: 0, y: 0}: every field at its zero value
-    trace(count, ratio, "[" + name + "]", ready, names.length, origin);
-    return 0;                            // 0 0 [] false 0 Point{x: 0, y: 0}
+    int count;
+    trace(count.isNull);        // true
+    count = 0;
+    trace(count.isNull, count); // false 0
+    count = int.null;
+    trace(count.isNull);        // true
+    return 0;
 }
 ```
 
 <div dir="rtl">
 
-לטיפוסי פונקציות, לשגיאות ולרונות אין ערך אפס: ב-RuneScript אין `null` שיסמן
-"עוד לא נקבע" ([פרק 17](17-no-null-any-generics.md)). הצהרה עליהם בלי ערך היא שגיאה
-(`ASX-TYPE-028`):
+גם ערך של פונקציה יכול להיות חסר. בדקו אותו לפני הקריאה.
 
 </div>
 
@@ -64,7 +55,10 @@ protected int main() {
 package main;
 
 protected int main() {
-    int(int) twice; // error: ASX-TYPE-028
+    int(int) twice = int(int).null;
+    trace(twice.isNull);   // true
+    twice = (int n) => n * 2;
+    trace(twice(4));       // 8
     return 0;
 }
 ```

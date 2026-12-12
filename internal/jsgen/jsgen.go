@@ -412,7 +412,8 @@ export const RSError = $rt.RSError;
 // run executes main and returns the exit code: main's int result. A
 // runtime error is thrown as a RuneScriptError. The options are the
 // program's environment, all optional: stdout(text) and stderr(text), or
-// trace(line) for each line of output (default: console.log); stdin(),
+// trace(line) for each line of output (default: console.log);
+// stdoutBytes(bytes) for binary output; stdin(),
 // returning Uint8Array chunks of input and then null; args, env, cwd(),
 // platform, color, fs (a Node.js-style fs module), and tempDir(). See the
 // runtime's run for details.
@@ -438,12 +439,29 @@ function readStdin(fs) {
   }
 }
 
+// Write a complete chunk in order, including when a pipe applies backpressure.
+function writeStdout(fs, bytes) {
+  let offset = 0;
+  while (offset < bytes.length) {
+    try {
+      const n = fs.writeSync(1, bytes, offset, bytes.length - offset);
+      if (n === 0) throw new Error("short write");
+      offset += n;
+    } catch (e) {
+      if (e.code !== "EAGAIN") throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
 if (import.meta.main) {
   const fs = process.getBuiltinModule("node:fs");
   const os = process.getBuiltinModule("node:os");
+  const encoder = new TextEncoder();
   try {
     process.exitCode = run({
-      stdout: (text) => process.stdout.write(text),
+      stdout: (text) => writeStdout(fs, encoder.encode(text)),
+      stdoutBytes: (bytes) => writeStdout(fs, bytes),
       stderr: (text) => process.stderr.write(text),
       stdin: () => readStdin(fs),
       args: process.argv.slice(2),
@@ -475,6 +493,7 @@ func fillRuntime(tables, keep map[string]bool) string {
 		"noMountTarget": diagnostics.RunNoMountTarget.String(),
 		"domValue":      diagnostics.RunDOMValue.String(),
 		"index":         diagnostics.RunIndex.String(),
+		"nullValue":     diagnostics.RunNullValue.String(),
 		"shift":         diagnostics.RunShift.String(),
 	})
 	table := func(name string, runs func() []int64) string {
@@ -762,6 +781,12 @@ func (g *gen) expr(e ir.Expr, min int) string {
 
 func (g *gen) exprPrec(e ir.Expr) (string, int) {
 	switch e := e.(type) {
+	case *ir.Null:
+		return "null", precCall
+	case *ir.IsNull:
+		return "(" + g.expr(e.X, precAssign) + " === null)", precCall
+	case *ir.RequireValue:
+		return fmt.Sprintf("%s(%s, %d)", g.use("requireValue"), g.expr(e.X, precAssign), g.site(e.Site)), precCall
 	case *ir.IntConst:
 		s := types.Big(e.T, e.Value).String()
 		if types.IsWide(e.T) {
@@ -959,6 +984,10 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		return g.expr(e.Callee, precCall) + g.args(e.Args, e.Site), precCall
 	case *ir.CallNative:
 		g.native(e.Func.Name)
+		switch e.Func.JSName {
+		case "streamOpen", "streamReadFile", "streamClose":
+			g.stdPkgs["fs"] = true
+		}
 		// The runtime range-checks int and uint (32-bit) results, as the
 		// interpreter does. A 64-bit result is a BigInt that cannot be out
 		// of range; no std function returns another explicit width.
@@ -979,7 +1008,7 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 			if a.Type().Kind == types.Func {
 				// A RuneScript function value takes a trailing call site;
 				// the library calls it with the character only.
-				parts = append(parts, fmt.Sprintf("($c) => %s($c, %d)", g.expr(a, precCall), site))
+				parts = append(parts, fmt.Sprintf("%s((%s), %d)", g.use("nativeCallback"), g.expr(a, precAssign), site))
 				continue
 			}
 			parts = append(parts, g.expr(a, precAssign))
@@ -1016,13 +1045,13 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		for i, a := range e.Args {
 			parts[i] = g.expr(a, precAssign)
 			if t := a.Type(); t.Kind == types.Float && t.Bits == 32 {
-				parts[i] = g.use("f32str") + "(" + parts[i] + ")"
+				parts[i] = g.use("showNullable") + "(" + parts[i] + ", " + g.use("f32str") + ")"
 			} else if t.Kind == types.Char {
-				parts[i] = "String.fromCodePoint(" + g.expr(a, precAssign) + ")"
+				parts[i] = g.use("showNullable") + "(" + parts[i] + ", String.fromCodePoint)"
 			} else if t.Kind == types.Struct {
 				parts[i] = g.formatter(t) + "(" + parts[i] + ")"
 			} else if t.Kind == types.Class {
-				parts[i] = "(" + parts[i] + ", " + quote("[object "+t.Name+"]") + ")" // evaluated, shown as AS3 does
+				parts[i] = g.use("showNullable") + "(" + parts[i] + ", () => " + quote("[object "+t.Name+"]") + ")"
 			}
 		}
 		return g.use("trace") + "(" + strings.Join(parts, ", ") + ")", precCall
@@ -1156,14 +1185,14 @@ func (g *gen) formatter(t *types.Type) string {
 		if i == 0 {
 			sep = ""
 		}
-		parts = append(parts, quote(sep+f.Name+": ")+" + "+v)
+		parts = append(parts, quote(sep+f.Name+": ")+" + (v."+fieldKey(f.Name)+" === null ? \"null\" : "+v+")")
 	}
 	body := quote(t.Name + "{")
 	for _, p := range parts {
 		body += " + " + p
 	}
 	body += ` + "}"`
-	fmt.Fprintf(&g.fmts, "  const %s = (v) => %s;\n", name, body)
+	fmt.Fprintf(&g.fmts, "  const %s = (v) => v === null ? \"null\" : %s;\n", name, body)
 	return name
 }
 

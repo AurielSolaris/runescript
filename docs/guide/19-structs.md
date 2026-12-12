@@ -51,8 +51,7 @@ protected int main() {
 - A field can have any value type: numbers, `bool`, `string`, `char`,
   arrays, functions, errors, and other structs.
 - A struct literal names every field: there are no defaults in a literal.
-  A struct variable declared without a value, `Point p;`, starts with
-  every field at its zero value ([chapter 3](03-types-and-variables.md)).
+  A declaration such as `Point p;` starts at `Point.null`.
 
 ## Building a struct
 
@@ -156,36 +155,24 @@ Name another package's struct through its qualifier
 ([chapter 12](12-packages-and-files.md)): `geom.Point p =
 geom.Point{x: 1, y: 2};`. The struct must be `public`.
 
-## Using a struct for "no value"
+## Fields with an absent value
 
-A struct is the cleanest way to keep a value and its "is it there?" flag
-together, the `false`-as-`null` pattern from
-[chapter 17](17-no-null-any-generics.md):
+A present struct can contain an absent field. Use the field's typed null
+to initialize it, then check the field with `.isNull`.
 
 ```actionscript
 package main;
 
-use "std:string";
-
-public struct MaybeInt {
-    bool present;   // false means "no value"
-    int value;
-}
-
-public MaybeInt parseAge(string text) {
-    string digits = string.trimSpace(text);
-    if (digits == "" || string.indexFunc(digits, (char c) => c < '0' || c > '9') >= 0) {
-        return MaybeInt{present: false, value: 0};
-    }
-    return MaybeInt{present: true, value: (int) digits};
+public struct Profile {
+    string name;
+    int score;
 }
 
 protected int main() {
-    MaybeInt age = parseAge(" 42 ");
-    if (age.present) {
-        trace("age", age.value);   // age 42
-    }
-    trace(parseAge("forty").present);   // false
+    Profile player = Profile{name: "Ada", score: int.null};
+    trace(player.isNull, player.score.isNull); // false true
+    player.score = 0;
+    trace(player.score.isNull, player.score);  // false 0
     return 0;
 }
 ```
@@ -221,7 +208,6 @@ protected int main() {
 
 Named-field literals such as `Point{x: 3, y: 4}` initialize fields directly.
 Constructors and methods use the same access modifiers as functions.
-A struct can have one constructor. If a field has no zero value, assign
-it at the start of the constructor before using `this`.
+A struct can have one constructor. Fields without an initializer start at their typed null.
 
 Next: [Files, input, and output](20-files-and-input.md)

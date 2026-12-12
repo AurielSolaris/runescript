@@ -17,3 +17,8 @@ integer overflow: 100000 * 100000 = 10000000000 does not fit in 'int'
 integer overflow: 3 - 5 = -2 does not fit in 'uint'
 integer overflow: 4611686014132420609 * 2147483647 = 9903520300447984150353281023 is beyond the int64 range of intermediate results
 integer division by zero
+0 0
+0 -2 1 9223372036854775807
+integer overflow: -9223372036854775808 / -1 = 9223372036854775808 is beyond the int64 range of intermediate results
+integer overflow: -9223372036854775808 / -1 = 9223372036854775808 does not fit in 'int64'
+3 integer division by zero

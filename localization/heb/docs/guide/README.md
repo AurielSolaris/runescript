@@ -26,7 +26,7 @@
 14. [שגיאות](14-errors.md): `throw`, `try`, `catch`, `finally`, ותפיסת שגיאות זמן ריצה
 15. [דפי רשת עם `rune:dom`](15-web-pages.md): רכיבים, תבניות HTML ו-SVG בדוקות, runes, אירועים, `$if`, `renderApp`
 16. [טקסט ורשימות](16-text-and-arrays.md): חיבור מחרוזות עם `+`, מחרוזות משובצות `$"…"`, `char` ו-`Array<T>`
-17. [בלי `null`, בלי `any`, בלי גנריות](17-no-null-any-generics.md): למה, ואיך להשתמש ב-`false` במקום שבו שפות אחרות משתמשות ב-`null`
+17. [ערכי null מטופסים, טיפוסים קונקרטיים וגנריקה](17-no-null-any-generics.md)
 18. [מספרים לעומק](18-numbers.md): `int8` … `uint64`, ליטרלים הקסדצימליים ובינאריים, פעולות על סיביות, `std:math`
 19. [מבנים](19-structs.md): הצהרה, בנייה והעתקה של טיפוסי ערך
 20. [קבצים, קלט ופלט](20-files-and-input.md): `std:io`, `std:process`, `std:fs`, `std:path`, ומפרש Brainfuck

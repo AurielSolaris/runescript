@@ -48,7 +48,7 @@ type MemberField struct {
 	Visibility Visibility
 	Type       *TypeRef
 	Name       *Ident
-	Init       Expr // nil: the type's zero value
+	Init       Expr // nil: the type's null value
 	Span       Span
 }
 
@@ -484,6 +484,15 @@ type FieldInit struct {
 	Name  *Ident
 	Value Expr
 }
+
+// NullExpr is the typed null literal `Type.null`.
+type NullExpr struct {
+	Type *TypeRef
+	Span Span
+}
+
+func (e *NullExpr) NodeSpan() Span { return e.Span }
+func (*NullExpr) expr()            {}
 
 // SelectorExpr is `x.name`, a field of a value such as e.message.
 type SelectorExpr struct {

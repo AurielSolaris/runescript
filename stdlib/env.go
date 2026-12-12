@@ -14,7 +14,7 @@ import (
 // may be colored. std:io, std:process, std:fs, and std:path use it; the
 // JavaScript runtime gets the same things from run()'s options.
 type Env struct {
-	Stdout io.Writer // trace and io.print
+	Stdout io.Writer // trace, io.print, and io.stream.write
 	Stderr io.Writer // io.error and io.warn
 	Stdin  *bufio.Reader
 	// Args are the program's command-line arguments, without the program
@@ -28,8 +28,9 @@ type Env struct {
 	Getwd  func() (string, error)
 	// Windows selects Windows path rules for std:path's platform-dependent
 	// functions; it defaults to runtime.GOOS == "windows" (see NewEnv).
-	Windows  bool
-	graphics *graphicsSession
+	Windows     bool
+	graphics    *graphicsSession
+	fileReaders map[*fileReader]struct{}
 }
 
 // NewEnv is an Env with the process's own streams, arguments, and

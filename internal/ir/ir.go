@@ -433,6 +433,22 @@ type (
 	}
 )
 
+// Null is the absent value of a concrete type.
+type Null struct{ T *types.Type }
+
+// IsNull tests a value for absence.
+type IsNull struct{ X Expr }
+
+// RequireValue raises a TypeError if X is null.
+type RequireValue struct {
+	X    Expr
+	Site Span
+}
+
+func (e *Null) Type() *types.Type         { return e.T }
+func (e *IsNull) Type() *types.Type       { return types.BoolT }
+func (e *RequireValue) Type() *types.Type { return e.X.Type() }
+
 func (e *IntConst) Type() *types.Type    { return e.T }
 func (e *StringConst) Type() *types.Type { return types.StringT }
 func (e *BoolConst) Type() *types.Type   { return types.BoolT }

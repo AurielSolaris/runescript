@@ -162,15 +162,15 @@ protected int main() {
 		return ""
 	}
 	for code, want := range map[string]string{
-		"function twice(":   "public int twice(int x) {",
-		"function main(":    "protected int main() {",
-		"let f = ":          "int(int) f = (int a) => {",
-		"return $addI(a, 1": "return a + 1;",
-		"$trace(twice(x":    "trace(twice(x));",
-		"let x = $aget(":    "for each (int x in xs) {",
-		"let s = ":          `string s = "é😀"; trace(s);`,
-		"$trace(s)":         "trace(s);", // UTF-16 column after a non-ASCII string
-		"return f(0":        "return f(0);",
+		"function twice(":               "public int twice(int x) {",
+		"function main(":                "protected int main() {",
+		"let f = ":                      "int(int) f = (int a) => {",
+		"return $addI($requireValue(a,": "return a + 1;",
+		"$trace(twice(x":                "trace(twice(x));",
+		"let x = $aget(":                "for each (int x in xs) {",
+		"let s = ":                      `string s = "é😀"; trace(s);`,
+		"$trace(s)":                     "trace(s);", // UTF-16 column after a non-ASCII string
+		"return $requireValue(f,":       "return f(0);",
 	} {
 		if got := at(code); got != want {
 			t.Errorf("%q maps to %q, want %q", code, got, want)

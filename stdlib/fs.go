@@ -1,6 +1,7 @@
 package stdlib
 
 import (
+	"bufio"
 	"errors"
 	"io"
 
@@ -102,6 +103,46 @@ func readAll(path string) []byte {
 		fsErr("read", path, err)
 	}
 	return data
+}
+
+// fileReaderType is the opaque handle for a file opened for sequential reads.
+var fileReaderType = types.NewOpaque("io.Reader")
+
+type fileReader struct {
+	path   string
+	file   *os.File
+	buffer *bufio.Reader
+}
+
+func openReader(env *Env, path string) *fileReader {
+	mustFile("open", path)
+	file, err := os.Open(path)
+	if err != nil {
+		fsErr("open", path, err)
+	}
+	reader := &fileReader{path: path, file: file, buffer: bufio.NewReaderSize(file, 65536)}
+	if env.fileReaders == nil {
+		env.fileReaders = make(map[*fileReader]struct{})
+	}
+	env.fileReaders[reader] = struct{}{}
+	return reader
+}
+
+func (r *fileReader) close(env *Env) error {
+	if r.file == nil {
+		return nil
+	}
+	err := r.file.Close()
+	r.file, r.buffer = nil, nil
+	delete(env.fileReaders, r)
+	return err
+}
+
+// CloseFileReaders releases handles that the program left open.
+func (env *Env) CloseFileReaders() {
+	for r := range env.fileReaders {
+		r.close(env)
+	}
 }
 
 // writeAll creates or replaces the file path with data.

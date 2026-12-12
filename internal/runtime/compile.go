@@ -116,6 +116,15 @@ func compileLoop(init ir.Stmt, condition ir.Expr, post ir.Stmt, block *ir.Block)
 
 func compileExpr(e ir.Expr) expression {
 	switch e := e.(type) {
+	case *ir.Null:
+		value := Value{Kind: e.T.Kind, Null: true}
+		return func(*interp, *frame) Value { return value }
+	case *ir.IsNull:
+		x := compileExpr(e.X)
+		return func(in *interp, f *frame) Value { return boolean(x(in, f).Null) }
+	case *ir.RequireValue:
+		x := compileExpr(e.X)
+		return func(in *interp, f *frame) Value { return in.requireValue(x(in, f), e.Site) }
 	case *ir.Load:
 		slot := e.Var.Slot
 		return func(_ *interp, f *frame) Value { return f.vars[slot] }
@@ -157,13 +166,23 @@ func compileExpr(e ir.Expr) expression {
 		return func(in *interp, f *frame) Value { return in.convert(x(in, f), e.To, e.Site) }
 	case *ir.CallFunc:
 		args := compileArgs(e.Args)
-		return func(in *interp, f *frame) Value { return in.call(e.Func, args(in, f), e.Site) }
+		return func(in *interp, f *frame) Value {
+			defer f.releaseArgs(len(f.args))
+			return in.call(e.Func, args(in, f), e.Site)
+		}
 	case *ir.CallValue:
 		call, args := compileExpr(e.Callee), compileArgs(e.Args)
-		return func(in *interp, f *frame) Value { return in.call(call(in, f).Fn, args(in, f), e.Site) }
+		return func(in *interp, f *frame) Value {
+			callee := call(in, f)
+			defer f.releaseArgs(len(f.args))
+			return in.call(callee.Fn, args(in, f), e.Site)
+		}
 	case *ir.CallNative:
 		args := compileArgs(e.Args)
-		return func(in *interp, f *frame) Value { return in.native(e, args(in, f)) }
+		return func(in *interp, f *frame) Value {
+			defer f.releaseArgs(len(f.args))
+			return in.native(e, args(in, f))
+		}
 	default:
 		return func(in *interp, f *frame) Value { return in.expr(f, e) }
 	}
@@ -178,11 +197,12 @@ func compileArgs(args []ir.Expr) func(*interp, *frame) []Value {
 		values[i] = compileExpr(e)
 	}
 	return func(in *interp, f *frame) []Value {
-		result := make([]Value, len(values))
+		start := f.reserveArgs(len(values))
 		for i, value := range values {
-			result[i] = value(in, f)
+			v := value(in, f)
+			f.args[start+i] = v
 		}
-		return result
+		return f.args[start:]
 	}
 }
 

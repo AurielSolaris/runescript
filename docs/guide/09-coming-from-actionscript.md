@@ -47,7 +47,7 @@ protected int main() {
 | `*` / missing types allowed | Every variable, parameter, and function is explicitly typed; there is no `any` |
 | `Array`, `Vector.<String>` | `Array<string>`: every element has the declared type |
 | `"n=" + 5` | `"n=" + (string) 5` or `$"n={5}"`: `+` never converts numbers |
-| `null`, `*` | Neither exists: no value is ever missing or untyped ([chapter 17](17-no-null-any-generics.md)) |
+| `null`, `*` | Use `Type.null` for an absent value and `value.isNull` to check it ([chapter 17](17-no-null-any-generics.md)) |
 
 ## Stricter integers
 
@@ -82,8 +82,8 @@ parameters instead.
 In AS3, a `var` declared inside a loop is visible in the whole function.
 In RuneScript, a variable lives only in its block. A variable in a nested
 block may hide one of an enclosing block, with a warning, but not one of
-the same block. As in AS3, `int n;` starts at `0`; unlike AS3, `string s;`
-starts at `""`, since there is no `null`.
+the same block. Declarations such as `int n;` and `string s;` start at
+`int.null` and `string.null`, respectively.
 
 ## Entry point
 

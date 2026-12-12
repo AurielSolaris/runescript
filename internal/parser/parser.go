@@ -611,7 +611,7 @@ func (p *parser) typeRef(what string) *ast.TypeRef {
 	}
 	p.next()
 	ref := &ast.TypeRef{Name: t.Text, Span: t.Span}
-	if t.Kind == lexer.Ident && p.is(lexer.Dot, "") && p.peekTok(1).Kind == lexer.Ident {
+	if t.Kind == lexer.Ident && p.is(lexer.Dot, "") && p.peekTok(1).Kind == lexer.Ident && p.peekTok(1).Text != "null" {
 		// A type of another package: geom.Point.
 		p.next()
 		name := p.next()
@@ -779,6 +779,9 @@ var assignOps = map[string]bool{"+=": true, "-=": true, "*=": true, "/=": true, 
 // simpleStmt parses a declaration, assignment, increment, or call without
 // its terminating ';'. Declarations are allowed only when allowDecl is set.
 func (p *parser) simpleStmt(allowDecl bool) ast.Stmt {
+	if p.typedNullStart() {
+		return p.exprOrSet()
+	}
 	t := p.tok()
 	if p.isTypeStart() {
 		if !allowDecl {
@@ -792,12 +795,12 @@ func (p *parser) simpleStmt(allowDecl bool) ast.Stmt {
 				"function '%s' needs an access modifier", name.Name)
 		}
 		if p.is(lexer.Semicolon, "") {
-			// `int x;` starts at the type's zero value (OQ-VAR-01).
+			// `int x;` starts at int.null.
 			return &ast.VarDecl{Type: typ, Name: name, Span: span(typ.Span, name.Span)}
 		}
 		if !p.is(lexer.Assign, "") {
 			p.failHelp(diagnostics.ParseUnexpected, p.tok().Span,
-				"a declaration is `int x = 1;`, or `int x;` for the type's zero value",
+				"a declaration is `int x = 1;`, or `int x;` for the type's null value",
 				"expected '=' or ';' after variable name, found %s", p.tok().Describe())
 		}
 		p.next()
@@ -1090,8 +1093,45 @@ func (p *parser) lambda() *ast.LambdaExpr {
 	return lam
 }
 
+// typedNullStart distinguishes type syntax from calls and comparisons by
+// requiring the .null suffix after the complete type.
+func (p *parser) typedNullStart() bool {
+	t := p.tok()
+	if t.Kind != lexer.Ident && !(t.Kind == lexer.Keyword && typeKeywords[t.Text]) {
+		return false
+	}
+	i := 1
+	if t.Kind == lexer.Ident && p.peekTok(i).Kind == lexer.Dot && p.peekTok(i+1).Kind == lexer.Ident && p.peekTok(i+1).Text != "null" {
+		i += 2
+	}
+	if end := p.genericEnd(i); end > 0 {
+		i = end
+	}
+	for p.peekTok(i).Kind == lexer.LParen {
+		depth := 1
+		for i++; depth > 0; i++ {
+			switch p.peekTok(i).Kind {
+			case lexer.LParen:
+				depth++
+			case lexer.RParen:
+				depth--
+			case lexer.EOF, lexer.Semicolon, lexer.LBrace:
+				return false
+			}
+		}
+	}
+	name := p.peekTok(i + 1)
+	return p.peekTok(i).Kind == lexer.Dot && name.Kind == lexer.Ident && name.Text == "null"
+}
+
 func (p *parser) primary() ast.Expr {
 	t := p.tok()
+	if p.typedNullStart() {
+		typ := p.typeRef("type before '.null'")
+		p.expect(lexer.Dot, "'.' before 'null'")
+		end := p.expect(lexer.Ident, "'null'")
+		return &ast.NullExpr{Type: typ, Span: span(typ.Span, end.Span)}
+	}
 	if p.isQualifiedStart() {
 		pkg := &ast.Ident{Name: p.next().Text, Span: t.Span}
 		p.next() // '.'

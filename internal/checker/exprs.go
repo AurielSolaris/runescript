@@ -221,6 +221,8 @@ func (c *checker) exprInner(e ast.Expr) operand {
 		return operand{typ: c.newExpr(e)}
 	case *ast.ThisExpr:
 		return operand{typ: c.thisExpr(e)}
+	case *ast.NullExpr:
+		return operand{typ: c.nullable(e.Type.Span, c.resolveType(e.Type))}
 	case *ast.SelectorExpr:
 		if k, ok := c.stdConst(e); ok {
 			return k
@@ -288,7 +290,7 @@ func (c *checker) ident(e *ast.Ident) *types.Type {
 			d := c.errorf(diagnostics.NameUndefined, e.Span, "undefined name '%s'", e.Name)
 			switch e.Name {
 			case "null", "undefined", "nil", "NULL":
-				d.WithHelp("RuneScript has no null: every value is a real value of its type. To say \"no value\", keep a bool that is false until there is one (guide, chapter 17)")
+				d.WithHelp("use a typed null, such as int.null or string.null")
 			}
 		}
 	case sym.fn != nil:
@@ -642,6 +644,19 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 		return c.qualifiedCall(e)
 	case e.Fn == nil:
 		if sel, ok := e.Callee.(*ast.SelectorExpr); ok && !c.isPackageRef(sel) {
+			if path, ok := sel.X.(*ast.SelectorExpr); ok && c.isPackageRef(path) {
+				id := path.X.(*ast.Ident)
+				b := c.quals[id.Name]
+				if b.std != nil {
+					prefix := path.Name.Name + "."
+					for name := range b.std.Funcs {
+						if strings.HasPrefix(name, prefix) {
+							b.used = true
+							return c.nativeCall(e, b.std, sel.Name, id.Name, prefix)
+						}
+					}
+				}
+			}
 			// x.name(args): a method of the value x
 			t := c.defaulted(sel.X).typ
 			if t.Kind == types.Array {
@@ -824,7 +839,7 @@ func (c *checker) qualifiedCall(e *ast.CallExpr) *types.Type {
 	case b.rune != "":
 		return c.domCall(e)
 	case b.std != nil:
-		return c.nativeCall(e, b.std)
+		return c.nativeCall(e, b.std, e.Fn, e.Pkg.Name, "")
 	case b.pkg != nil:
 		return c.packageCall(e, b.pkg)
 	}
@@ -872,7 +887,7 @@ func (c *checker) stdConst(e *ast.SelectorExpr) (operand, bool) {
 // accept every argument is called: an integer constant fits an integer or
 // a float parameter, a float constant only a float one, and a typed value
 // only a parameter of its exact type.
-func (c *checker) overloadCall(e *ast.CallExpr, fs []*stdlib.Func) *types.Type {
+func (c *checker) overloadCall(e *ast.CallExpr, fs []*stdlib.Func, qualified string) *types.Type {
 	ops := make([]operand, len(e.Args))
 	for i, a := range e.Args {
 		ops[i] = c.expr(a)
@@ -914,29 +929,31 @@ func (c *checker) overloadCall(e *ast.CallExpr, fs []*stdlib.Func) *types.Type {
 	for i, o := range ops {
 		found[i] = describe(o.typ)
 	}
-	c.errorf(diagnostics.TypeMismatch, e.Span, "no version of %s.%s takes (%s)", e.Pkg.Name, e.Fn.Name, strings.Join(found, ", ")).
+	c.errorf(diagnostics.TypeMismatch, e.Span, "no version of %s takes (%s)", qualified, strings.Join(found, ", ")).
 		WithHelp(fmt.Sprintf("its versions are %s; convert the arguments, e.g. (float64) x", strings.Join(sigs, " and ")))
 	return types.InvalidT
 }
 
 // nativeCall checks a call of a standard library function.
-func (c *checker) nativeCall(e *ast.CallExpr, pkg *stdlib.Package) *types.Type {
-	if fs := pkg.Overloads[e.Fn.Name]; len(fs) > 1 {
-		return c.overloadCall(e, fs)
+func (c *checker) nativeCall(e *ast.CallExpr, pkg *stdlib.Package, fn *ast.Ident, qualifier, prefix string) *types.Type {
+	name := prefix + fn.Name
+	qualified := qualifier + "." + name
+	if fs := pkg.Overloads[name]; len(fs) > 1 {
+		return c.overloadCall(e, fs, qualified)
 	}
-	f := pkg.Funcs[e.Fn.Name]
+	f := pkg.Funcs[name]
 	if f == nil {
-		d := c.errorf(diagnostics.NameNotInPackage, e.Fn.Span, "package std:%s has no function '%s'", pkg.Path, e.Fn.Name)
-		for name := range pkg.Funcs {
-			if strings.EqualFold(name, e.Fn.Name) {
-				d.WithHelp(fmt.Sprintf("did you mean '%s'? Standard library names are camelCase", name))
+		d := c.errorf(diagnostics.NameNotInPackage, fn.Span, "package std:%s has no function '%s'", pkg.Path, name)
+		for candidate := range pkg.Funcs {
+			if strings.EqualFold(candidate, name) {
+				d.WithHelp(fmt.Sprintf("did you mean '%s'? Standard library names are camelCase", candidate))
 			}
 		}
 		c.exprs(e.Args)
 		return types.InvalidT
 	}
 	c.info.Natives[e] = f
-	return c.checkArgs(types.NewFunc(f.Params, f.Result), e, fmt.Sprintf("function '%s.%s'", e.Pkg.Name, f.Name))
+	return c.checkArgs(types.NewFunc(f.Params, f.Result), e, fmt.Sprintf("function '%s'", qualified))
 }
 
 // isVariable reports whether name is a visible variable.
@@ -1105,11 +1122,24 @@ func (c *checker) selector(e *ast.SelectorExpr) *types.Type {
 	return c.selectorOf(e, c.defaulted(e.X).typ)
 }
 
+func (c *checker) nullable(span diagnostics.Span, t *types.Type) *types.Type {
+	if t.Kind == types.Void {
+		c.errorf(diagnostics.TypeVoidValue, span, "'void' has no value")
+		return types.InvalidT
+	}
+	return t
+}
+
 // selectorOf checks the field name of a value of type t.
 func (c *checker) selectorOf(e *ast.SelectorExpr, t *types.Type) *types.Type {
 	switch {
 	case t.Kind == types.Invalid:
 		return types.InvalidT
+	case e.Name.Name == "isNull":
+		if c.nullable(e.X.NodeSpan(), t).Kind == types.Invalid {
+			return types.InvalidT
+		}
+		return types.BoolT
 	case t.Kind == types.Array:
 		return c.arrayField(e, t)
 	case t.Kind == types.Struct:

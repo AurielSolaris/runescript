@@ -106,6 +106,7 @@ protected int main() {
 | `ASX-RUN-003`: পূর্ণসংখ্যাকে শূন্য দিয়ে ভাগ | `RangeError` |
 | `ASX-RUN-004`: স্ট্যান্ডার্ড লাইব্রেরির কোনো ফাংশন ব্যর্থ | `Error` |
 | `ASX-RUN-006`: একটি রূপান্তর ব্যর্থ | `RangeError` বা `TypeError` |
+| `ASX-RUN-013`: অপারেশনের জন্য উপস্থিত মান প্রয়োজন | `TypeError` |
 
 ```actionscript
 package main;

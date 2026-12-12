@@ -165,7 +165,6 @@ func TestRejected(t *testing.T) {
 		{"json value compared", jsonProgram("    json.Value v = json.nullValue();\n    trace(v == v);", ""), diagnostics.TypeBadOperand, "5:13"},
 		{"json value converted", jsonProgram("    json.Value v = json.nullValue();\n    string s = (string) v;", ""), diagnostics.TypeBadConversion, "5:16"},
 		{"json value interpolated", jsonProgram("    json.Value v = json.nullValue();\n    trace($\"{v}\");", ""), diagnostics.TypeBadConversion, "5:14"},
-		{"json value without init", jsonProgram("    json.Value v;", ""), diagnostics.TypeNoZeroValue, "4:16"},
 		{"json unknown type", jsonProgram("    json.Thing v = json.nullValue();", ""), diagnostics.NameNotInPackage, "4:5"},
 		{"json type arguments", jsonProgram("    Array<json.Value<int>> a = [];", ""), diagnostics.TypeArgs, "4:11"},
 		{"json value from int", jsonProgram("    json.Value v = 1;", ""), diagnostics.TypeMismatch, "4:20"},
@@ -247,9 +246,6 @@ func TestRejected(t *testing.T) {
 		{"shadow param", program("", "public void f(int n) { int n = 1; }"), diagnostics.NameRedeclared, "6:28"},
 		{"duplicate param", program("", "public void f(int a, int a) { }"), diagnostics.NameRedeclared, "6:26"},
 		{"var named like function", program("    int f = 1;", "public void f() { }"), diagnostics.NameRedeclared, "3:9"},
-		{"no zero value: function", program("    int(int) f;", ""), diagnostics.TypeNoZeroValue, "3:14"},
-		{"no zero value: error", program("    Error e;", ""), diagnostics.TypeNoZeroValue, "3:11"},
-		{"no zero value: struct field", program("    Holder h;", "public struct Holder { int(int) f; }"), diagnostics.TypeNoZeroValue, "3:12"},
 		{"same-block redeclaration still rejected", program("    int x;\n    int x;", ""), diagnostics.NameRedeclared, "4:9"},
 		{"shadowing a function still rejected", program("    if (true) { int f; }", "public void f() { }"), diagnostics.NameRedeclared, "3:21"},
 		{"duplicate function", program("", "public void f() { }\npublic void f() { }"), diagnostics.NameRedeclared, "7:13"},
@@ -261,6 +257,11 @@ func TestRejected(t *testing.T) {
 		{"increment param", program("", "public void f(int n) { n++; }"), diagnostics.NameAssignToParam, "6:24"},
 		{"break outside loop", program("    break;", ""), diagnostics.FlowBranchOutsideLoop, "3:5"},
 		{"continue in if", program("    if (true) { continue; }", ""), diagnostics.FlowBranchOutsideLoop, "3:17"},
+
+		{"untyped null", program("    int x = null;", ""), diagnostics.NameUndefined, "3:13"},
+		{"typed null mismatch", program("    int x = string.null;", ""), diagnostics.TypeMismatch, "3:13"},
+		{"void has no null", program("    trace(void.null);", ""), diagnostics.TypeVoidValue, "3:11"},
+		{"isNull is read-only", program("    int x;\n    x.isNull = false;", ""), diagnostics.NameAssignToParam, "4:7"},
 
 		// Entry point.
 		{"no main", "package p;\npublic void f() { }", diagnostics.EntryMissing, "1:1"},

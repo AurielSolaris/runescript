@@ -1,9 +1,9 @@
-// Classes: no null, `this` is required, members are checked.
+// Classes: `this` is required, members are checked.
 package tests.errors;
 
 public class Point {
     public int x;
-    public Error last;          // expect: ASX-TYPE-028 6:18
+    public Error last;
     private int y = this.x;     // expect: ASX-NAME-001 7:21
 
     public Point(int x) {
@@ -16,7 +16,7 @@ public class Point {
 }
 
 protected int main() {
-    Point p;                    // expect: ASX-TYPE-028 19:11
+    Point p;
     Point q = new Point();      // expect: ASX-TYPE-003 20:15
     trace(q.z);                 // expect: ASX-TYPE-020 21:13
     trace(q == 1);              // expect: ASX-TYPE-012 22:13

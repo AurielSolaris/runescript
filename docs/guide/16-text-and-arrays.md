@@ -351,4 +351,4 @@ protected int main() {
 > `main` can't take command-line arguments; use `process.args()`
 > ([chapter 20](20-files-and-input.md)).
 
-Next: [No `null`, no `any`, no generics](17-no-null-any-generics.md)
+Next: [Typed nulls, concrete types, and generics](17-no-null-any-generics.md)

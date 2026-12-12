@@ -17,39 +17,32 @@ protected int main() {
 }
 ```
 
-A declaration without an initial value starts at the type's **zero
-value**:
+A declaration without an initializer starts at its type's null value. Use `Type.null` to clear a value and `value.isNull` to check whether it is absent.
 
 ```actionscript
 package main;
 
-public struct Point {
-    int x;
-    int y;
-}
-
 protected int main() {
-    int count;            // 0
-    float ratio;          // 0
-    string name;          // ""
-    bool ready;           // false
-    char initial;         // the character U+0000
-    Array<string> names;  // a new, empty array
-    Point origin;         // Point{x: 0, y: 0}: every field at its zero value
-    trace(count, ratio, "[" + name + "]", ready, names.length, origin);
-    return 0;                            // 0 0 [] false 0 Point{x: 0, y: 0}
+    int count;
+    trace(count.isNull);        // true
+    count = 0;
+    trace(count.isNull, count); // false 0
+    count = int.null;
+    trace(count.isNull);        // true
+    return 0;
 }
 ```
 
-Function types, errors, and runes have no zero value: RuneScript has no
-`null` to stand for "not set yet" ([chapter 17](17-no-null-any-generics.md)).
-Declaring one without a value is an error (`ASX-TYPE-028`):
+Function values can also be absent. Check the value before calling it.
 
 ```actionscript
 package main;
 
 protected int main() {
-    int(int) twice; // error: ASX-TYPE-028
+    int(int) twice = int(int).null;
+    trace(twice.isNull);   // true
+    twice = (int n) => n * 2;
+    trace(twice(4));       // 8
     return 0;
 }
 ```

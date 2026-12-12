@@ -243,6 +243,8 @@ func children(n node) []node {
 		}
 	case *ast.FieldInit:
 		add(n.Name, n.Value)
+	case *ast.NullExpr:
+		add(n.Type)
 	case *ast.SelectorExpr:
 		add(n.X, n.Name)
 	case *ast.InterpString:

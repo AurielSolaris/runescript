@@ -94,7 +94,7 @@ func TestBenchExecutionEnginesAgree(t *testing.T) {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			p := benchProgram(t, dir)
 			args := []string{readManifest(t, dir).Sizes["test"]}
-			var tree, compiled bytes.Buffer
+			var tree, compiled, registers bytes.Buffer
 			code, err := runtime.RunEnv(p, stdlib.NewEnv(&tree, io.Discard, nil, args))
 			if code != 0 || err != nil {
 				t.Fatalf("reference: exit %d: %v", code, err)
@@ -105,6 +105,13 @@ func TestBenchExecutionEnginesAgree(t *testing.T) {
 			}
 			if tree.String() != compiled.String() {
 				t.Fatalf("compiled output %q, reference %q", compiled.String(), tree.String())
+			}
+			code, err = runtime.RunRegisterEnv(p, stdlib.NewEnv(&registers, io.Discard, nil, args))
+			if code != 0 || err != nil {
+				t.Fatalf("register VM: exit %d: %v", code, err)
+			}
+			if tree.String() != registers.String() {
+				t.Fatalf("register VM output %q, reference %q", registers.String(), tree.String())
 			}
 		})
 	}

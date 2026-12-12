@@ -1,0 +1,6 @@
+97 98 99 0
+0 128
+255 0
+io.stream.read: cannot read data: reader is closed
+io.stream.read: byte count must be positive
+text!

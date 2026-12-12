@@ -38,8 +38,8 @@ public struct Op {
 // compile turns source into operations. An unmatched bracket throws an
 // ArgumentError whose message starts with its line and column.
 public Array<Op> compile(string source) {
-    Array<Op> ops;
-    Array<int> open;               // indexes of the [ not yet closed
+    Array<Op> ops = [];
+    Array<int> open = [];               // indexes of the [ not yet closed
     Array<string> chars = string.split(source, "");
     int line = 1;
     int col = 0;
@@ -169,7 +169,7 @@ public Array<int> flush(Array<int> out, bool done) {
         }
     }
     io.print(text);
-    Array<int> rest;
+    Array<int> rest = [];
     for (int k = i; k < out.length; k++) {
         rest.push(out[k]);
     }
@@ -181,11 +181,11 @@ public Array<int> flush(Array<int> out, bool done) {
 // run executes ops on a tape of 32,768 cells, and returns the exit code.
 public int run(Array<Op> ops, string name) {
     int cells = 32768;
-    Array<uint8> tape;
+    Array<uint8> tape = [];
     for (int i = 0; i < cells; i++) {
         tape.push(0);
     }
-    Array<int> out;            // bytes written but not printed yet
+    Array<int> out = [];            // bytes written but not printed yet
     int ptr = 0;
     int pc = 0;
     while (pc < ops.length) {

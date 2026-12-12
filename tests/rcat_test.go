@@ -1,0 +1,83 @@
+package tests
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/AurielSolaris/runescript/internal/driver"
+)
+
+func TestRcat(t *testing.T) {
+	src := read(t, "../examples/rcat.rsc")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	binary := string(bytes.Repeat([]byte{0, 0x80, 0xff, '\r', '\n'}, 18000))
+	for name, contents := range map[string]string{"a": binary, "b": "last", "-file": "dash"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		name       string
+		args       []string
+		in, out    string
+		errContain string
+		code       int
+	}{
+		{name: "stdin", in: binary, out: binary},
+		{name: "operands in order", args: []string{"-u", "a", "-", "b", "-"}, in: "pipe", out: binary + "pipelast"},
+		{name: "end of options", args: []string{"-u", "--", "-file"}, out: "dash"},
+		{name: "continues after missing file", args: []string{"missing", "b"}, out: "last", errContain: "no such file or directory", code: 1},
+		{name: "rejects directory", args: []string{"."}, errContain: "is a directory", code: 1},
+		{name: "rejects option", args: []string{"-x"}, errContain: "invalid option: -x", code: 1},
+	}
+	check := func(t *testing.T, run func([]string, string) envRun) {
+		t.Helper()
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				got := run(tc.args, tc.in)
+				if got.stdout != tc.out || got.code != tc.code {
+					t.Errorf("got %d stdout bytes and status %d, want %d bytes and status %d", len(got.stdout), got.code, len(tc.out), tc.code)
+				}
+				if tc.errContain == "" && got.stderr != "" || tc.errContain != "" && !strings.Contains(got.stderr, tc.errContain) {
+					t.Errorf("stderr %q, expected substring %q", got.stderr, tc.errContain)
+				}
+			})
+		}
+	}
+	t.Run("interpreter", func(t *testing.T) {
+		check(t, func(args []string, stdin string) envRun {
+			var out, errOut strings.Builder
+			in := driver.Memory("rcat.rsc", src)
+			in.Args, in.Stdin, in.Stderr = args, strings.NewReader(stdin), &errOut
+			code, diags, err := driver.RunInput(in, &out)
+			if len(diags) != 0 || err != nil {
+				t.Fatalf("rcat: %v %v", diags, err)
+			}
+			return envRun{stdout: out.String(), stderr: errOut.String(), code: code}
+		})
+	})
+	t.Run("javascript", func(t *testing.T) {
+		executable := node(t)
+		module := compileJS(t, src)
+		check(t, func(args []string, stdin string) envRun {
+			var out, errOut strings.Builder
+			cmd := exec.Command(executable, append([]string{module}, args...)...)
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), &out, &errOut
+			code := 0
+			if err := cmd.Run(); err != nil {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatal(err)
+				}
+				code = exit.ExitCode()
+			}
+			return envRun{stdout: out.String(), stderr: errOut.String(), code: code}
+		})
+	})
+}

@@ -64,8 +64,7 @@ protected int main() {
   `private` רק בקובץ שלהם.
 - לשדה יכול להיות כל טיפוס ערך: מספרים, `bool`, `string`, `char`, מערכים, פונקציות, שגיאות
   ומבנים אחרים.
-- ליטרל של מבנה נוקב בכל שדה: בליטרל אין ערכי ברירת מחדל. משתנה מבנה שמוצהר בלי
-  ערך, `Point p;`, מתחיל כשכל שדה בערך האפס שלו ([פרק 3](03-types-and-variables.md)).
+- ליטרל של מבנה מאתחל כל שדה במפורש. ההצהרה `Point p;` מתחילה ב־`Point.null`.
 
 ## בניית מבנה
 
@@ -176,37 +175,26 @@ protected int main() {
 נקבו במבנה של חבילה אחרת דרך המזהה שלה ([פרק 12](12-packages-and-files.md)):
 `geom.Point p = geom.Point{x: 1, y: 2};`. המבנה חייב להיות `public`.
 
-## מבנה עבור "אין ערך"
+## שדות עם ערך חסר
 
-מבנה הוא הדרך הנקייה ביותר להחזיק ערך ואת הדגל "האם הוא קיים?" שלו יחד, הדפוס של `false`
-במקום `null` מ[פרק 17](17-no-null-any-generics.md):
+גם במבנה קיים יכול להיות שדה חסר. אתחלו את השדה ב־null של הטיפוס שלו
+ובדקו אותו עם `.isNull`.
 
 </div>
 
 ```actionscript
 package main;
 
-use "std:string";
-
-public struct MaybeInt {
-    bool present;   // false means "no value"
-    int value;
-}
-
-public MaybeInt parseAge(string text) {
-    string digits = string.trimSpace(text);
-    if (digits == "" || string.indexFunc(digits, (char c) => c < '0' || c > '9') >= 0) {
-        return MaybeInt{present: false, value: 0};
-    }
-    return MaybeInt{present: true, value: (int) digits};
+public struct Profile {
+    string name;
+    int score;
 }
 
 protected int main() {
-    MaybeInt age = parseAge(" 42 ");
-    if (age.present) {
-        trace("age", age.value);   // age 42
-    }
-    trace(parseAge("forty").present);   // false
+    Profile player = Profile{name: "Ada", score: int.null};
+    trace(player.isNull, player.score.isNull); // false true
+    player.score = 0;
+    trace(player.score.isNull, player.score);  // false 0
     return 0;
 }
 ```
@@ -244,7 +232,7 @@ protected int main() {
 
 ליטרל עם שמות שדות כמו `Point{x: 3, y: 4}` מאתחל את השדות ישירות.
 מתודות ובנאים משתמשים באותם מצייני גישה כמו פונקציות. למבנה יכול להיות בנאי
-אחד. אם אין לשדה ערך אפס, מקצים לו ערך בתחילת הבנאי לפני השימוש ב-`this`.
+אחד. שדה ללא ערך התחלתי מתחיל ב־null של הטיפוס שלו.
 
 הבא: [קבצים, קלט ופלט](20-files-and-input.md)
 

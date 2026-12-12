@@ -15,7 +15,7 @@ public int noisy(string what, int v) {
 public class Counter {
     private int count = noisy("count initializer", 0);
     public string label = "clicks";
-    public Vec pos;
+    public Vec pos = Vec{x: 0, y: 0};
     public void(int) onChange = (int n) => trace("changed to", n);
 
     public Counter(int start) {
@@ -35,7 +35,7 @@ public class Counter {
 
 public class Node {
     public int value;
-    public Array<Node> children;
+    public Array<Node> children = [];
 
     public Node(int value) {
         this.value = value;
@@ -56,8 +56,7 @@ public class Node {
     }
 }
 
-// A field without a zero value gets its first value at the start of the
-// constructor, before the object is used.
+// The constructor sets both endpoints before reading them.
 public class Segment {
     public Counter from;
     public Counter to;
