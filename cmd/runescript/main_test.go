@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -49,6 +50,13 @@ func TestCLI(t *testing.T) {
 		{"js asset", []string{"build", "--asset", "example.png", ok}, exitUsage, "", "--asset requires --target wasm"},
 		{"build no file", []string{"build"}, exitUsage, "", "usage:"},
 		{"version", []string{"version"}, 0, "runescript " + Version, ""},
+		{"version flag", []string{"--version"}, 0, "runescript " + Version, ""},
+		{"global help", []string{"--help"}, 0, "usage:", ""},
+		{"run help", []string{"run", "--help"}, 0, "usage:", ""},
+		{"check help", []string{"check", "-h"}, 0, "usage:", ""},
+		{"build help", []string{"build", "--target", "wasm", "--help"}, 0, "usage:", ""},
+		{"dev help", []string{"dev", "--help"}, 0, "usage:", ""},
+		{"lsp help", []string{"lsp", "--help"}, 0, "usage:", ""},
 		{"warning runs", []string{"run", warn}, 0, "ran\n", "prog.rsc:3:9: warning ASX-WARN-001: variable 'unused' is never used"},
 		{"warning check", []string{"check", warn}, 0, "", "warning ASX-WARN-001"},
 		{"Werror run", []string{"run", "-Werror", warn}, exitCompileError, "", "error ASX-WARN-001: variable 'unused' is never used [-Werror]"},
@@ -62,6 +70,7 @@ func TestCLI(t *testing.T) {
 		{"help is cyan", []string{"check", "--color=always", bad}, exitCompileError, "", "\x1b[1;36mhelp:\x1b[0m"},
 		{"bad color", []string{"check", "--color=rainbow", ok}, exitUsage, "", "--color takes auto, always, or never"},
 		{"run passes arguments", []string{"run", args, "one", "--two", "-Werror"}, 3, "one|--two|-Werror\n", ""},
+		{"run passes program help", []string{"run", args, "--help"}, 1, "--help\n", ""},
 		{"run without arguments", []string{"run", args}, 0, "\n", ""},
 		{"check takes one file", []string{"check", ok, ok}, exitUsage, "", "usage:"},
 	}
@@ -82,6 +91,21 @@ func TestCLI(t *testing.T) {
 				t.Errorf("stderr %q does not contain %q", stderr.String(), c.stderr)
 			}
 		})
+	}
+}
+
+func TestBuildDetails(t *testing.T) {
+	const revision = "69d7ef8a01234567890123456789012345678901"
+	checkout := &debug.BuildInfo{Settings: []debug.BuildSetting{
+		{Key: "vcs.revision", Value: revision},
+		{Key: "vcs.modified", Value: "true"},
+	}}
+	if got := formatBuildDetails(checkout); !strings.HasPrefix(got, " (commit "+revision+", modified, ") {
+		t.Errorf("checkout details = %q", got)
+	}
+	module := &debug.BuildInfo{Main: debug.Module{Version: "v0.0.0-20261213000000-69d7ef8a0123"}}
+	if got := formatBuildDetails(module); !strings.Contains(got, module.Main.Version) {
+		t.Errorf("module details = %q", got)
 	}
 }
 

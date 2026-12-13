@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 )
 
@@ -250,7 +250,7 @@ func TestGeneratedJSLanguageLevel(t *testing.T) {
 		t.Fatal("no programs found")
 	}
 	for _, path := range files {
-		js, diags, err := driver.BuildJS("prog.rsc", read(t, path), jsgen.Options{Version: "test"})
+		js, diags, err := jsbuild.Build("prog.rsc", read(t, path), jsgen.Options{Version: "test"})
 		if diags != nil || err != nil {
 			continue // programs that do not compile are tested elsewhere
 		}

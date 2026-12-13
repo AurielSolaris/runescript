@@ -1,18 +1,15 @@
-// Package driver connects the compiler stages: load, check, and run or
-// compile.
+// Package driver loads and checks programs and runs them in the Go VM.
 package driver
 
 import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/AurielSolaris/runescript/internal/checker"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
-	"github.com/AurielSolaris/runescript/internal/jsgen"
 	"github.com/AurielSolaris/runescript/internal/loader"
 	"github.com/AurielSolaris/runescript/internal/runtime"
 	"github.com/AurielSolaris/runescript/stdlib"
@@ -106,13 +103,13 @@ func CheckInput(in Input) (*checker.Info, []*diagnostics.Diagnostic, error) {
 		if f.AST == nil {
 			// Syntax errors come first; checking a partial program would
 			// report confusing follow-on errors.
-			return nil, sorted(diags), nil
+			return nil, diagnostics.SortByPosition(diags), nil
 		}
 	}
 	info, more := checker.Check(prog)
 	diags = append(diags, more...)
 	if len(diags) > 0 {
-		return nil, sorted(diags), nil
+		return nil, diagnostics.SortByPosition(diags), nil
 	}
 	var warns []*diagnostics.Diagnostic
 	for _, w := range info.Warnings {
@@ -126,18 +123,11 @@ func CheckInput(in Input) (*checker.Info, []*diagnostics.Diagnostic, error) {
 		for _, w := range warns {
 			w.Severity, w.Promoted = diagnostics.Error, true
 		}
-		return nil, sorted(warns), nil
+		return nil, diagnostics.SortByPosition(warns), nil
 	case in.Warnings.Report != nil:
-		in.Warnings.Report(sorted(warns))
+		in.Warnings.Report(diagnostics.SortByPosition(warns))
 	}
 	return info, nil, nil
-}
-
-func sorted(diags []*diagnostics.Diagnostic) []*diagnostics.Diagnostic {
-	sort.SliceStable(diags, func(i, j int) bool {
-		return diags[i].Span.Start.Before(diags[j].Span.Start)
-	})
-	return diags
 }
 
 // RunInput checks and executes a program, writing its output to out. It
@@ -203,40 +193,6 @@ func needsJS(info *checker.Info) []*diagnostics.Diagnostic {
 		WithHelp("compile with `runescript build` and run the module with node")}
 }
 
-// BuildJSInput checks a program and compiles it to one JavaScript module.
-func BuildJSInput(in Input, opts jsgen.Options) ([]byte, []*diagnostics.Diagnostic, error) {
-	out, diags, err := BuildJSMapInput(in, opts)
-	return out.JS, diags, err
-}
-
-// BuildJSMapInput checks a program and compiles it to JavaScript, optionally
-// returning its source map.
-func BuildJSMapInput(in Input, opts jsgen.Options) (jsgen.Output, []*diagnostics.Diagnostic, error) {
-	info, diags, err := CheckInput(in)
-	if diags != nil || err != nil {
-		return jsgen.Output{}, diags, err
-	}
-	if ds := needsNative(info); ds != nil {
-		return jsgen.Output{}, ds, nil
-	}
-	lower := ir.LowerWithoutStatementSpans
-	if opts.SourceMap {
-		lower = ir.Lower
-	}
-	out, diags, err := jsgen.GenerateMap(lower(info), opts)
-	return out, sorted(diags), err
-}
-
-func needsNative(info *checker.Info) []*diagnostics.Diagnostic {
-	var ds []*diagnostics.Diagnostic
-	for _, use := range info.NativeUses {
-		ds = append(ds, diagnostics.New(diagnostics.TargetNeedsNative, use.PathSpan,
-			"package %q needs the native graphics target", use.Path).
-			WithHelp("use a graphics-enabled build of runescript run, or build --target wasm for the browser"))
-	}
-	return sorted(ds)
-}
-
 // CheckWASMInput checks a program for the Go WebAssembly runtime. It uses
 // the same verified IR and packages as the native execution engine.
 func CheckWASMInput(in Input) (*loader.Program, []*diagnostics.Diagnostic, error) {
@@ -262,9 +218,4 @@ func Check(src []byte) (*checker.Info, []*diagnostics.Diagnostic) {
 // Run checks and executes a single in-memory file.
 func Run(src []byte, out io.Writer) (int, []*diagnostics.Diagnostic, error) {
 	return RunInput(Memory("", src), out)
-}
-
-// BuildJS compiles a single in-memory file named name.
-func BuildJS(name string, src []byte, opts jsgen.Options) ([]byte, []*diagnostics.Diagnostic, error) {
-	return BuildJSInput(Memory(name, src), opts)
 }

@@ -4,6 +4,7 @@ package diagnostics
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -337,4 +338,12 @@ func sourceLine(src []byte, off int) (string, bool) {
 		end++
 	}
 	return strings.TrimRight(string(src[start:end]), "\r"), true
+}
+
+// SortByPosition orders diagnostics in place, preserving the order of equal positions.
+func SortByPosition(diags []*Diagnostic) []*Diagnostic {
+	sort.SliceStable(diags, func(i, j int) bool {
+		return diags[i].Span.Start.Before(diags[j].Span.Start)
+	})
+	return diags
 }

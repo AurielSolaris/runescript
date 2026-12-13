@@ -18,6 +18,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
 	"github.com/AurielSolaris/runescript/internal/ir"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 	"github.com/AurielSolaris/runescript/internal/lsp"
 	"github.com/AurielSolaris/runescript/internal/runtime"
@@ -50,7 +51,9 @@ const usage = `usage:
                              (default port 5173)
   runescript lsp             run the language server on standard input
                              and output, for editors (see editors/)
-  runescript version         print the version
+  runescript version         print the version and build revision
+  runescript --version       same as version
+  runescript --help          show this help
 
 flags:
   --color=auto|always|never  color errors red and warnings yellow; auto
@@ -75,17 +78,27 @@ func main() {
 
 func cli(args []string, stdout, stderr io.Writer) int {
 	colorMode = term.Auto
-	if len(args) == 1 && args[0] == "version" {
-		fmt.Fprintf(stdout, "runescript %s%s\n", Version, buildDetails())
-		return 0
+	if len(args) == 1 {
+		switch args[0] {
+		case "version", "--version":
+			fmt.Fprintf(stdout, "runescript %s%s\n", Version, buildDetails())
+			return 0
+		case "help", "-h", "--help":
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
 	}
 	if len(args) >= 1 && args[0] == "build" {
-		return build(args[1:], stderr)
+		return build(args[1:], stdout, stderr)
 	}
 	if len(args) >= 1 && args[0] == "dev" {
-		return dev(args[1:], stderr)
+		return dev(args[1:], stdout, stderr)
 	}
 	if len(args) >= 1 && args[0] == "lsp" {
+		if len(args) == 2 && (args[1] == "-h" || args[1] == "--help") {
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
 		return languageServer(args[1:], stdin, stdout, stderr)
 	}
 	if len(args) < 2 || (args[0] != "run" && args[0] != "check") {
@@ -99,7 +112,9 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&registerVM, "register-vm", false, "use the experimental register VM")
 	}
 	// Everything after the file is the program's own arguments, for run.
-	if err := fs.Parse(args[1:]); err != nil || fs.NArg() < 1 || (args[0] == "check" && fs.NArg() != 1) || policy.err != nil {
+	if help, err := parseFlags(fs, args[1:], stdout); help {
+		return 0
+	} else if err != nil || fs.NArg() < 1 || (args[0] == "check" && fs.NArg() != 1) || policy.err != nil {
 		usageError(stderr, policy.err)
 		return exitUsage
 	}
@@ -207,6 +222,15 @@ func flags(name string, stderr io.Writer) (*flag.FlagSet, *warningFlags) {
 	return fs, w
 }
 
+func parseFlags(fs *flag.FlagSet, args []string, stdout io.Writer) (help bool, err error) {
+	err = fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(stdout, usage)
+		return true, nil
+	}
+	return false, err
+}
+
 // usageError reports err, or prints the usage if err is nil.
 func usageError(stderr io.Writer, err error) {
 	if err != nil {
@@ -224,13 +248,17 @@ func input(path string, notes io.Writer) (driver.Input, error) {
 }
 
 // buildDetails describes the build from what the Go toolchain recorded:
-// " (commit 9609a35, go1.25.11 windows/amd64)" for a build from a checkout,
-// or the module version for `go install ...@version`.
+// the full commit for a build from a checkout, or the module version
+// for `go install ...@version`.
 func buildDetails() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return ""
 	}
+	return formatBuildDetails(info)
+}
+
+func formatBuildDetails(info *debug.BuildInfo) string {
 	settings := map[string]string{}
 	for _, s := range info.Settings {
 		settings[s.Key] = s.Value
@@ -238,9 +266,6 @@ func buildDetails() string {
 	var parts []string
 	switch rev := settings["vcs.revision"]; {
 	case rev != "":
-		if len(rev) > 7 {
-			rev = rev[:7]
-		}
 		if settings["vcs.modified"] == "true" {
 			rev += ", modified"
 		}
@@ -253,7 +278,7 @@ func buildDetails() string {
 }
 
 // build implements `runescript build`.
-func build(args []string, stderr io.Writer) int {
+func build(args []string, stdout, stderr io.Writer) int {
 	fs, policy := flags("build", stderr)
 	target := fs.String("target", "js", "")
 	out := fs.String("o", "", "")
@@ -264,7 +289,9 @@ func build(args []string, stderr io.Writer) int {
 		assets = append(assets, path)
 		return nil
 	})
-	if err := fs.Parse(args); err != nil || fs.NArg() != 1 || policy.err != nil {
+	if help, err := parseFlags(fs, args, stdout); help {
+		return 0
+	} else if err != nil || fs.NArg() != 1 || policy.err != nil {
 		usageError(stderr, policy.err)
 		return exitUsage
 	}
@@ -352,7 +379,7 @@ func build(args []string, stderr io.Writer) int {
 		opts.MapURL = opts.File + ".map"
 		opts.SourcePath = mapSourcePath(in.Dir, filepath.Dir(*out))
 	}
-	built, diags, err := driver.BuildJSMapInput(in, opts)
+	built, diags, err := jsbuild.BuildMapInput(in, opts)
 	js := built.JS
 	if diags != nil {
 		report(stderr, diags)

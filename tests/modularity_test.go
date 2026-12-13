@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 )
 
@@ -94,7 +94,7 @@ func TestScriptsCarryNoWebRuntime(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			out, diags, err := driver.BuildJS("p.rsc", []byte(c.src), jsgen.Options{})
+			out, diags, err := jsbuild.Build("p.rsc", []byte(c.src), jsgen.Options{})
 			if err != nil || len(diags) > 0 {
 				t.Fatalf("build failed: %v %v", err, diags)
 			}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 	"github.com/AurielSolaris/runescript/internal/runtime"
 )
@@ -64,7 +65,7 @@ func checkDocProgram(t *testing.T, src string) {
 		// programs a browser: the program must check and compile to
 		// JavaScript. (tests/testdata/extern and tests/testdata/dom run such
 		// programs on Node.js.)
-		if _, diags, err := driver.BuildJS("doc.rsc", []byte(src), jsgen.Options{}); diags != nil || err != nil {
+		if _, diags, err := jsbuild.Build("doc.rsc", []byte(src), jsgen.Options{}); diags != nil || err != nil {
 			t.Fatalf("doc program does not compile to JavaScript: %v %v\n%s", diags, err, src)
 		}
 		return

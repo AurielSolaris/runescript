@@ -11,6 +11,7 @@ import (
 
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 	"github.com/AurielSolaris/runescript/internal/runtime"
 )
@@ -123,7 +124,7 @@ func interpretInput(t *testing.T, in driver.Input) result {
 func runJSInput(t *testing.T, in driver.Input) result {
 	t.Helper()
 	nodePath := node(t)
-	js, diags, err := driver.BuildJSInput(in, jsgen.Options{Version: "test"})
+	js, diags, err := jsbuild.BuildInput(in, jsgen.Options{Version: "test"})
 	if diags != nil || err != nil {
 		t.Fatalf("BuildJS: diags=%v err=%v", diags, err)
 	}

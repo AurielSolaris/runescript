@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 	"github.com/AurielSolaris/runescript/internal/runtime"
 )
@@ -92,7 +93,7 @@ func interpret(t *testing.T, src []byte) result {
 // compileJS compiles src and writes the module to a temporary directory.
 func compileJS(t *testing.T, src []byte) string {
 	t.Helper()
-	js, diags, err := driver.BuildJS("prog.rsc", src, jsgen.Options{Version: "test"})
+	js, diags, err := jsbuild.Build("prog.rsc", src, jsgen.Options{Version: "test"})
 	if diags != nil || err != nil {
 		t.Fatalf("BuildJS: diags=%v err=%v", diags, err)
 	}

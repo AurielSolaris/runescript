@@ -33,7 +33,8 @@ python -m http.server --bind 127.0.0.1 --directory game-web 8000
 ```
 
 Open `http://localhost:8000`. The output includes the pinned raylib WASM
-module and a Go WASM runtime that runs the game. Serve the whole directory
+module and a dedicated Go WASM runner that checks and runs the staged
+program. Serve the whole directory
 over HTTP with the `.wasm` files served as `application/wasm`.
 
 For a project outside the RuneScript checkout, set `RUNESCRIPT_SOURCE`

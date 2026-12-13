@@ -155,6 +155,12 @@ irm https://raw.githubusercontent.com/AurielSolaris/runescript/main/install.ps1 
 Options, uninstalling, and installing from a clone are in the
 [getting-started guide](docs/guide/01-getting-started.md).
 
+Use `runescript --help` to list commands and `runescript --version` to
+identify the installed build. A checkout build reports its full Git
+revision and marks builds that include uncommitted changes. An install
+from a versioned Go module reports the module version when Git metadata
+is unavailable.
+
 ## Build and run from source
 
 ```sh
@@ -191,6 +197,14 @@ register functions. Functions that need aggregates, indirect calls, native
 calls, or exception handlers use the closure engine.
 
 Try `./runescript run --register-vm bench/suite/a02_fib_rec/main.rsc 20`.
+
+### Browser WASM runner
+
+`build --target wasm` bundles a dedicated Go runner that checks and
+executes staged RuneScript sources with raylib. The browser binary excludes
+the JavaScript and NASM emitters, dev server, and language server. In a
+Linux x86-64 build, `app.wasm` decreased from 29.56 MB to 7.22 MB raw
+and from 6.77 MB to 1.89 MB gzipped. [Graphics guide](docs/guide/25-native-graphics.md)
 
 ### Experimental x86-64 backend
 
@@ -502,6 +516,12 @@ assets/                RuneScript SVGs and generated PNGs
 scripts/               Logo rendering and translation status
 install.sh, install.ps1  Per-user installers
 ```
+
+The WASM entry point is in [`cmd/runescript-wasm`](cmd/runescript-wasm/).
+Source checking and execution live in [`internal/driver`](internal/driver/),
+and [`internal/jsbuild`](internal/jsbuild/) connects that front end to
+JavaScript emission. The JS reachability and NASM struct analyses share
+the [IR walker](internal/ir/walk.go).
 
 ## Translations
 

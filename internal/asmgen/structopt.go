@@ -27,7 +27,7 @@ func (g *generator) block(block *ir.Block) {
 		// the receiver and value so their faults and effects are preserved.
 		if i > 0 {
 			if decl, ok := block.Stmts[i-1].(*ir.Decl); ok && decl.Var.Slot == slot &&
-				(structUses{slot: slot, excludedField: update.Index}).stmt(g.fn.Body, assign) {
+				(structUses{slot: slot, excludedField: update.Index}).check(g.fn.Body, assign) {
 				g.expr(update.X)
 				g.expr(update.Value)
 				freshSlot = -1
@@ -38,7 +38,7 @@ func (g *generator) block(block *ir.Block) {
 		// A copy made by the immediately preceding assignment belongs only to
 		// this slot. The value can read its fields, but must not expose the
 		// struct itself before it is updated.
-		if freshSlot == slot && (structUses{slot: slot, excludedField: -1}).expr(update.Value) {
+		if freshSlot == slot && (structUses{slot: slot, excludedField: -1}).check(update.Value, nil) {
 			g.structWith(update, true)
 		} else {
 			g.stmt(stmt)
@@ -62,118 +62,35 @@ type structUses struct {
 	excludedField int
 }
 
-func (u structUses) expressions(exprs ...ir.Expr) bool {
-	for _, e := range exprs {
-		if !u.expr(e) {
-			return false
-		}
-	}
-	return true
-}
-
-func (u structUses) expr(e ir.Expr) bool {
-	switch e := e.(type) {
-	case nil, *ir.IntConst, *ir.FloatConst, *ir.BoolConst, *ir.StringConst, *ir.Null, *ir.FuncRef, *ir.Lambda:
-		return true
-	case *ir.Load:
-		return e.Var.Slot != u.slot
-	case *ir.GetField:
-		if loadsSlot(e.X, u.slot) {
-			return e.Index != u.excludedField
-		}
-		return u.expr(e.X)
-	case *ir.RequireValue:
-		return u.expr(e.X)
-	case *ir.IsNull:
-		return u.expr(e.X)
-	case *ir.Not:
-		return u.expr(e.X)
-	case *ir.Neg:
-		return u.expr(e.X)
-	case *ir.Convert:
-		return u.expr(e.X)
-	case *ir.FloatTest:
-		return u.expr(e.X)
-	case *ir.Field:
-		return u.expr(e.X)
-	case *ir.ArrayLen:
-		return u.expr(e.X)
-	case *ir.Arith:
-		return u.expressions(e.X, e.Y)
-	case *ir.Compare:
-		return u.expressions(e.X, e.Y)
-	case *ir.Logic:
-		return u.expressions(e.X, e.Y)
-	case *ir.Index:
-		return u.expressions(e.X, e.I)
-	case *ir.WithField:
-		return u.expressions(e.X, e.Value)
-	case *ir.ArrayPush:
-		return u.expressions(e.X, e.V)
-	case *ir.StructLit:
-		for _, field := range e.Inits {
-			if !u.expr(field.Value) {
-				return false
+func (u structUses) check(root any, skip *ir.Assign) bool {
+	return ir.Walk(root, func(node any) ir.WalkAction {
+		switch n := node.(type) {
+		case *ir.Assign:
+			if n == skip {
+				return ir.WalkSkip
 			}
-		}
-		return true
-	case *ir.ArrayLit:
-		return u.expressions(e.Elems...)
-	case *ir.Concat:
-		return u.expressions(e.Parts...)
-	case *ir.CallFunc:
-		return u.expressions(e.Args...)
-	case *ir.CallValue:
-		return u.expr(e.Callee) && u.expressions(e.Args...)
-	case *ir.CallNative:
-		return u.expressions(e.Args...)
-	case *ir.Trace:
-		return u.expressions(e.Args...)
-	default:
-		return false
-	}
-}
-
-func (u structUses) stmt(s ir.Stmt, skip *ir.Assign) bool {
-	if s == skip {
-		return true
-	}
-	switch s := s.(type) {
-	case nil, *ir.FuncStmt, *ir.Break, *ir.Continue:
-		return true
-	case *ir.Block:
-		if s != nil {
-			for _, child := range s.Stmts {
-				if !u.stmt(child, skip) {
-					return false
+			if n.Var.Slot == u.slot {
+				return ir.WalkStop
+			}
+		case *ir.Load:
+			if n.Var.Slot == u.slot {
+				return ir.WalkStop
+			}
+		case *ir.GetField:
+			if loadsSlot(n.X, u.slot) {
+				if n.Index == u.excludedField {
+					return ir.WalkStop
 				}
+				return ir.WalkSkip
 			}
+		// Keep this optimization limited to the previously analyzed
+		// subset, even when the shared walker understands more nodes.
+		case *ir.ObjectSet, *ir.ConstructorBody, *ir.ConstructorReturn, *ir.Throw,
+			*ir.CharConst, *ir.IndexOld, *ir.ObjectGet, *ir.ObjectNew,
+			*ir.ArrayPop, *ir.ArrayCall, *ir.NewError, *ir.Bits, *ir.Complement, *ir.Shift,
+			*ir.CallExtern, *ir.Template, *ir.NewSignal, *ir.SignalGet, *ir.SignalSet, *ir.RenderApp:
+			return ir.WalkStop
 		}
-		return true
-	case *ir.Decl:
-		return u.expr(s.Init)
-	case *ir.Assign:
-		return s.Var.Slot != u.slot && u.expr(s.Value)
-	case *ir.Eval:
-		return u.expr(s.X)
-	case *ir.IndexSet:
-		return u.expressions(s.X, s.I, s.Value)
-	case *ir.Return:
-		return u.expr(s.Value)
-	case *ir.If:
-		return u.expr(s.Cond) && u.stmt(s.Then, skip) && u.stmt(s.Else, skip)
-	case *ir.While:
-		return u.expr(s.Cond) && u.stmt(s.Body, skip)
-	case *ir.For:
-		return u.stmt(s.Init, skip) && u.expr(s.Cond) && u.stmt(s.Body, skip) && u.stmt(s.Post, skip)
-	case *ir.Try:
-		for _, c := range s.Catches {
-			if !u.stmt(c.Body, skip) {
-				return false
-			}
-		}
-		return u.stmt(s.Body, skip) && u.stmt(s.Finally, skip)
-	default:
-		return false
-	}
+		return ir.WalkChildren
+	})
 }

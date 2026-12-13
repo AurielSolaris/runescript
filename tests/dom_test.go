@@ -11,6 +11,7 @@ import (
 
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 )
 
@@ -49,7 +50,7 @@ var clickRE = regexp.MustCompile(`(?m)^// click: (\S+)\s*$`)
 // and the driver.
 func buildDOM(t *testing.T, dir string, in driver.Input) {
 	t.Helper()
-	js, diags, err := driver.BuildJSInput(in, jsgen.Options{Version: "test"})
+	js, diags, err := jsbuild.BuildInput(in, jsgen.Options{Version: "test"})
 	if diags != nil || err != nil {
 		t.Fatalf("BuildJS: diags=%v err=%v", diags, err)
 	}

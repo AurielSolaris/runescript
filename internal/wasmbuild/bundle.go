@@ -19,6 +19,7 @@ import (
 const module = "github.com/AurielSolaris/runescript"
 const raylib = "github.com/gen2brain/raylib-go/raylib"
 const raygui = "github.com/gen2brain/raylib-go/raygui"
+const runnerPackage = "./cmd/runescript-wasm"
 
 // Build writes a new web directory. Project paths are relative to the
 // directory used for RuneScript imports on the host.
@@ -47,7 +48,7 @@ func Build(prog *loader.Program, out string, assets []string) error {
 		return err
 	}
 	if _, err := goTool(root, "build", "-buildvcs=false", "-trimpath", "-ldflags=-s -w",
-		"-tags", "runescript_gfx", "-o", filepath.Join(stage, "app.wasm"), "./cmd/runescript"); err != nil {
+		"-tags", "runescript_gfx", "-o", filepath.Join(stage, "app.wasm"), runnerPackage); err != nil {
 		return err
 	}
 	goRoot, err := goTool(root, "env", "GOROOT")
@@ -67,12 +68,22 @@ func Build(prog *loader.Program, out string, assets []string) error {
 	if err := os.Mkdir(filepath.Join(stage, "licenses"), 0o755); err != nil {
 		return err
 	}
+	goLicense := filepath.Join(goRoot, "LICENSE")
+	if filepath.Clean(goRoot) == "/usr/lib/go" {
+		// Some Linux distributions ship Go's license outside GOROOT.
+		if _, err := os.Stat(goLicense); errors.Is(err, os.ErrNotExist) {
+			const systemLicense = "/usr/share/licenses/go/LICENSE"
+			if _, err := os.Stat(systemLicense); err == nil {
+				goLicense = systemLicense
+			}
+		}
+	}
 	for _, asset := range []struct{ name, source string }{
 		{"wasm_exec.js", filepath.Join(goRoot, "lib", "wasm", "wasm_exec.js")},
 		{"raylib-go.js", filepath.Join(rlWasm, "raylib-go.js")},
 		{"raylib.js", filepath.Join(rlWasm, "raylib.js.gz")},
 		{"raylib.wasm", filepath.Join(rlWasm, "raylib.wasm.gz")},
-		{"licenses/go.txt", filepath.Join(goRoot, "LICENSE")},
+		{"licenses/go.txt", goLicense},
 		{"licenses/raylib-go.txt", filepath.Join(rlRoot, "LICENSE")},
 		{"licenses/raygui.txt", filepath.Join(guiRoot, "LICENSE")},
 		{"licenses/runescript.txt", filepath.Join(root, "LICENSE")},
@@ -186,7 +197,7 @@ globalThis.process.cwd = () => "/";
 canvas.addEventListener("pointerdown", () => canvas.focus());
 
 try {
-  await run({ canvas, wasm: "./app.wasm", assets: "./project.tar", args: ["run", "/" + ENTRY_FILE] });
+  await run({ canvas, wasm: "./app.wasm", assets: "./project.tar", args: ["/" + ENTRY_FILE] });
 } catch (error) {
   const message = document.getElementById("error");
   message.textContent = "Could not start RuneScript: " + error.message;

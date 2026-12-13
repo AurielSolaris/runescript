@@ -91,12 +91,16 @@ Hello, RuneScript!
 | `runescript run <file> [args...]` | Check the program, then run it; the words after the file are its arguments (`process.args()`, [chapter 20](20-files-and-input.md)) |
 | `runescript check <file>` | Report compile-time errors without running |
 | `runescript run --watch <file>` | Run it, then run it again whenever one of its files changes (Ctrl+C stops) |
+| `runescript run --register-vm <file>` | Run with the experimental register engine for eligible functions |
 | `runescript build [-o out.js] <file>` | Compile to a JavaScript module ([chapter 11](11-javascript.md)) |
+| `runescript build --target web <project>` | Build a static multi-page site ([chapter 11](11-javascript.md#build-a-multi-page-site)) |
+| `runescript build --target wasm <file>` | Bundle a RuneScript program with the browser WASM runner ([chapter 25](25-native-graphics.md)) |
 | `runescript build --target asm <file>` | Emit NASM for Linux x86-64 with GNU libc ([chapter 26](26-native-compilation.md)) |
 | `runescript build --target native <file>` | Assemble and link a Linux x86-64 executable ([chapter 26](26-native-compilation.md)) |
 | `runescript dev [--port 5173] [--open] <file>` | Serve it on localhost and reload the browser on every change ([chapter 11](11-javascript.md#live-reload-runescript-dev)) |
 | `runescript lsp` | Run the language server, for editors ([chapter 23](23-editors.md)) |
-| `runescript version` | Print the version |
+| `runescript version` or `runescript --version` | Print the version and the build's Git revision or module version |
+| `runescript --help` | List commands and options. Subcommands also accept `--help` |
 
 `run`, `check`, `build`, and `dev` also take `-Werror` and `--allow <codes>`
 for warnings (see [chapter 8](08-diagnostics.md#warnings)), and

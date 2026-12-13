@@ -19,6 +19,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/devserver"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 	"github.com/AurielSolaris/runescript/internal/watch"
 )
@@ -55,11 +56,13 @@ func display(path, dir string) string {
 }
 
 // dev implements `runescript dev`.
-func dev(args []string, stderr io.Writer) int {
+func dev(args []string, stdout, stderr io.Writer) int {
 	fs, policy := flags("dev", stderr)
 	port := fs.Int("port", 5173, "")
 	open := fs.Bool("open", false, "")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 1 || policy.err != nil {
+	if help, err := parseFlags(fs, args, stdout); help {
+		return 0
+	} else if err != nil || fs.NArg() != 1 || policy.err != nil {
 		usageError(stderr, policy.err)
 		return exitUsage
 	}
@@ -87,7 +90,7 @@ func dev(args []string, stderr io.Writer) int {
 		opts := jsgen.Options{Version: Version, SourceMap: true, File: strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".js",
 			SourcePath: mapSourcePath(in.Dir, filepath.Dir(path))}
 		var out jsgen.Output
-		out, b.Errors, b.Err = driver.BuildJSMapInput(in, opts)
+		out, b.Errors, b.Err = jsbuild.BuildMapInput(in, opts)
 		b.JS = out.JS
 		return b
 	}

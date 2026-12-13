@@ -8,6 +8,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
 	"github.com/AurielSolaris/runescript/internal/ir"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 )
 
@@ -25,7 +26,7 @@ func TestNativeGraphicsExamples(t *testing.T) {
 			if _, ds, err := driver.CheckWASMInput(in); err != nil || len(ds) != 0 {
 				t.Fatalf("WASM check: %v %v", ds, err)
 			}
-			_, ds, err = driver.BuildJSInput(in, jsgen.Options{})
+			_, ds, err = jsbuild.BuildInput(in, jsgen.Options{})
 			if err != nil || len(ds) == 0 || ds[0].Code != diagnostics.TargetNeedsNative {
 				t.Fatalf("JS build diagnostics: %v %v", ds, err)
 			}

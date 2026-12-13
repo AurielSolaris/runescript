@@ -8,50 +8,6 @@ import (
 	"github.com/AurielSolaris/runescript/internal/types"
 )
 
-// A register stores a scalar and its presence bit. Its type is fixed in
-// the function's register table, so it needs neither a tag nor a GC root.
-type scalar struct {
-	bits int64
-	null bool
-}
-
-func scalarBool(v bool) scalar {
-	if v {
-		return scalar{bits: 1}
-	}
-	return scalar{}
-}
-
-func (s scalar) float() float64 {
-	return math.Float64frombits(uint64(s.bits))
-}
-
-func packScalar(v Value) scalar {
-	s := scalar{bits: v.Int, null: v.Null}
-	switch v.Kind {
-	case types.Bool:
-		if v.Bool {
-			s.bits = 1
-		}
-	case types.Float:
-		s.bits = int64(math.Float64bits(v.F))
-	}
-	return s
-}
-
-func (s scalar) value(t *types.Type) Value {
-	v := Value{Kind: t.Kind, Bits: t.Bits, Null: s.null}
-	switch t.Kind {
-	case types.Bool:
-		v.Bool = s.bits != 0
-	case types.Float:
-		v.F = s.float()
-	default:
-		v.Int = s.bits
-	}
-	return v
-}
-
 type registerOp uint8
 
 const (

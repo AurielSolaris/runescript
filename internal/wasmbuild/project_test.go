@@ -8,10 +8,31 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/AurielSolaris/runescript/internal/loader"
 )
+
+func TestRunnerDoesNotLinkCompilerTargets(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The untagged runner has the same entry and execution path but does
+	// not need the optional graphics dependencies for this check.
+	list, err := goTool(root, "list", "-deps", runnerPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := strings.Fields(list)
+	for _, name := range []string{"asmgen", "devserver", "jsbuild", "jsgen", "lsp", "wasmbuild", "webbuild"} {
+		if slices.Contains(deps, module+"/internal/"+name) {
+			t.Errorf("WASM runner unexpectedly depends on %s", name)
+		}
+	}
+}
 
 func TestProjectArchiveContainsLoadedSourcesAndSelectedAssets(t *testing.T) {
 	dir := t.TempDir()

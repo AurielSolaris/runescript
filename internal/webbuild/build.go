@@ -18,6 +18,7 @@ import (
 
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 )
 
@@ -160,7 +161,7 @@ func buildPage(root, stage, out, page, entry string, opts Options, assets map[st
 	}
 	base := path.Join(generated, "pages", strings.TrimSuffix(page, ".html"))
 	module := base + ".js"
-	output, ds, err := driver.BuildJSMapInput(driver.Input{
+	output, ds, err := jsbuild.BuildMapInput(driver.Input{
 		Path: filepath.Join(root, filepath.FromSlash(entry)), Dir: root,
 		Notes: opts.Notes, Warnings: opts.Warnings,
 	}, jsgen.Options{
