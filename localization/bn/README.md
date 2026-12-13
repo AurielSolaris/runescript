@@ -224,7 +224,8 @@ go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
 ## রিপোজিটরির গঠন
 
 ```text
-cmd/runescript/        CLI: run, check, build, dev, lsp, version
+cmd/runescript/        CLI commands and version reporting
+cmd/runescript-wasm/   Run-only browser WebAssembly entry point
 internal/
   srcenc/              Source encoding detection and UTF-8 conversion
   lexer/               Tokens and source positions
@@ -233,9 +234,12 @@ internal/
   loader/              Package and file imports
   checker/             Name resolution, static types, module metadata, warnings
   types/               Semantic types
-  ir/                  Typed intermediate representation, lowering, verification
-  runtime/             Go closure engine and reference tree walker
-  jsgen/               JavaScript emission, runtime modules, source maps, CSS
+  ir/                  Typed IR, lowering, verification, and shared traversal
+  driver/              Source loading, checking, and Go VM execution
+  runtime/             Go closure engine, register VM, and reference evaluator
+  asmgen/              NASM emission, native runtime, and linking
+  jsbuild/             Source-to-JavaScript build orchestration
+  jsgen/               JS emission, reachability, runtime linking, source maps, and CSS
   jshost/              Host-neutral JavaScript adapters
   webbuild/            Multi-page HTML and asset assembly
   wasmbuild/           Go and raylib WebAssembly bundle assembly
@@ -247,7 +251,6 @@ internal/
   fmath/               Floating-point math shared by the Go and JS targets
   diagnostics/         Error and warning codes, positions, and formatting
   term/                Terminal detection and color support
-  driver/              Shared compiler and execution entry points
 stdlib/                Go-native standard library, graphics, and widgets
 examples/              CLI programs, web templates, multi-page site, and games
 editors/               VS Code, Vim and Neovim, and Emacs integrations
