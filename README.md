@@ -256,35 +256,36 @@ directory. Run a category with `go run ./bench/rsbench run`, `size`,
 `compile`, or `diag`, and check correctness with `go run ./bench/rsbench
 verify`.
 
-The earlier full-suite run used Linux x86-64 with GNU libc, Go 1.27.4,
-Node.js 26.15.0, and TypeScript 0.9.7.0. These are medians of three runs
-on small inputs with one warm-up per case. All measured outputs matched
-their references. Timings include process startup and exclude compilation.
-The empty program shows startup cost.
+The runtime suite used Linux x86-64 with GNU libc, Go 1.27.4,
+Node.js 26.15.0, and TypeScript 0.9.7.0. Results are medians of five measured
+runs on small inputs after one warm-up per case, with execution order
+randomized using seed 42. All 84 benchmark cases passed their output checks.
+Timings include process startup and exclude compilation. The empty program
+shows startup cost.
 
 | Workload (ms) | RS-VM | RS-JS | TS | RS-ASM |
 |---|---:|---:|---:|---:|
-| Empty program | 7.6 | 33.5 | 34.7 | 1.5 |
-| Iterative Fibonacci | 340.2 | 112.6 | 36.6 | 9.0 |
-| Recursive Fibonacci | 57.3 | 38.6 | 33.2 | 2.1 |
-| Prime sieve | 140.8 | 57.7 | 43.7 | 6.6 |
-| Binary search | 1093.9 | 189.1 | 81.2 | 36.3 |
-| Merge sort | 1019.9 | 120.0 | 66.4 | 30.6 |
-| Quicksort | 460.7 | 98.6 | 53.4 | 23.2 |
-| Matrix multiply | 210.5 | 72.3 | 38.3 | 8.6 |
-| Three-body simulation | 1494.3 | 147.3 | 52.7 | 40.9 |
-| Mandelbrot set | 533.5 | 56.2 | 45.7 | 14.0 |
-| Integer addition | 300.0 | 46.3 | 36.3 | 5.9 |
-| Integer division and remainder | 501.1 | 233.9 | 39.4 | 14.6 |
-| Integer multiplication | 335.9 | 115.0 | 38.8 | 10.4 |
-| Loops | 125.4 | 62.6 | 36.0 | 3.1 |
-| Branches | 314.4 | 118.8 | 48.4 | 12.6 |
-| Function calls | 361.2 | 85.6 | 38.3 | 10.5 |
-| Arrays | 234.0 | 86.1 | 44.5 | 8.2 |
-| Structs | 361.4 | 86.3 | 44.3 | 74.9 |
-| Strings | 43.4 | 48.7 | 40.5 | 7.4 |
-| Throw and catch | 75.5 | 85.0 | 87.5 | 13.3 |
-| JSON | 23.6 | 76.5 | 40.5 | 20.1 |
+| Empty program | 7.3 | 43.6 | 43.3 | 1.1 |
+| Iterative Fibonacci | 297.8 | 147.5 | 51.2 | 11.4 |
+| Recursive Fibonacci | 57.3 | 47.7 | 43.2 | 2.3 |
+| Prime sieve | 150.3 | 70.9 | 51.3 | 7.2 |
+| Binary search | 766.3 | 254.9 | 86.1 | 48.9 |
+| Merge sort | 702.6 | 156.5 | 76.6 | 46.1 |
+| Quicksort | 407.0 | 117.3 | 58.8 | 27.1 |
+| Matrix multiply | 168.6 | 83.8 | 47.3 | 8.7 |
+| Three-body simulation | 1275.4 | 168.4 | 51.4 | 48.5 |
+| Mandelbrot set | 448.7 | 71.2 | 52.7 | 15.5 |
+| Integer addition | 270.9 | 53.8 | 46.8 | 6.2 |
+| Integer division and remainder | 424.1 | 337.8 | 46.8 | 16.7 |
+| Integer multiplication | 294.8 | 152.3 | 51.9 | 12.9 |
+| Loops | 109.2 | 76.5 | 48.3 | 2.6 |
+| Branches | 310.3 | 157.7 | 61.8 | 15.0 |
+| Function calls | 429.6 | 120.1 | 49.3 | 12.0 |
+| Arrays | 191.3 | 102.3 | 54.4 | 9.3 |
+| Structs | 431.7 | 111.4 | 55.0 | 35.5 |
+| Strings | 47.5 | 58.6 | 43.5 | 8.6 |
+| Throw and catch | 120.2 | 87.1 | 108.6 | 17.4 |
+| JSON | 23.9 | 89.6 | 47.2 | 28.3 |
 
 The 2,000-function compiler workload took 130.6 ms for RuneScript's
 check and JS build and 1,402.6 ms for TypeScript's check and emit
