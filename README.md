@@ -171,6 +171,32 @@ go test ./...
 > `use`s accept other file names. For the web target, the manifest uses
 > `.rsc` entry files and `.html` pages.
 
+### Experimental x86-64 backend
+
+`--target asm` emits NASM source for Linux x86-64 with GNU libc (glibc).
+`--target native` assembles and links it on Linux x86-64 using `nasm`
+and a glibc-targeting `cc`. Musl libc and freestanding output may be
+added in the future. See the [native compilation guide](docs/guide/26-native-compilation.md)
+for supported features and the manual link command.
+
+Build and link in one step with
+`runescript build --target native -o scalar scalar.rsc`, then run `./scalar`.
+To inspect the assembly, use `runescript build --target asm -o scalar.asm scalar.rsc`.
+Assemble it with `nasm -f elf64 -o scalar.o scalar.asm` and link it with
+`cc -o scalar scalar.o`. Programs using the native runtime, including
+`rcat.rsc`, include a marker in the emitted assembly. When linking these
+manually, add `-O2 -fno-strict-aliasing internal/asmgen/target/native_runtime.c`
+to the `cc` command. The `native` target links the runtime automatically.
+
+The subset includes non-null signed integers, booleans, strings, checked
+arithmetic and signed conversions, control flow, direct calls, and scalar
+`trace`. Command-line arguments, byte streams, and a single `catch (Error ...)`
+with optional `finally` cover the existing `rcat.rsc` program. Unsupported
+constructs in reachable functions fail the build. Current limits include
+64 local and temporary stack slots per function and transfers such as
+`return` across a `finally` clause. The compiler verifies typed IR and retains
+source-located runtime diagnostics.
+
 ## Tests
 
 ```sh
@@ -234,14 +260,18 @@ with binary-safe streaming. Run `go run ./bench/rsbench rcat` to reproduce
 the comparison. The runner verifies each output against the original bytes
 before timing either program.
 
-| Workload | RuneScript rcat (ms) | GNU cat 9.12 (ms) |
-|---|---:|---:|
-| 4 KiB cached file | 8.765 | 1.667 |
-| 16 MiB cached file | 651.582 | 5.421 |
-| 4 MiB piped stdin | 313.748 | 3.977 |
+| Workload | RuneScript VM (ms) | GNU cat 9.12 (ms) | Compiled rcat-asm (ms) | Handwritten NASM (ms) |
+|---|---:|---:|---:|---:|
+| 4 KiB cached file | 5.608 | 1.028 | 0.836 | 0.754 |
+| 16 MiB cached file | 679.457 | 4.856 | 9.211 | 7.835 |
+| 4 MiB piped stdin | 263.582 | 2.926 | 5.359 | 3.200 |
 
 Medians of ten runs on Linux x64, including startup and draining the stdout
-pipe. The RuneScript CLI was built before timing.
+pipe. All executables were built before timing.
+
+Run `go run ./bench/rsbench rcat-asm` to include the native executable
+compiled from `rcat.rsc` and the independent [handwritten NASM baseline](examples/rcat.asm).
+This comparison requires Linux x86-64, NASM, and a GNU libc toolchain.
 
 ### Compiler stages
 

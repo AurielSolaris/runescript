@@ -12,9 +12,19 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/AurielSolaris/runescript/internal/asmgen"
 )
 
 func cmdRcat(fs *flag.FlagSet, args []string, w io.Writer) error {
+	return benchmarkRcat(fs, args, w, false)
+}
+
+func cmdRcatASM(fs *flag.FlagSet, args []string, w io.Writer) error {
+	return benchmarkRcat(fs, args, w, true)
+}
+
+func benchmarkRcat(fs *flag.FlagSet, args []string, w io.Writer, includeASM bool) error {
 	runs := fs.Int("runs", 10, "timed runs per implementation")
 	cat := fs.String("cat", "cat", "path to GNU cat")
 	if err := fs.Parse(args); err != nil {
@@ -37,14 +47,40 @@ func cmdRcat(fs *flag.FlagSet, args []string, w io.Writer) error {
 	}
 	defer tc.Close()
 
+	var handwritten, compiled string
+	if includeASM {
+		source, err := os.ReadFile(filepath.Join(tc.Root, "examples", "rcat.asm"))
+		if err != nil {
+			return err
+		}
+		handwritten = filepath.Join(tc.Work, "rcat-handwritten")
+		if err := asmgen.Link(source, handwritten); err != nil {
+			return err
+		}
+		compiled = filepath.Join(tc.Work, "rcat-asm")
+		sourcePath := filepath.Join(tc.Root, "examples", "rcat.rsc")
+		cmd := exec.Command(tc.RuneScript, "build", "--target", "native", "-o", compiled, sourcePath)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("compiling rcat for NASM: %w: %s", err, output)
+		}
+	}
+
 	pattern := make([]byte, 256)
 	for i := range pattern {
 		pattern[i] = byte(i)
 	}
 	fmt.Fprintf(w, "rcat (%s) vs %s on %s/%s. Median of %d runs, including process startup and stdout pipe drain.\n\n",
 		tc.RSVersion, firstLine(string(version)), runtime.GOOS, runtime.GOARCH, *runs)
-	fmt.Fprintln(w, "| Workload | Bytes | rcat (ms) | GNU cat (ms) |")
-	fmt.Fprintln(w, "|---|---:|---:|---:|")
+	fmt.Fprint(w, "| Workload | Bytes | rcat (ms) | GNU cat (ms) |")
+	if includeASM {
+		fmt.Fprint(w, " Compiler rcat-asm (ms) | Handwritten NASM (ms) |")
+	}
+	fmt.Fprintln(w)
+	divider := "|---|---:|---:|---:|"
+	if includeASM {
+		divider += "---:|---:|"
+	}
+	fmt.Fprintln(w, divider)
 
 	rcat := filepath.Join(tc.Root, "examples", "rcat.rsc")
 	for _, work := range []struct {
@@ -68,6 +104,9 @@ func cmdRcat(fs *flag.FlagSet, args []string, w io.Writer) error {
 			append([]string{tc.RuneScript, "run", rcat}, operands...),
 			append([]string{exe}, operands...),
 		}
+		if includeASM {
+			commands = append(commands, append([]string{compiled}, operands...), append([]string{handwritten}, operands...))
+		}
 
 		run := func(argv []string, out io.Writer) (Sample, error) {
 			cmd := exec.Command(argv[0], argv[1:]...)
@@ -83,6 +122,9 @@ func cmdRcat(fs *flag.FlagSet, args []string, w io.Writer) error {
 			if err != nil {
 				return s, fmt.Errorf("%s on %s: %w: %s", argv[0], work.name, err, stderr.String())
 			}
+			if stderr.Len() > 0 {
+				return s, fmt.Errorf("%s on %s wrote to stderr: %s", argv[0], work.name, stderr.String())
+			}
 			return s, nil
 		}
 		want := sha256.Sum256(data)
@@ -95,7 +137,7 @@ func cmdRcat(fs *flag.FlagSet, args []string, w io.Writer) error {
 				return fmt.Errorf("%s output differs from input on %s", argv[0], work.name)
 			}
 		}
-		samples := [2][]Sample{}
+		samples := make([][]Sample, len(commands))
 		for i := 0; i < *runs; i++ {
 			for j := range commands {
 				k := (i + j) % len(commands)
@@ -106,7 +148,11 @@ func cmdRcat(fs *flag.FlagSet, args []string, w io.Writer) error {
 				samples[k] = append(samples[k], s)
 			}
 		}
-		fmt.Fprintf(w, "| %s | %d | %.3f | %.3f |\n", work.name, work.size, stats(samples[0]).Median, stats(samples[1]).Median)
+		fmt.Fprintf(w, "| %s | %d |", work.name, work.size)
+		for _, series := range samples {
+			fmt.Fprintf(w, " %.3f |", stats(series).Median)
+		}
+		fmt.Fprintln(w)
 	}
 	return nil
 }

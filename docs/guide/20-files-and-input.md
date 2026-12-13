@@ -241,7 +241,10 @@ in a `finally` block to release it promptly. The runtime closes any
 remaining readers when the program exits.
 
 The [`rcat` example](../../examples/rcat.rsc) streams files and stdin to
-stdout. See the [comparison with GNU cat](../../README.md#rcat-vs-gnu-cat).
+stdout. Build it for Linux x86-64 with
+`runescript build --target native -o rcat-asm examples/rcat.rsc`. See the
+[native compilation guide](26-native-compilation.md) and the
+[comparison with GNU cat](../../README.md#rcat-vs-gnu-cat).
 When embedding generated JavaScript, supply `stdoutBytes(bytes)`
 to `run()` to receive binary output as a `Uint8Array`. Running the
 generated module directly wires this to standard output.

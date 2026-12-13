@@ -14,8 +14,10 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/AurielSolaris/runescript/internal/asmgen"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 	"github.com/AurielSolaris/runescript/internal/lsp"
 	"github.com/AurielSolaris/runescript/internal/runtime"
@@ -35,11 +37,13 @@ const usage = `usage:
                              changes
   runescript check [flags] <file>   check a program without running it
   runescript build [flags] [--target js] [-o <out.js>] [--source-map] <file>
+                             emit JavaScript (the default target)
   runescript build [flags] --target wasm [-o <directory>] [--asset <file>] <file>
   runescript build [flags] --target web [-o <directory>] [--source-map] [--extract-css] <project>
-                             compile a program to a JavaScript module
-                             (default output: <file> with a .js extension);
-                             --source-map also writes <out.js>.map
+  runescript build [flags] --target asm [-o <out.asm>] <file>
+                             emit NASM for Linux x86-64 with GNU libc
+  runescript build [flags] --target native [-o <executable>] <file>
+                             assemble and link using NASM and cc
   runescript dev [flags] [--port <n>] [--open] <file>
                              serve the program on localhost and reload the
                              browser whenever one of its files changes
@@ -264,11 +268,12 @@ func build(args []string, stderr io.Writer) int {
 		usageError(stderr, policy.err)
 		return exitUsage
 	}
-	if *target != "js" && *target != "wasm" && *target != "web" {
-		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web)\n", *target)
+	nativeTarget := *target == "asm" || *target == "native"
+	if *target != "js" && *target != "wasm" && *target != "web" && !nativeTarget {
+		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web, asm, native)\n", *target)
 		return exitUsage
 	}
-	if *target == "wasm" && *sourceMap {
+	if (*target == "wasm" || nativeTarget) && *sourceMap {
 		fmt.Fprintln(stderr, "runescript: --source-map requires --target js or web")
 		return exitUsage
 	}
@@ -301,9 +306,14 @@ func build(args []string, stderr io.Writer) int {
 	}
 	if *out == "" {
 		*out = strings.TrimSuffix(path, filepath.Ext(path))
-		if *target == "wasm" {
+		switch *target {
+		case "wasm":
 			*out += "-web"
-		} else {
+		case "asm":
+			*out += ".asm"
+		case "native":
+			*out += "-native"
+		default:
 			*out += ".js"
 		}
 	}
@@ -331,6 +341,9 @@ func build(args []string, stderr io.Writer) int {
 			return exitUsage
 		}
 		return 0
+	}
+	if nativeTarget {
+		return buildNative(in, *out, *target == "native", stderr)
 	}
 	opts := jsgen.Options{Version: Version}
 	if *sourceMap {
@@ -362,6 +375,33 @@ func build(args []string, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "runescript: %v\n", err)
 			return exitUsage
 		}
+	}
+	return 0
+}
+
+func buildNative(in driver.Input, output string, link bool, stderr io.Writer) int {
+	info, ds, err := driver.CheckInput(in)
+	if len(ds) > 0 {
+		report(stderr, ds)
+		return exitCompileError
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "runescript: %v\n", err)
+		return exitUsage
+	}
+	asm, err := asmgen.Emit(ir.LowerWithoutStatementSpans(info))
+	if err != nil {
+		fmt.Fprintf(stderr, "runescript: %v\n", err)
+		return exitCompileError
+	}
+	if link {
+		err = asmgen.Link(asm, output)
+	} else {
+		err = os.WriteFile(output, asm, 0o644)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "runescript: %v\n", err)
+		return exitUsage
 	}
 	return 0
 }

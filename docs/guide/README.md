@@ -29,6 +29,7 @@ complete program in these pages is compiled by the test suite
 23. [Editors](23-editors.md): VS Code, Vim, Neovim, and Emacs, and the language server `runescript lsp`
 24. [Classes](24-classes.md): fields, methods, constructors, `this`, and objects as references
 25. [Native graphics](25-native-graphics.md): windows, drawing, input, textures, and widgets
+26. [Compiling to x86-64](26-native-compilation.md): NASM, GNU libc, and building `rcat`
 
 For the precise rules, see the [language specification](../LANGUAGE_SPEC.md).
 For what's coming next, see the [roadmap](../ROADMAP.md).

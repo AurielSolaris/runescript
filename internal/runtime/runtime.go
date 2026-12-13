@@ -1304,8 +1304,9 @@ func (in *interp) goFunc(v Value, t *types.Type, site diagnostics.Span) any {
 // checkIndex returns i if it is an index of a, and throws a RangeError
 // otherwise.
 func (in *interp) checkIndex(a *ArrayValue, i Value, span diagnostics.Span) int64 {
-	if n := i.big(); !n.IsInt64() || n.Int64() < 0 || n.Int64() >= int64(len(a.Elems)) {
-		in.fail(diagnostics.RunIndex, span, "index %s is out of range for an array of length %d", n, len(a.Elems))
+	// A uint64 above MaxInt64 has a negative carrier and cannot index a slice.
+	if i.Int < 0 || i.Int >= int64(len(a.Elems)) {
+		in.fail(diagnostics.RunIndex, span, "index %s is out of range for an array of length %d", i.big(), len(a.Elems))
 	}
 	return i.Int
 }

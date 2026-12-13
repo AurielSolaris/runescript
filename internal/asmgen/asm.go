@@ -1,0 +1,409 @@
+// Package asmgen emits NASM assembly for Linux x86-64 with GNU libc.
+package asmgen
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+
+	"github.com/AurielSolaris/runescript/internal/diagnostics"
+	"github.com/AurielSolaris/runescript/internal/ir"
+	"github.com/AurielSolaris/runescript/internal/runtime"
+	"github.com/AurielSolaris/runescript/internal/types"
+)
+
+// Emit verifies the IR and compiles the functions reachable from main.
+func Emit(p *ir.Program) ([]byte, error) {
+	if err := ir.Verify(p); err != nil {
+		return nil, err
+	}
+	g := generator{functions: make(map[*ir.Func]int)}
+	g.functionID(p.Entry)
+	g.line("bits 64\ndefault rel\nglobal main\nextern printf, dprintf, exit")
+	// A bounded private stack makes the RuneScript depth limit independent
+	// of the stack size inherited from the shell.
+	g.line("section .bss\nalign 16\nrs_stack: resb 8388608\nrs_stack_top:\nrs_depth: resd 1")
+	g.line("section .text\nmain:")
+	g.line("    lea rsp, [rs_stack_top]")
+	g.line("%%ifdef RS_RUNTIME\n    mov rdx, rsp\n    call rs_init wrt ..plt\n%%endif")
+	g.line("    call rs_fn_0\n    mov edi, eax\n    call exit wrt ..plt")
+	for i := 0; i < len(g.pending); i++ {
+		g.function(g.pending[i], i)
+		if g.err != nil {
+			return nil, g.err
+		}
+	}
+	g.code.WriteString(g.cold.String())
+	g.code.WriteString(decimal128)
+	if g.host {
+		g.code.WriteString(exceptionRuntime)
+	}
+	g.line("section .rodata")
+	g.code.WriteString(g.data.String())
+	g.line("section .note.GNU-stack noalloc noexec nowrite progbits")
+	if g.host {
+		return append([]byte(hostHeader), g.code.Bytes()...), nil
+	}
+	return g.code.Bytes(), nil
+}
+
+type loopLabels struct{ end, next, handlers, finally int }
+
+type generator struct {
+	code, cold, data  bytes.Buffer
+	functions         map[*ir.Func]int
+	pending           []*ir.Func
+	fn                *ir.Func
+	labels            int
+	words             int // live temporary stack words below the frame slots
+	loop              loopLabels
+	err               error
+	host              bool
+	handlers, finally int
+}
+
+func (g *generator) line(format string, args ...any) {
+	fmt.Fprintf(&g.code, format+"\n", args...)
+}
+
+func (g *generator) label() int {
+	g.labels++
+	return g.labels
+}
+
+func (g *generator) mark(id int) { g.line("rs_L%d:", id) }
+
+func (g *generator) jump(op string, id int) { g.line("    %s rs_L%d", op, id) }
+
+func (g *generator) literal(s string) int {
+	id := g.label()
+	fmt.Fprintf(&g.data, "rs_data_%d: db ", id)
+	for i := 0; i < len(s); i++ {
+		fmt.Fprintf(&g.data, "%d,", s[i])
+	}
+	g.data.WriteString("0\n")
+	return id
+}
+
+func (g *generator) unsupported(format string, args ...any) {
+	if g.err == nil {
+		g.err = fmt.Errorf("NASM target, function %q: %s", g.fn.Name, fmt.Sprintf(format, args...))
+	}
+}
+
+func scalar(t *types.Type) bool {
+	return t.Kind == types.Signed || t.Kind == types.Bool
+}
+
+func (g *generator) functionID(f *ir.Func) int {
+	if id, ok := g.functions[f]; ok {
+		return id
+	}
+	id := len(g.pending)
+	g.functions[f] = id
+	g.pending = append(g.pending, f)
+	return id
+}
+
+func (g *generator) function(f *ir.Func, id int) {
+	g.fn = f
+	if f.Type.Result.Kind != types.Void && !supported(f.Type.Result) {
+		g.unsupported("result type %s", f.Type.Result)
+		return
+	}
+	for _, p := range f.Params {
+		if !supported(p.Type) {
+			g.unsupported("parameter type %s", p.Type)
+			return
+		}
+	}
+	g.checkStack(0)
+	g.line("rs_fn_%d:", id)
+	g.line("    push rbp\n    mov rbp, rsp")
+	if f.FrameSlots > 0 {
+		g.line("    sub rsp, %d", 8*f.FrameSlots)
+		g.line("%%ifdef RS_RUNTIME")
+		for slot := range f.FrameSlots {
+			g.line("    mov qword [rbp-%d], 0", 8*(slot+1))
+		}
+		g.line("%%endif")
+	}
+	g.line("    inc dword [rs_depth]")
+	for i, p := range f.Params {
+		g.line("    mov rax, [rbp+%d]", 8*(1+len(f.Params)-i))
+		g.store(p)
+	}
+	g.stmt(f.Body)
+	g.line("    xor eax, eax")
+	g.ret()
+}
+
+func (g *generator) checkStack(extra int) {
+	// Account for both saved frame pointers and return addresses at the
+	// language's call-depth limit, leaving room for libc on the native stack.
+	if g.fn.FrameSlots+g.words+extra > 64 {
+		g.unsupported("native frame exceeds 64 stack slots")
+	}
+}
+
+func (g *generator) push() {
+	g.checkStack(1)
+	g.words++
+	g.line("    push rax")
+}
+
+func (g *generator) pop(reg string) {
+	g.words--
+	g.line("    pop %s", reg)
+}
+
+func (g *generator) store(v *ir.Var) {
+	g.line("    mov [rbp-%d], rax", 8*(v.Slot+1))
+}
+
+func (g *generator) ret() {
+	g.line("    dec dword [rs_depth]\n    leave\n    ret")
+}
+
+func (g *generator) stmt(s ir.Stmt) {
+	if g.err != nil {
+		return
+	}
+	switch s := s.(type) {
+	case nil, *ir.FuncStmt:
+	case *ir.Block:
+		for _, child := range s.Stmts {
+			g.stmt(child)
+		}
+	case *ir.Decl:
+		g.expr(s.Init)
+		g.store(s.Var)
+	case *ir.Assign:
+		g.expr(s.Value)
+		g.store(s.Var)
+	case *ir.Eval:
+		g.expr(s.X)
+	case *ir.Try:
+		g.try(s)
+	case *ir.Return:
+		if g.finally != 0 {
+			g.unsupported("return crossing a finally clause")
+			return
+		}
+		if s.Value == nil {
+			g.line("    xor eax, eax")
+		} else {
+			g.expr(s.Value)
+		}
+		g.unwind(0)
+		g.ret()
+	case *ir.If:
+		no, end := g.label(), g.label()
+		g.expr(s.Cond)
+		g.line("    test rax, rax")
+		g.jump("jz", no)
+		g.stmt(s.Then)
+		g.jump("jmp", end)
+		g.mark(no)
+		g.stmt(s.Else)
+		g.mark(end)
+	case *ir.While:
+		g.compileLoop(s.Cond, s.Body, nil)
+	case *ir.For:
+		g.stmt(s.Init)
+		g.compileLoop(s.Cond, s.Body, s.Post)
+	case *ir.Break:
+		g.loopBranch(g.loop.end)
+	case *ir.Continue:
+		g.loopBranch(g.loop.next)
+	default:
+		g.unsupported("statement %T", s)
+	}
+}
+
+func (g *generator) compileLoop(cond ir.Expr, body *ir.Block, post ir.Stmt) {
+	outer := g.loop
+	g.loop = loopLabels{end: g.label(), next: g.label(), handlers: g.handlers, finally: g.finally}
+	head := g.label()
+	g.mark(head)
+	if cond != nil {
+		g.expr(cond)
+		g.line("    test rax, rax")
+		g.jump("jz", g.loop.end)
+	}
+	g.stmt(body)
+	g.mark(g.loop.next)
+	g.stmt(post)
+	g.jump("jmp", head)
+	g.mark(g.loop.end)
+	g.loop = outer
+}
+
+func (g *generator) expr(e ir.Expr) {
+	if g.err != nil {
+		return
+	}
+	if t := e.Type(); t.Kind != types.Void && !supported(t) {
+		g.unsupported("expression type %s", t)
+		return
+	}
+	switch e := e.(type) {
+	case *ir.IntConst:
+		g.line("    mov rax, %d", e.Value)
+	case *ir.BoolConst:
+		if e.Value {
+			g.line("    mov eax, 1")
+		} else {
+			g.line("    xor eax, eax")
+		}
+	case *ir.Load:
+		g.line("    mov rax, [rbp-%d]", 8*(e.Var.Slot+1))
+	case *ir.Null:
+		g.emitNull(e.T)
+	case *ir.RequireValue:
+		g.expr(e.X)
+		g.require(e.X.Type(), e.Site)
+	case *ir.IsNull:
+		g.expr(e.X)
+		if g.testNull(e.X.Type()) {
+			g.line("    sete al\n    movzx eax, al")
+		} else {
+			g.line("    xor eax, eax")
+		}
+	case *ir.StringConst:
+		g.host = true
+		g.line("    lea rax, [rs_data_%d]", g.stringLiteral(e.Value))
+	case *ir.Concat:
+		g.hostCall(hostConcat, e.Parts, nil)
+	case *ir.Field:
+		if e.Name != "message" {
+			g.unsupported("error field %s", e.Name)
+			return
+		}
+		g.expr(e.X)
+		g.line("    mov rax, [rax]")
+	case *ir.ArrayLen:
+		g.expr(e.X)
+		g.line("    mov rax, [rax]")
+	case *ir.Index:
+		g.index(e)
+	case *ir.CallNative:
+		g.native(e)
+	case *ir.Not:
+		g.expr(e.X)
+		g.line("    xor eax, 1")
+	case *ir.Logic:
+		done := g.label()
+		g.expr(e.X)
+		g.line("    test rax, rax")
+		if e.Op == ir.OpOr {
+			g.jump("jnz", done)
+		} else {
+			g.jump("jz", done)
+		}
+		g.expr(e.Y)
+		g.mark(done)
+	case *ir.Compare:
+		g.compare(e)
+		cc := map[ir.Operator]string{
+			ir.OpEqual: "e", ir.OpNotEqual: "ne", ir.OpLess: "l",
+			ir.OpLessEqual: "le", ir.OpGreater: "g", ir.OpGreaterEqual: "ge",
+		}[e.Op]
+		g.line("    set%s al\n    movzx eax, al", cc)
+	case *ir.Arith:
+		g.arith(e)
+	case *ir.Convert:
+		g.convert(e)
+	case *ir.CallFunc:
+		g.call(e)
+	case *ir.Trace:
+		g.trace(e)
+	default:
+		g.unsupported("expression %T", e)
+	}
+}
+
+// operands evaluates left to right and leaves the values in RAX and RCX.
+func (g *generator) operands(x, y ir.Expr) {
+	g.expr(x)
+	// Constants and slot reads can go straight to the second operand.
+	// General expressions can call a function and overwrite registers.
+	switch y := y.(type) {
+	case *ir.IntConst:
+		g.line("    mov rcx, %d", y.Value)
+		return
+	case *ir.Load:
+		g.line("    mov rcx, [rbp-%d]", 8*(y.Var.Slot+1))
+		return
+	}
+	g.push()
+	g.expr(y)
+	g.line("    mov rcx, rax")
+	g.pop("rax")
+}
+
+func (g *generator) call(e *ir.CallFunc) {
+	for _, arg := range e.Args {
+		g.expr(arg)
+		g.push()
+	}
+	fault := g.fault(diagnostics.RunCallDepth, e.Site,
+		fmt.Sprintf("maximum call depth (%d) exceeded", runtime.MaxCallDepth))
+	g.line("    cmp dword [rs_depth], %d", runtime.MaxCallDepth)
+	g.jump("jae", fault)
+	g.line("    call rs_fn_%d", g.functionID(e.Func))
+	if len(e.Args) > 0 {
+		g.line("    add rsp, %d", 8*len(e.Args))
+		g.words -= len(e.Args)
+	}
+}
+
+// trace evaluates all arguments before performing any output.
+func (g *generator) trace(e *ir.Trace) {
+	for _, arg := range e.Args {
+		if !scalar(arg.Type()) {
+			g.unsupported("trace argument type %s", arg.Type())
+			return
+		}
+		g.expr(arg)
+		g.push()
+	}
+	for i, arg := range e.Args {
+		format := "%ld"
+		g.line("    mov rsi, [rsp+%d]", 8*(len(e.Args)-1-i))
+		if arg.Type().Kind == types.Bool {
+			format = "%s"
+			g.line("    test rsi, rsi")
+			g.line("%%ifdef RS_RUNTIME\n    mov r8, rsi\n%%endif")
+			g.line("    lea rsi, [rs_data_%d]", g.literal("false"))
+			g.line("    lea rdx, [rs_data_%d]", g.literal("true"))
+			g.line("    cmovnz rsi, rdx")
+			g.line("%%ifdef RS_RUNTIME\n    mov rdx, 0x8000000000000000\n    cmp r8, rdx")
+			g.line("    lea rdx, [rs_data_%d]\n    cmove rsi, rdx\n%%endif", g.literal("null"))
+		}
+		if i == len(e.Args)-1 {
+			format += "\n"
+		} else {
+			format += " "
+		}
+		g.print(format)
+	}
+	if len(e.Args) == 0 {
+		g.print("\n")
+	} else {
+		g.line("    add rsp, %d", 8*len(e.Args))
+		g.words -= len(e.Args)
+	}
+}
+
+func (g *generator) print(format string) {
+	g.line("    lea rdi, [rs_data_%d]", g.literal(format))
+	g.line("    mov rbx, rsp\n    and rsp, -16\n    xor eax, eax\n    call printf wrt ..plt\n    mov rsp, rbx")
+}
+
+func (g *generator) fault(code diagnostics.Code, site ir.Span, message string) int {
+	id := g.label()
+	data := g.faultFormat(code, site, strings.ReplaceAll(message, "%", "%%"))
+	fmt.Fprintf(&g.cold, "rs_L%d:\n    lea rsi, [rs_data_%d]\n    jmp %s\n", id, data, faultHandler(code))
+	return id
+}

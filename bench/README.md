@@ -77,6 +77,7 @@ go run ./bench/rsbench size                     # generated JS: raw, minified, g
 go run ./bench/rsbench compile [-large]         # runescript check/build vs tsc on generated projects
 go run ./bench/rsbench diag                     # the same mistakes in both languages
 go run ./bench/rsbench rcat [-runs 10]          # binary streaming versus GNU cat
+go run ./bench/rsbench rcat-asm [-runs 10]      # include compiler-generated and handwritten NASM
 go run ./bench/rsbench web                      # payload and DOM mounts vs hand-written JS
 go run ./bench/rsbench web-docs                 # static English Markdown site vs Astro
 go run ./bench/rsbench bless [benchmark...]     # record expected/test.out from the interpreter
@@ -100,6 +101,10 @@ It checks SHA-256 output for a 4 KiB cached file, a 16 MiB cached file, and
 order and include process startup and draining stdout to a pipe.
 Override the GNU executable with `-cat` and the sample count with `-runs`.
 Results are in the [README](../README.md#rcat-vs-gnu-cat).
+
+`rcat-asm` adds a native build of the same RuneScript source and an independent
+[handwritten NASM baseline](../examples/rcat.asm). Both use Linux x86-64 with
+GNU libc. Assembly and linking happen before byte verification and timing.
 
 ## Web benchmark
 

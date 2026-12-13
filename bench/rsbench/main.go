@@ -34,6 +34,7 @@ commands:
   web       two-page payload sizes and DOM mount timings vs hand-written JavaScript
   web-docs  static English Markdown build time and payload vs Astro
   rcat      verify and time the RuneScript utility vs GNU cat
+  rcat-asm  include compiler-generated and handwritten NASM
 
 A benchmark is selected by its directory name, ID (e.g. A03), or name.
 With none given, every benchmark in the command's category is used.
@@ -60,6 +61,7 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		"web":      cmdWeb,
 		"web-docs": cmdWebDocs,
 		"rcat":     cmdRcat,
+		"rcat-asm": cmdRcatASM,
 	}
 	run, ok := cmds[args[0]]
 	if !ok {
