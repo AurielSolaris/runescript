@@ -13,6 +13,19 @@ func (g *generator) arith(e *ir.Arith) {
 	g.operands(e.X, e.Y)
 	g.line("    mov r9, rax")
 	overflow := g.label()
+	// A checked i32 operation on already narrowed operands can use the
+	// CPU overflow flag directly. Wide intermediates still use 64 bits.
+	if !e.Wide && e.T.Kind == types.Signed && types.IntBits(e.T) == 32 &&
+		simpleOperand(e.X) && simpleOperand(e.Y) &&
+		types.Identical(e.X.Type(), e.T) && types.Identical(e.Y.Type(), e.T) &&
+		(e.Op == ir.OpAdd || e.Op == ir.OpSub || e.Op == ir.OpMul) {
+		inst := map[ir.Operator]string{ir.OpAdd: "add", ir.OpSub: "sub", ir.OpMul: "imul"}[e.Op]
+		g.line("    %s eax, ecx", inst)
+		g.jump("jo", overflow)
+		g.line("    movsxd rax, eax")
+		g.overflow(e, overflow)
+		return
+	}
 	switch e.Op {
 	case ir.OpAdd:
 		g.line("    add rax, rcx")

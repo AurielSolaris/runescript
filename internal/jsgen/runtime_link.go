@@ -17,7 +17,7 @@ var (
 		"  const string = {": "string", "  const math = {": "math",
 		"  const io = {": "io", "  const process$ = {": "process",
 		"  const fs = {": "fs", "  const json = {": "json",
-		"  std.csv = {": "csv", "  std.matrix = {": "matrix",
+		"  std.time = {": "time", "  std.csv = {": "csv", "  std.matrix = {": "matrix",
 		"  std.semver = {": "semver", "  return {": runtimeExport,
 	}
 	shapedRuntime = sync.OnceValue(parseRuntime)

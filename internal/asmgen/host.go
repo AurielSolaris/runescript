@@ -51,9 +51,16 @@ const (
 	hostJSONInt
 	hostJSONFloat
 	hostJSONBool
+	hostTimeNow
+	hostTimeNano
+	hostTimeMilli
+	hostTimeSleep
+	hostTimeLast
 )
 
 var hostFunctions = map[string]int{
+	"time.now": hostTimeNow, "time.nowNanoSec": hostTimeNano, "time.nowMilliSec": hostTimeMilli,
+	"time.sleep": hostTimeSleep, "time.last": hostTimeLast,
 	"process.args": hostArgs, "string.hasPrefix": hostPrefix, "io.error": hostError,
 	"io.streamOpen": hostOpen, "io.streamReadInput": hostReadInput, "io.streamReadFile": hostReadFile,
 	"io.streamWrite": hostWrite, "io.streamClose": hostClose,
@@ -78,6 +85,31 @@ func reference(t *types.Type) bool {
 		return slotArray(t) || (t.Elem.Kind == types.Unsigned && t.Elem.Bits == 8)
 	}
 	return false
+}
+
+// Must match the array layouts in native_runtime.c.
+const (
+	arrayWord = iota
+	arrayReference
+	arraySigned32
+	arrayUnsigned32
+	arrayAdaptive64
+)
+
+func arrayLayout(elem *types.Type) int {
+	switch elem.Kind {
+	case types.Signed:
+		if types.IntBits(elem) == 64 {
+			return arrayAdaptive64
+		}
+		return arraySigned32
+	case types.Unsigned:
+		return arrayUnsigned32
+	}
+	if reference(elem) {
+		return arrayReference
+	}
+	return arrayWord
 }
 
 func slotArray(t *types.Type) bool {
@@ -135,7 +167,7 @@ func (g *generator) compare(e *ir.Compare) {
 		return
 	}
 	if e.X.Type().Kind == types.String {
-		g.hostCall(hostCompare, []ir.Expr{e.X, e.Y}, nil)
+		g.stringCompare(e.X, e.Y)
 		g.line("    test rax, rax")
 		return
 	}
@@ -149,7 +181,9 @@ func (g *generator) index(e *ir.Index) {
 		return
 	}
 	site := g.faultFormat(diagnostics.RunIndex, e.Site, "%s")
-	g.hostCall(hostIndex, []ir.Expr{e.X, e.I}, &site)
+	g.operands(e.X, e.I)
+	g.line("    mov rdx, rax")
+	g.access(hostIndex, arrayLayout(e.X.Type().Elem), site)
 }
 
 func (g *generator) arrayLiteral(e *ir.ArrayLit) {
@@ -158,7 +192,7 @@ func (g *generator) arrayLiteral(e *ir.ArrayLit) {
 		return
 	}
 	args := make([]ir.Expr, 1, 1+len(e.Elems))
-	args[0] = &ir.BoolConst{Value: reference(e.T.Elem)}
+	args[0] = &ir.IntConst{T: types.Int, Value: int64(arrayLayout(e.T.Elem))}
 	args = append(args, e.Elems...)
 	g.hostCall(hostArrayNew, args, nil)
 }
@@ -169,27 +203,32 @@ func (g *generator) indexSet(s *ir.IndexSet) {
 		return
 	}
 	site := g.faultFormat(diagnostics.RunIndex, s.Site, "%s")
-	if !s.Compound {
-		g.hostCall(hostArraySet, []ir.Expr{s.X, s.I, s.Value}, &site)
+	layout := arrayLayout(s.X.Type().Elem)
+	g.operands(s.X, s.I)
+	if !s.Compound && g.direct(s.Value, "r8") {
+		g.line("    mov rdx, rax\n    mov rax, r8")
+		g.access(hostArraySet, layout, site)
 		return
 	}
-	g.expr(s.X)
+	// A value expression may call, allocate or resize the array. Preserve
+	// the receiver and index, never the address of its backing storage.
 	g.push()
-	g.expr(s.I)
-	g.push()
-	g.line("    mov rax, [rsp+8]")
-	g.push()
-	g.line("    mov rax, [rsp+8]")
-	g.push()
-	g.invokeHost(hostIndex, 2, &site)
-	g.push()
-	old := g.oldIndexWord
-	g.oldIndexWord = g.words
-	g.expr(s.Value)
-	g.oldIndexWord = old
+	g.pushReg("rcx")
+	if s.Compound {
+		g.line("    mov rdx, rax")
+		g.access(hostIndex, layout, site)
+		g.push()
+		old := g.oldIndexWord
+		g.oldIndexWord = g.words
+		g.expr(s.Value)
+		g.oldIndexWord = old
+		g.pop("rcx")
+	} else {
+		g.expr(s.Value)
+	}
 	g.pop("rcx")
-	g.push()
-	g.invokeHost(hostArraySet, 3, &site)
+	g.pop("rdx")
+	g.access(hostArraySet, layout, site)
 }
 
 func (g *generator) structLiteral(e *ir.StructLit) {
@@ -305,7 +344,86 @@ func (g *generator) hostCall(op int, args []ir.Expr, site *int) {
 	g.invokeHost(op, len(args), site)
 }
 
+func (g *generator) slotAccess(op, layout int) {
+	g.line("    mov rdx, [rdx+8]")
+	if op == hostIndex {
+		switch layout {
+		case arraySigned32:
+			g.line("    movsxd rax, dword [rdx+rcx*4]")
+		case arrayUnsigned32:
+			g.line("    mov eax, [rdx+rcx*4]")
+		default:
+			g.line("    mov rax, [rdx+rcx*8]")
+		}
+		return
+	}
+	if layout == arraySigned32 || layout == arrayUnsigned32 {
+		g.line("    mov [rdx+rcx*4], eax")
+	} else {
+		g.line("    mov [rdx+rcx*8], rax")
+	}
+	g.line("    xor eax, eax")
+}
+
+// access takes the array in RDX, index in RCX and store value in RAX.
+// Only faults and widening need the runtime's stack calling convention.
+func (g *generator) access(op, layout, site int) {
+	g.host = true
+	slow, done := g.label(), g.label()
+	g.line("    cmp rcx, [rdx]")
+	g.jump("jae", slow) // unsigned comparison rejects negative indices too
+	if layout == arrayAdaptive64 {
+		wide := g.label()
+		g.line("    cmp byte [rdx+24], %d", arrayAdaptive64)
+		g.jump("jne", wide)
+		if op == hostArraySet {
+			g.line("    movsxd r8, eax\n    cmp r8, rax")
+			g.jump("jne", slow)
+		}
+		g.slotAccess(op, arraySigned32)
+		g.jump("jmp", done)
+		g.mark(wide)
+		layout = arrayWord
+	}
+	g.slotAccess(op, layout)
+	g.mark(done)
+	g.emitCold = true
+	g.mark(slow)
+	g.pushReg("rdx")
+	g.pushReg("rcx")
+	count := 2
+	if op == hostArraySet {
+		g.push()
+		count++
+	}
+	g.invokeHost(op, count, &site)
+	g.jump("jmp", done)
+	g.emitCold = false
+}
+
+func (g *generator) stringCompare(x, y ir.Expr) {
+	g.host = true
+	g.operands(x, y)
+	slow, done := g.label(), g.label()
+	for _, reg := range []string{"rax", "rcx"} {
+		g.line("    test %s, %s", reg, reg)
+		g.jump("jz", slow)
+		g.line("    cmp qword [%s], 1", reg)
+		g.jump("jne", slow)
+	}
+	g.line("    movzx eax, byte [rax+8]\n    movzx ecx, byte [rcx+8]\n    sub rax, rcx")
+	g.mark(done)
+	g.emitCold = true
+	g.mark(slow)
+	g.push()
+	g.pushReg("rcx")
+	g.invokeHost(hostCompare, 2, nil)
+	g.jump("jmp", done)
+	g.emitCold = false
+}
+
 func (g *generator) invokeHost(op, count int, site *int) {
+	done := g.label()
 	g.line("    mov edi, %d\n    mov rsi, rsp\n    mov edx, %d", op, count)
 	if site == nil {
 		g.line("    xor ecx, ecx")
@@ -314,10 +432,9 @@ func (g *generator) invokeHost(op, count int, site *int) {
 	}
 	g.line("    mov rbx, rsp\n    and rsp, -16\n    call rs_host wrt ..plt\n    mov rsp, rbx")
 	g.line("    mov r11, [rel rs_pending wrt ..got]\n    cmp qword [r11], 0")
-	ok := g.label()
-	g.jump("je", ok)
+	g.jump("je", done)
 	g.line("    mov rax, [r11]\n    mov qword [r11], 0\n    jmp rs_raise")
-	g.mark(ok)
+	g.mark(done)
 	if count > 0 {
 		g.line("    add rsp, %d", 8*count)
 		g.words -= count

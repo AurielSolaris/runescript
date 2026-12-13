@@ -2976,6 +2976,21 @@ function createRuntime() {
   std.json = json;
   //@end
 
+  //@section time
+  const clockEpoch = BigInt(Math.trunc(performance.timeOrigin * 1000)) * 1000n;
+  const clockNanos = () => clockEpoch + BigInt(Math.trunc(performance.now() * 1e6));
+  const clockSeconds = () => Number(clockNanos()) / 1e9;
+  std.time = {
+    now: clockSeconds,
+    nowNanoSec: clockNanos,
+    nowMilliSec: () => clockNanos() / 1000000n,
+    last: start => clockSeconds() - start,
+    sleep: ms => {
+      if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    },
+  };
+  //@end
+
   //@section csv
   // ---- std:csv (OQ-CSV-01) ----
   //

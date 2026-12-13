@@ -12,9 +12,17 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <time.h>
 
 typedef struct { size_t size; unsigned char data[]; } Bytes;
-typedef struct { size_t size; uintptr_t *items; size_t capacity; bool references; } Array;
+// Keep in sync with arrayLayout in host.go. Only REF slots are GC roots.
+enum { SLOT_WORD, SLOT_REF, SLOT_I32, SLOT_U32, SLOT_ADAPTIVE };
+typedef struct { size_t size; uintptr_t *items; size_t capacity; uint8_t layout; } Array;
+// Direct array and string operations in host.go use these offsets.
+_Static_assert(offsetof(Array, size) == 0 && offsetof(Array, items) == 8 &&
+               offsetof(Array, layout) == 24 && sizeof(uintptr_t) == 8, "unexpected array layout");
+_Static_assert(offsetof(Bytes, size) == 0 && offsetof(Bytes, data) == 8,
+               "unexpected string layout");
 typedef struct { Bytes *path; int fd; } Reader;
 typedef struct { Bytes *message; Bytes *diagnostic; size_t kind; } Error;
 typedef struct { size_t message_offset; size_t trailer_size; size_t kind; char format[]; } Site;
@@ -23,7 +31,7 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        READ_FILE, WRITE, CLOSE, INDEX, PARSE_SIGNED, ARRAY_NEW, ARRAY_PUSH, ARRAY_SET,
        STRING_LEN, RUNE_COUNT, STRING_INDEX, STRING_LAST_INDEX, STRING_COUNT, STRING_SUFFIX,
        STRING_FIELDS, STRING_JOIN, STRING_REPLACE, STRING_SLICE, FORMAT_VALUE, JSON_PARSE, JSON_STRINGIFY, JSON_LENGTH, JSON_ITEMS,
-       JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL };
+       JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL, TIME_NOW, TIME_NANO, TIME_MILLI, TIME_SLEEP, TIME_LAST };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -129,7 +137,16 @@ static void collect(uintptr_t *stack) {
         ? SIZE_MAX : 2 * live_bytes + (2 << 20);
 }
 
+static int64_t clock_offset;
+
+static int64_t clock_nanos(clockid_t id) {
+    struct timespec ts;
+    clock_gettime(id, &ts);
+    return ts.tv_sec * INT64_C(1000000000) + ts.tv_nsec;
+}
+
 void rs_init(int argc, char **argv, uintptr_t *top) {
+    clock_offset = clock_nanos(CLOCK_REALTIME) - clock_nanos(CLOCK_MONOTONIC);
     process_argc = argc > 0 ? argc - 1 : 0;
     process_argv = argv + 1;
     stack_top = top;
@@ -290,24 +307,49 @@ static uintptr_t parse_signed(const Site *site, Bytes *value, unsigned bits, Byt
 }
 
 static void array_reserve(Array *array, size_t capacity) {
-    if (capacity > SIZE_MAX / sizeof(uintptr_t))
+    size_t width = array->layout >= SLOT_I32 ? sizeof(uint32_t) : sizeof(uintptr_t);
+    if (capacity < array->size || capacity > SIZE_MAX / width)
         no_memory();
-    uintptr_t *items = allocate(capacity * sizeof(*items),
-                                array->references ? capacity : 0, 0);
+    void *items = allocate(capacity * width, array->layout == SLOT_REF ? capacity : 0, 0);
     if (array->size)
-        memcpy(items, array->items, array->size * sizeof(*items));
-    memset(items + array->size, 0, (capacity - array->size) * sizeof(*items));
+        memcpy(items, array->items, array->size * width);
+    memset((unsigned char *)items + array->size * width, 0, (capacity - array->size) * width);
     array->items = items;
     array->capacity = capacity;
 }
 
-static Array *array_new(size_t length, bool references) {
+static Array *array_new(size_t length, uint8_t layout) {
     Array *array = allocate(sizeof(*array), 1, 1);
-    *array = (Array){.references = references};
+    *array = (Array){.layout = layout};
     if (length)
         array_reserve(array, length);
     array->size = length;
     return array;
+}
+
+static uintptr_t array_load(Array *array, size_t index) {
+    if (array->layout == SLOT_U32)
+        return ((uint32_t *)array->items)[index];
+    if (array->layout == SLOT_I32 || array->layout == SLOT_ADAPTIVE)
+        return (uintptr_t)(int64_t)((int32_t *)array->items)[index];
+    return array->items[index];
+}
+
+static void array_store(Array *array, size_t index, uintptr_t value) {
+    if (array->layout == SLOT_ADAPTIVE && (uintptr_t)(int64_t)(int32_t)value != value) {
+        // Keep the header stable so every alias sees the new backing store.
+        if (array->capacity > SIZE_MAX / sizeof(uintptr_t))
+            no_memory();
+        uintptr_t *wide = allocate(array->capacity * sizeof(*wide), 0, 0);
+        for (size_t i = 0; i < array->size; i++)
+            wide[i] = array_load(array, i);
+        array->items = wide;
+        array->layout = SLOT_WORD;
+    }
+    if (array->layout >= SLOT_I32)
+        ((uint32_t *)array->items)[index] = (uint32_t)value;
+    else
+        array->items[index] = value;
 }
 
 uintptr_t *rs_alloc_struct(size_t fields, uintptr_t *stack) {
@@ -371,7 +413,7 @@ static size_t count_matches(Bytes *text, Bytes *needle) {
 }
 
 static Array *string_fields(Bytes *text) {
-    Array *result = array_new(0, true);
+    Array *result = array_new(0, SLOT_REF);
     for (size_t i = 0; i < text->size;) {
         unsigned rune;
         size_t width = utf8_width(text->data + i, text->size - i, &rune);
@@ -502,9 +544,31 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
     }
     case COMPARE:
         return (uintptr_t)(long)compare(a, b);
+    case TIME_SLEEP: {
+        int64_t ms = (int64_t)first;
+        if (ms > 0) {
+            struct timespec delay = { ms / 1000, (ms % 1000) * 1000000 };
+            while (nanosleep(&delay, &delay) < 0 && errno == EINTR) {}
+        }
+        return 0;
+    }
+    case TIME_NOW: case TIME_NANO: case TIME_MILLI: case TIME_LAST: {
+        int64_t ns = clock_offset + clock_nanos(CLOCK_MONOTONIC);
+        if (operation == TIME_NANO) return ns;
+        if (operation == TIME_MILLI) return ns / 1000000;
+        double seconds = (double)ns / 1e9;
+        if (operation == TIME_LAST) {
+            double start;
+            memcpy(&start, &first, sizeof(start));
+            seconds -= start;
+        }
+        uintptr_t bits;
+        memcpy(&bits, &seconds, sizeof(bits));
+        return bits;
+    }
     case ARGS: {
         size_t length = (size_t)process_argc;
-        Array *values = array_new(length, true);
+        Array *values = array_new(length, SLOT_REF);
         for (size_t i = 0; i < length; i++)
             values->items[i] = (uintptr_t)copy_bytes(process_argv[i], strlen(process_argv[i]));
         return (uintptr_t)values;
@@ -609,9 +673,9 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
     case FORMAT_VALUE:
         return (uintptr_t)format_value(first, (int)second);
     case ARRAY_NEW: {
-        Array *array = array_new(count - 1, first != 0);
+        Array *array = array_new(count - 1, first);
         for (size_t i = 0; i < array->size; i++)
-            array->items[i] = stack[count - 2 - i];
+            array_store(array, i, stack[count - 2 - i]);
         return (uintptr_t)array;
     }
     case ARRAY_PUSH: {
@@ -620,7 +684,8 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
             size_t capacity = array->capacity ? array->capacity * 2 : 8;
             array_reserve(array, capacity);
         }
-        array->items[array->size++] = second;
+        array_store(array, array->size, second);
+        array->size++;
         return 0;
     }
     case ARRAY_SET:
@@ -634,10 +699,10 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
             return fail(site, message);
         }
         if (operation == ARRAY_SET) {
-            array->items[index] = stack[0];
+            array_store(array, index, stack[0]);
             return 0;
         }
-        return array->items[index];
+        return array_load(array, index);
     }
     }
     abort();

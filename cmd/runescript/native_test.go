@@ -109,6 +109,110 @@ protected int main() {
     io.stream.close(input);
     return 0;
 }`},
+		{"packed integers and widening through aliases", `
+protected int main() {
+    Array<int64> a = [-2147483648, 2147483647, -7];
+    Array<int64> alias = a;
+    trace(a[0], a[1], a[2]);
+    alias[1] += 1;
+    a[0] = -9223372036854775808;
+    trace(alias[0], a[1], alias[2]);
+    for (int i = 0; i < 64; i++) { a.push((int64) i); }
+    trace(alias[66], alias[1], alias[2]);
+    Array<int64> b = [-1, 2];
+    b.push(-2147483649);
+    trace(b[0], b[1], b[2]);
+    Array<int64> c = [-2, 9223372036854775807, 3];
+    trace(c[0], c[1], c[2]);
+    Array<uint32> u = [4294967295, 2147483648];
+    Array<int8> small = [-128, 127];
+    trace(u[0], u[1], small[0], small[1]);
+    return 0;
+}`},
+		{"array receiver survives resizing and widening", `
+public int64 change(Array<int64> a) {
+    a.push(4294967296);
+    return 10;
+}
+protected int main() {
+    Array<int64> a = [-3];
+    a[0] += change(a);
+    trace(a[0], a[1]);
+    return 0;
+}`},
+		{"loop bounds and register preservation", `
+use "std:string";
+public int fail(int d) {
+    int x = 0;
+    for (int i = 0; i < 3; i++) { x += i; }
+    return x / d;
+}
+public int caught(int d) {
+    try { return fail(d); } catch (RangeError e) { return 2; }
+}
+protected int main() {
+    Array<int> a = [1, 2];
+    Array<int> other = a;
+    int total = 0;
+    for (int i = 0; i < a.length; i++) {
+        if (i == 1) { other.push(3); }
+        total += a[i];
+    }
+    string text = "abcd";
+    for (int i = 0; i < string.len(text); i++) {
+        total += caught(0);
+        text = "ab";
+    }
+    int limit = 5;
+    for (int j = 0; j < limit - 1; j++) {
+        limit--;
+        total++;
+    }
+    string fixed = "xyz";
+    for (int k = 0; k < string.len(fixed); k++) { total += caught(0); }
+    trace(total);
+    return 0;
+}`},
+		{"checked slots and aliases", `
+protected int main() {
+    Array<int> a = [4, 9];
+    Array<int> alias = a;
+    alias[0] += a[1];
+    trace(a[0], a[1]);
+    int bad = -1;
+    try { trace(a[bad]); } catch (RangeError e) { trace(e.message); }
+    try { a[a.length] = 1; } catch (RangeError e) { trace(e.message); }
+    a[1] = 2147483647;
+    try { alias[1] += 1; } catch (RangeError e) { trace(e.message); }
+    trace(a[0], a[1]);
+    return 0;
+}`},
+		{"null array access", `
+protected int main() {
+    Array<int> a;
+    try { trace(a[0]); } catch (Error e) { trace(e.message); }
+    try { a[0] = 2; } catch (Error e) { trace(e.message); }
+    return 0;
+}`},
+		{"string comparison paths", `
+protected int main() {
+    Array<string> words = ["b", "a", "", "ab", "é"];
+    string missing;
+    trace(words[0] != words[1], words[1] == "a", words[1] != words[0]);
+    trace(words[2] == "", words[3] != words[1], words[4] == "é");
+    trace(missing == words[0], missing == missing);
+    return 0;
+}`},
+		{"clock units", `
+use "std:time";
+protected int main() {
+    float64 s = time.now();
+    int64 ns = time.nowNanoSec();
+    time.sleep(5);
+    trace(time.nowMilliSec() >= ns / 1000000, time.last(s) >= 0.004);
+    time.sleep(-1);
+    return 0;
+}`},
 		{"array compound bounds check runs before the value", `
 public int value() { trace(99); return 1; }
 protected int main() {

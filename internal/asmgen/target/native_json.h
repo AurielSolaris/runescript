@@ -183,9 +183,9 @@ static JSON *json_container(JSONParser *p, bool object) {
         json_parse_error(p, p->pos, "more than 1000 nested arrays and objects");
     p->pos++;
     JSON *result = json_new(object ? J_OBJECT : J_ARRAY);
-    result->values = array_new(0, true);
+    result->values = array_new(0, SLOT_REF);
     if (object)
-        result->keys = array_new(0, true);
+        result->keys = array_new(0, SLOT_REF);
     int close_token = object ? '}' : ']';
     json_space(p);
     if (!json_take(p, close_token)) {
@@ -402,7 +402,7 @@ static uintptr_t json_host(int operation, uintptr_t first, uintptr_t second, con
     case JSON_ITEMS: {
         if (!json_want(site, value, J_ARRAY))
             return 0;
-        Array *array = array_new(value->values->size, true);
+        Array *array = array_new(value->values->size, SLOT_REF);
         if (array->size)
             memcpy(array->items, value->values->items, array->size * sizeof(*array->items));
         return (uintptr_t)array;

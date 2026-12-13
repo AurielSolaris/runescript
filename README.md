@@ -83,6 +83,7 @@ protected int main() {
 - Integer overflow and division by zero are reported as runtime errors and
   never wrap silently; intermediate `int`/`uint` results widen exactly, so
   `big * big / big` works ([guide](docs/guide/04-operators.md#overflow-never-wraps-silently))
+- [`std:time`](stdlib/README.md#stdtime) provides timestamps, elapsed time and millisecond sleeps
 - Files, input, and output on both targets: `std:io` (print without a
   newline, red error and yellow warning lines, standard input), `std:process`
   (arguments, environment), `std:fs` (text and binary files, directories), and `std:path`
@@ -262,6 +263,58 @@ The suite includes:
   translations keep every code block of the English pages.
 
 ## Benchmarks
+
+<h3>Levenshtein distance</h3>
+
+<p>Each implementation computes the edit distance for all 2,556 unique pairs of 72 ASCII words.
+All returned the same sum of <strong>554,324</strong>. The timer covers <code>distances()</code> only.
+File loading, startup, warmup and summation happen outside the measured interval.</p>
+
+<table>
+  <thead>
+    <tr><th>Language or target</th><th align="right">Time (ms)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>C++</td><td align="right">47.3</td></tr>
+    <tr><td>C</td><td align="right">61.6</td></tr>
+    <tr><td>Java</td><td align="right">120.7</td></tr>
+    <tr><td>JavaScript · Bun</td><td align="right">174.9</td></tr>
+    <tr><td>JavaScript · Node</td><td align="right">327.0</td></tr>
+    <tr><td><strong>RS-ASM</strong></td><td align="right"><strong>357.9</strong></td></tr>
+    <tr><td>PHP</td><td align="right">2,706.4</td></tr>
+    <tr><td><strong>RS-JS · Node</strong></td><td align="right"><strong>4,937.2</strong></td></tr>
+    <tr><td><strong>RS-JS · Bun</strong></td><td align="right"><strong>5,450.5</strong></td></tr>
+    <tr><td>Python</td><td align="right">6,728.5</td></tr>
+    <tr><td><strong>RS-VM · Closure</strong></td><td align="right"><strong>32,368.5</strong></td></tr>
+    <tr><td><strong>RS-VM · Register</strong></td><td align="right"><strong>34,466.1</strong></td></tr>
+  </tbody>
+</table>
+
+<p>Lower times are faster. Each process ran one warmup and one measured call on Linux x86-64
+with an Intel Core Ultra 7 155H. RS-ASM shows the median of three processes.
+The other entries show one measurement each. Register mode can fall back to the closure engine.</p>
+
+<table>
+  <tr>
+    <th width="50%">All languages · 5× slower than real time</th>
+    <th width="50%">RuneScript targets · real time</th>
+  </tr>
+  <tr>
+    <td><a href="bench/levenshtein/All-Languages.mp4"><img src="bench/levenshtein/All-Languages.png" alt="Watch the comparison of all 12 implementations"></a></td>
+    <td><a href="bench/levenshtein/RuneScript.mp4"><img src="bench/levenshtein/RuneScript.png" alt="Watch the five RuneScript configurations"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="bench/levenshtein/All-Languages.mp4">Watch all languages (MP4)</a></td>
+    <td align="center"><a href="bench/levenshtein/RuneScript.mp4">Watch RuneScript targets (MP4)</a></td>
+  </tr>
+</table>
+
+<p>Each crossing represents one timed call. Both videos are 1920 × 1080 at 30 fps.
+See the <a href="bench/levenshtein/README.md">methodology and reproduction steps</a>,
+<a href="bench/levenshtein/main.rsc">RuneScript source</a> and
+<a href="https://benjdd.com/languages3/">original visualization</a>.</p>
+
+<h3>RuneScript and TypeScript</h3>
 
 [`bench/`](bench/README.md) compares RuneScript with **TypeScript 1.0 RC**
 (npm `typescript@0.9.7`, installed locally by `npm install` in `bench/`).

@@ -56,6 +56,16 @@ func TestInstallSh(t *testing.T) {
 		t.Skip("sh is not on PATH")
 	}
 	home := t.TempDir()
+	// Keep an existing installation out of the test and preserve the Go
+	// caches when HOME changes. Downloaded module trees are read-only.
+	t.Setenv("RUNESCRIPT_HOME", "")
+	for _, key := range []string{"GOMODCACHE", "GOCACHE"} {
+		value, err := exec.Command("go", "env", key).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(key, strings.TrimSpace(string(value)))
+	}
 	script := filepath.Join(repoRoot(t), "install.sh")
 	run := func(args ...string) (string, int) {
 		cmd := withEnv(exec.Command(sh, append([]string{script}, args...)...), "HOME="+home, "SHELL=/bin/bash")

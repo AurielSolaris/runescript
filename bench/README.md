@@ -1,5 +1,7 @@
 # RuneScript benchmark and conformance suite
 
+See the [Levenshtein comparison](levenshtein/README.md) for the cross-language benchmark, raw timings and videos.
+
 The Go benchmarks measure execution of verified IR on the tree-walking
 reference, the default closure engine, and the experimental register VM.
 

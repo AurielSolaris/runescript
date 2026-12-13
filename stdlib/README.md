@@ -8,6 +8,7 @@ RuneScript programs through `use "std:<name>";`.
 | `std:string` | v0.1 | [`string.go`](string.go): Go's `strings`, camelCase names, byte offsets |
 | `std:math` | 2026-10-17 | [`math.go`](math.go): Go's `math`, bit-identical on both targets (`internal/fmath`) |
 | `std:io` | 2026-10-17 | [`io.go`](io.go): `print`, `error`, `warn`, standard input; [`utf8.go`](utf8.go) decodes input the WHATWG way |
+| [`std:time`](#stdtime) | 2026-12-14 | [`time.go`](time.go) provides timestamps, elapsed time and sleep |
 | `std:process` | 2026-10-17 | [`process.go`](process.go): arguments, environment, working directory, platform |
 | `std:fs` | 2026-10-17 | [`fs.go`](fs.go): files and directories, with the same error messages on both targets |
 | `std:path` | 2026-10-17 | [`path.go`](path.go): Node.js's `path` semantics, tested against Node.js |
@@ -32,3 +33,30 @@ The host-neutral JavaScript modules for extern functions (`rune:fs`) are
 not part of the standard library: they run only on the JavaScript target,
 and live in [`internal/jshost`](../internal/jshost/jshost.go) (guide
 [chapter 11](../docs/guide/11-javascript.md#host-neutral-modules)).
+
+## std:time
+
+```rsc
+use "std:time";
+
+protected int main() {
+    float64 start = time.now();
+    time.sleep(25);
+    trace(time.last(start));
+    return 0;
+}
+```
+
+| Call | Result |
+|---|---|
+| `time.now()` | `float64` Unix seconds |
+| `time.nowNanoSec()` | `int64` Unix nanoseconds |
+| `time.nowMilliSec()` | `int64` Unix milliseconds |
+| `time.last(start)` | `float64` seconds elapsed since a `time.now()` reading |
+| `time.sleep(ms)` | Blocks for an `int` number of milliseconds. Nonpositive values return immediately. |
+
+The clock starts from Unix time and advances monotonically within the runtime.
+Later wall-clock corrections do not change elapsed times. Subtract two integer
+nanosecond readings for short intervals. Clock resolution depends on the host.
+JavaScript sleep requires a host that permits blocking Atomics.wait and supports
+SharedArrayBuffer, such as Node or Bun. Browser main threads prohibit blocking waits.

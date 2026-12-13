@@ -61,10 +61,16 @@ type generator struct {
 	host              bool
 	handlers, finally int
 	oldIndexWord      int
+	regs              registerPlan
+	emitCold          bool
 }
 
 func (g *generator) line(format string, args ...any) {
-	fmt.Fprintf(&g.code, format+"\n", args...)
+	out := &g.code
+	if g.emitCold {
+		out = &g.cold
+	}
+	fmt.Fprintf(out, format+"\n", args...)
 }
 
 func (g *generator) label() int {
@@ -109,6 +115,7 @@ func (g *generator) functionID(f *ir.Func) int {
 
 func (g *generator) function(f *ir.Func, id int) {
 	g.fn = f
+	g.regs = planRegisters(f)
 	if f.Type.Result.Kind != types.Void && !supported(f.Type.Result) {
 		g.unsupported("result type %s", f.Type.Result)
 		return
@@ -130,6 +137,11 @@ func (g *generator) function(f *ir.Func, id int) {
 		}
 		g.line("%%endif")
 	}
+	// Four extra saved words still keep the worst case frame below
+	// 72 words (64 locals/temporaries plus saved registers, RBP and PC).
+	for i := 0; i < g.regs.saved; i++ {
+		g.line("    push r%d", 12+i)
+	}
 	g.line("    inc dword [rs_depth]")
 	for i, p := range f.Params {
 		g.line("    mov rax, [rbp+%d]", 8*(1+len(f.Params)-i))
@@ -148,10 +160,12 @@ func (g *generator) checkStack(extra int) {
 	}
 }
 
-func (g *generator) push() {
+func (g *generator) push() { g.pushReg("rax") }
+
+func (g *generator) pushReg(reg string) {
 	g.checkStack(1)
 	g.words++
-	g.line("    push rax")
+	g.line("    push %s", reg)
 }
 
 func (g *generator) pop(reg string) {
@@ -160,10 +174,17 @@ func (g *generator) pop(reg string) {
 }
 
 func (g *generator) store(v *ir.Var) {
+	if reg := g.regs.locals[v]; reg != "" {
+		g.line("    mov %s, rax", reg)
+		return
+	}
 	g.line("    mov [rbp-%d], rax", 8*(v.Slot+1))
 }
 
 func (g *generator) ret() {
+	for i := 0; i < g.regs.saved; i++ {
+		g.line("    mov r%d, [rbp-%d]", 12+i, 8*(g.fn.FrameSlots+1+i))
+	}
 	g.line("    dec dword [rs_depth]\n    leave\n    ret")
 }
 
@@ -201,9 +222,7 @@ func (g *generator) stmt(s ir.Stmt) {
 		g.ret()
 	case *ir.If:
 		no, end := g.label(), g.label()
-		g.expr(s.Cond)
-		g.line("    test rax, rax")
-		g.jump("jz", no)
+		g.jumpFalse(s.Cond, no)
 		g.stmt(s.Then)
 		g.jump("jmp", end)
 		g.mark(no)
@@ -223,15 +242,34 @@ func (g *generator) stmt(s ir.Stmt) {
 	}
 }
 
+// Conditions can consume comparison flags without materializing a bool.
+func (g *generator) jumpFalse(cond ir.Expr, target int) {
+	if cmp, ok := cond.(*ir.Compare); ok && cmp.X.Type().Kind != types.Float {
+		g.compare(cmp)
+		g.jump(map[ir.Operator]string{
+			ir.OpEqual: "jne", ir.OpNotEqual: "je", ir.OpLess: "jge",
+			ir.OpLessEqual: "jg", ir.OpGreater: "jle", ir.OpGreaterEqual: "jl",
+		}[cmp.Op], target)
+		return
+	}
+	g.expr(cond)
+	g.line("    test rax, rax")
+	g.jump("jz", target)
+}
+
 func (g *generator) compileLoop(cond ir.Expr, body *ir.Block, post ir.Stmt) {
 	outer := g.loop
 	g.loop = loopLabels{end: g.label(), next: g.label(), handlers: g.handlers, finally: g.finally}
+	if bound := g.regs.bounds[body]; bound != nil && g.regs.active == nil {
+		g.expr(bound)
+		g.line("    mov r15, rax")
+		g.regs.active = bound
+		defer func() { g.regs.active = nil }()
+	}
 	head := g.label()
 	g.mark(head)
 	if cond != nil {
-		g.expr(cond)
-		g.line("    test rax, rax")
-		g.jump("jz", g.loop.end)
+		g.jumpFalse(cond, g.loop.end)
 	}
 	g.stmt(body)
 	g.mark(g.loop.next)
@@ -266,7 +304,7 @@ func (g *generator) expr(e ir.Expr) {
 			g.line("    xor eax, eax")
 		}
 	case *ir.Load:
-		g.line("    mov rax, [rbp-%d]", 8*(e.Var.Slot+1))
+		g.load(e.Var, "rax")
 	case *ir.Null:
 		g.emitNull(e.T)
 	case *ir.RequireValue:
@@ -363,17 +401,59 @@ func (g *generator) expr(e ir.Expr) {
 	}
 }
 
+// A RequireValue for a native integer has no null representation.
+func simpleValue(e ir.Expr) ir.Expr {
+	if r, ok := e.(*ir.RequireValue); ok && types.IsInteger(r.X.Type()) {
+		return r.X
+	}
+	return e
+}
+
+func simpleOperand(e ir.Expr) bool {
+	switch simpleValue(e).(type) {
+	case *ir.IntConst, *ir.Load:
+		return true
+	}
+	return false
+}
+
+func (g *generator) direct(e ir.Expr, reg string) bool {
+	if e == g.regs.active {
+		g.line("    mov %s, r15", reg)
+		return true
+	}
+	switch v := simpleValue(e).(type) {
+	case *ir.IntConst:
+		g.line("    mov %s, %d", reg, v.Value)
+	case *ir.Load:
+		g.load(v.Var, reg)
+	default:
+		return false
+	}
+	return true
+}
+
+func (g *generator) load(v *ir.Var, reg string) {
+	if src := g.regs.locals[v]; src != "" {
+		g.line("    mov %s, %s", reg, src)
+		return
+	}
+	g.line("    mov %s, [rbp-%d]", reg, 8*(v.Slot+1))
+}
+
 // operands evaluates left to right and leaves the values in RAX and RCX.
 func (g *generator) operands(x, y ir.Expr) {
 	g.expr(x)
-	// Constants and slot reads can go straight to the second operand.
-	// General expressions can call a function and overwrite registers.
-	switch y := y.(type) {
-	case *ir.IntConst:
-		g.line("    mov rcx, %d", y.Value)
+	if g.direct(y, "rcx") {
 		return
-	case *ir.Load:
-		g.line("    mov rcx, [rbp-%d]", 8*(y.Var.Slot+1))
+	}
+	// A simple checked integer offset uses RAX, RCX, RDX and R9. No
+	// calls or collections are possible on its successful path.
+	if a, ok := y.(*ir.Arith); ok && a.T.Kind != types.Float &&
+		(a.Op == ir.OpAdd || a.Op == ir.OpSub) && simpleOperand(a.X) && simpleOperand(a.Y) {
+		g.line("    mov r8, rax")
+		g.expr(y)
+		g.line("    mov rcx, rax\n    mov rax, r8")
 		return
 	}
 	g.push()
