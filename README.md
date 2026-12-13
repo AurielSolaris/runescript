@@ -295,23 +295,12 @@ Generated JavaScript represents that result with <code>BigInt</code>.</p>
 Linux x86-64 with an Intel Core Ultra 7 155H. Each timed call completes before the runner checks the budget.</p>
 
 <p>Both this comparison and the A02 small benchmark below use <code>n = 24</code>.
-This table measures the function alone. A02 includes process startup and uses a 32-bit result.
-The <a href="bench/fibonacci/README.md">benchmark notes</a> link to the earlier results at <code>n = 37</code>.</p>
+This table measures the function alone. A02 includes process startup and uses a 32-bit result.</p>
 
-<table>
-  <tr>
-    <th width="50%">All languages · 4,000× slower than real time</th>
-    <th width="50%">RuneScript targets · 500× slower than real time</th>
-  </tr>
-  <tr>
-    <td><a href="bench/fibonacci/All-Languages.mp4"><img src="bench/fibonacci/All-Languages.png" alt="Watch the comparison of all 12 implementations"></a></td>
-    <td><a href="bench/fibonacci/RuneScript.mp4"><img src="bench/fibonacci/RuneScript.png" alt="Watch the five RuneScript configurations"></a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="bench/fibonacci/All-Languages.mp4">Watch all languages (MP4)</a></td>
-    <td align="center"><a href="bench/fibonacci/RuneScript.mp4">Watch RuneScript targets (MP4)</a></td>
-  </tr>
-</table>
+| All languages · 4,000× slower than real time | RuneScript targets · 500× slower than real time |
+|:---:|:---:|
+| [![Fibonacci(24) across 12 configurations](bench/fibonacci/All-Languages.webp)](bench/fibonacci/All-Languages.mp4) | [![Fibonacci(24) across five RuneScript configurations](bench/fibonacci/RuneScript.webp)](bench/fibonacci/RuneScript.mp4) |
+| [Watch all languages (MP4)](bench/fibonacci/All-Languages.mp4) | [Watch RuneScript targets (MP4)](bench/fibonacci/RuneScript.mp4) |
 
 <p>One crossing represents the mean time per call. Both videos are 1920 × 1080 at 30 fps.
 See the <a href="bench/fibonacci/README.md">benchmark instructions</a>,
@@ -348,20 +337,10 @@ File loading, startup, warmup and summation happen outside the measured interval
 with an Intel Core Ultra 7 155H. RS-ASM shows the median of three processes.
 The other entries show one measurement each. Register mode can fall back to the closure engine.</p>
 
-<table>
-  <tr>
-    <th width="50%">All languages · 5× slower than real time</th>
-    <th width="50%">RuneScript targets · real time</th>
-  </tr>
-  <tr>
-    <td><a href="bench/levenshtein/All-Languages.mp4"><img src="bench/levenshtein/All-Languages.png" alt="Watch the comparison of all 12 implementations"></a></td>
-    <td><a href="bench/levenshtein/RuneScript.mp4"><img src="bench/levenshtein/RuneScript.png" alt="Watch the five RuneScript configurations"></a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="bench/levenshtein/All-Languages.mp4">Watch all languages (MP4)</a></td>
-    <td align="center"><a href="bench/levenshtein/RuneScript.mp4">Watch RuneScript targets (MP4)</a></td>
-  </tr>
-</table>
+| All languages · 5× slower than real time | RuneScript targets · real time |
+|:---:|:---:|
+| [![Levenshtein distance across 12 configurations](bench/levenshtein/All-Languages.webp)](bench/levenshtein/All-Languages.mp4) | [![Levenshtein distance across five RuneScript configurations](bench/levenshtein/RuneScript.webp)](bench/levenshtein/RuneScript.mp4) |
+| [Watch all languages (MP4)](bench/levenshtein/All-Languages.mp4) | [Watch RuneScript targets (MP4)](bench/levenshtein/RuneScript.mp4) |
 
 <p>Each crossing represents one timed call. Both videos are 1920 × 1080 at 30 fps.
 See the <a href="bench/levenshtein/README.md">methodology and reproduction steps</a>,

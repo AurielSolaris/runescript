@@ -3,11 +3,6 @@
 The videos use `fibonacci(24)`, matching the A02 small input. The result is
 46,368. Each invocation expands to 150,049 calls under naïve recursion.
 
-The [reference suite](https://github.com/bddicken/languages/tree/48fce55eef1aab3d88cbc969ae0824d6fca31fcc/fibonacci)
-uses 37 in its output checker. The earlier measurements at that input remain available
-for [RuneScript](n37/rs.json) and [the other languages](n37/comparisons.json).
-They returned 24,157,817.
-
 The existing A02 fixture remains a one-argument correctness benchmark.
 This runner accepts the reference timing arguments.
 
@@ -30,8 +25,8 @@ At n = 24 all results fit the reference C program's signed 32-bit type.
 
 ## Reproduce
 
-From this directory, set REF to the absolute path of the pinned repository's
-fibonacci directory. Run the following commands with RuneScript on PATH.
+From this directory, set REF to the absolute path of the [pinned reference suite](https://github.com/bddicken/languages/tree/48fce55eef1aab3d88cbc969ae0824d6fca31fcc/fibonacci)
+directory. Run the following commands with RuneScript on PATH.
 
 ```sh
 python3 measure.py "$REF"
