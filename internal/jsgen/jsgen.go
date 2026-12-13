@@ -92,8 +92,9 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 	if err := ir.Verify(p); err != nil {
 		return Output{}, nil, err
 	}
-	g := &gen{indent: 1, sites: map[diagnostics.Pos]int{}, files: map[*diagnostics.Source]int{},
-		helpers: map[string]bool{}, tables: map[string]bool{}, stdPkgs: map[string]bool{},
+	live := reachable(p.Entry)
+	g := &gen{indent: 1, liveFuncs: live.funcs, sites: map[diagnostics.Pos]int{}, files: map[*diagnostics.Source]int{},
+		helpers: map[string]bool{}, tables: map[string]bool{}, stdPkgs: map[string]bool{}, stdMethods: map[string]bool{},
 		formatters: map[*types.Type]string{}, classes: map[*types.Type]string{}, vnames: map[*ir.Var]string{}}
 	pkgs := map[string]bool{}
 	for _, f := range p.Funcs {
@@ -106,9 +107,11 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 		g.styles = map[string]string{}
 	}
 	g.name(p.Funcs, len(pkgs) > 1)
-	g.externNames(p.Externs)
+	g.externNames(p.Externs, live.externs)
 	for _, f := range p.Funcs {
-		g.funcDecl(f)
+		if live.funcs[f] {
+			g.funcDecl(f)
+		}
 	}
 	if len(g.diags) > 0 {
 		return Output{}, g.diags, nil
@@ -141,7 +144,7 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 // used to test the runtime directly.
 func Runtime() string {
 	return fillRuntime(map[string]bool{"upper": true, "lower": true, "title": true, "fold": true},
-		sectionNames) + "\nconst $rt = createRuntime();\n"
+		sections(runtimeJS, sectionNames)) + "\nconst $rt = createRuntime();\n"
 }
 
 // helperSections names the optional runtime section (runtime.js,
@@ -192,16 +195,18 @@ var sectionNames = map[string]bool{"extern": true, "dom": true, "string": true, 
 var hostPackages = []string{"io", "process", "fs", "path"}
 
 type gen struct {
-	b       strings.Builder
-	indent  int
-	sites   map[diagnostics.Pos]int
-	order   []diagnostics.Pos
-	files   map[*diagnostics.Source]int // index in the module's file table
-	names   []string                    // the file table
-	fnames  map[*ir.Func]string         // JavaScript names of top-level functions
-	helpers map[string]bool             // runtime members used, e.g. "addI"
-	tables  map[string]bool             // Unicode tables used, e.g. "upper"
-	stdPkgs map[string]bool             // standard library packages called, e.g. "string"
+	b          strings.Builder
+	indent     int
+	sites      map[diagnostics.Pos]int
+	order      []diagnostics.Pos
+	files      map[*diagnostics.Source]int // index in the module's file table
+	names      []string                    // the file table
+	liveFuncs  map[*ir.Func]bool
+	fnames     map[*ir.Func]string // JavaScript names of top-level functions
+	helpers    map[string]bool     // runtime members used, e.g. "addI"
+	tables     map[string]bool     // Unicode tables used, e.g. "upper"
+	stdMethods map[string]bool     // selected standard-library JS methods
+	stdPkgs    map[string]bool     // standard library packages called, e.g. "string"
 	// formatters are the trace formatters of struct types, and classes the
 	// JavaScript classes of RuneScript classes, defined in fmts.
 	formatters map[*types.Type]string
@@ -235,7 +240,10 @@ type gen struct {
 	pending   string
 }
 
-type jsImport struct{ module, ns string }
+type jsImport struct {
+	module, ns string
+	bound      bool // a reachable call uses the namespace
+}
 
 type adapter struct {
 	module *jshost.Module
@@ -320,7 +328,11 @@ func (g *gen) module(p *ir.Program, opts Options, entrySite int, runtime, runtim
 		if opts.ImportPath != nil {
 			spec = opts.ImportPath(spec)
 		}
-		fmt.Fprintf(&m, "import * as %s from %s;\n", im.ns, quote(spec))
+		if im.bound {
+			fmt.Fprintf(&m, "import * as %s from %s;\n", im.ns, quote(spec))
+		} else {
+			fmt.Fprintf(&m, "import %s;\n", quote(spec))
+		}
 	}
 	if len(g.imports) > 0 {
 		m.WriteString("\n")
@@ -399,7 +411,7 @@ func (g *gen) runtimeSource() string {
 			keep[sec] = true
 		}
 	}
-	return fillRuntime(g.tables, keep)
+	return fillRuntime(g.tables, linkRuntime(keep, g.helpers, g.stdMethods))
 }
 
 const moduleAPI = `export { RuneScriptError };
@@ -480,7 +492,7 @@ if (import.meta.main) {
 }
 `
 
-func fillRuntime(tables, keep map[string]bool) string {
+func fillRuntime(tables map[string]bool, source string) string {
 	codes, _ := json.Marshal(map[string]string{
 		"callDepth":     diagnostics.RunCallDepth.String(),
 		"overflow":      diagnostics.RunOverflow.String(),
@@ -511,7 +523,7 @@ func fillRuntime(tables, keep map[string]bool) string {
 		"/*@FOLD@*/", table("fold", foldRuns),
 		"/*@SPACE@*/", ints(spaces()),
 		"/*@F32STR@*/", conv.Float32JS,
-	).Replace(sections(runtimeJS, keep))
+	).Replace(source)
 }
 
 func ints(v []int64) string {
@@ -606,7 +618,9 @@ func (g *gen) stmt(s ir.Stmt) {
 	}
 	switch s := s.(type) {
 	case *ir.FuncStmt:
-		g.funcDecl(s.Func)
+		if g.liveFuncs[s.Func] {
+			g.funcDecl(s.Func)
+		}
 	case *ir.Decl, *ir.Assign, *ir.Eval, *ir.IndexSet, *ir.ObjectSet:
 		g.line("%s;", g.simple(s))
 	case *ir.Return:
@@ -1003,6 +1017,7 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		parts := []string{strconv.Itoa(g.site(e.Site)), quote(e.Pkg + "." + e.Func.Name), result,
 			g.use("std") + "." + e.Func.Package + "." + e.Func.JSName}
 		g.stdPkgs[e.Func.Package] = true
+		g.stdMethods[e.Func.Package+"."+e.Func.JSName] = true
 		site := g.site(e.Site)
 		for _, a := range e.Args {
 			if a.Type().Kind == types.Func {
@@ -1270,28 +1285,38 @@ func quote(s string) string {
 // an imported module ($m0["readFileSync"]), or of the adapter object of a
 // host-neutral module ($r0.readFile), whose functions use the host's own
 // module.
-func (g *gen) externNames(externs []*ir.Extern) {
+func (g *gen) externNames(externs []*ir.Extern, live map[*ir.Extern]bool) {
 	g.externs = map[*ir.Extern]string{}
-	nss := map[string]string{}
-	importNS := func(module, prefix string) string {
-		if ns, ok := nss[module]; ok {
-			return ns
+	nss := map[string]int{}
+	// Preserve import evaluation order, including modules only referenced
+	// by dead functions. Only live calls need a namespace binding.
+	importNS := func(module, prefix string, bound bool) string {
+		if i, ok := nss[module]; ok {
+			g.imports[i].bound = g.imports[i].bound || bound
+			return g.imports[i].ns
 		}
 		ns := prefix + strconv.Itoa(len(g.imports))
-		nss[module] = ns
-		g.imports = append(g.imports, jsImport{module: module, ns: ns})
+		nss[module] = len(g.imports)
+		g.imports = append(g.imports, jsImport{module: module, ns: ns, bound: bound})
 		return ns
 	}
 	adapters := map[*jshost.Module]*adapter{}
 	for _, x := range externs {
 		if x.Host == nil {
-			g.externs[x] = importNS(x.Module, "$m") + "[" + quote(x.Name) + "]"
+			ns := importNS(x.Module, "$m", live[x])
+			if live[x] {
+				g.externs[x] = ns + "[" + quote(x.Name) + "]"
+			}
 			continue
 		}
 		m := jshost.Lookup(x.Module)
+		host := importNS(m.Node, "$h", live[x])
+		if !live[x] {
+			continue
+		}
 		a := adapters[m]
 		if a == nil {
-			a = &adapter{module: m, name: "$r" + strconv.Itoa(len(g.adapters)), host: importNS(m.Node, "$h")}
+			a = &adapter{module: m, name: "$r" + strconv.Itoa(len(g.adapters)), host: host}
 			adapters[m] = a
 			g.adapters = append(g.adapters, a)
 		}

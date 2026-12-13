@@ -84,3 +84,57 @@ func TestFailedPageDoesNotPublishPartialSite(t *testing.T) {
 		t.Fatalf("failed build published output: %v", err)
 	}
 }
+
+func TestBuildSelectsRuntimePerPage(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		Manifest:           `{"pages":{"case.html":"case.rsc","math.html":"math.rsc"}}`,
+		"public/case.html": "<head>" + marker + "</head>",
+		"public/math.html": "<head>" + marker + "</head>",
+		"case.rsc":         `package app; use "std:string"; protected int main() { trace(string.toUpper("a")); return 0; }`,
+		"math.rsc":         `package app; use "std:math"; protected int main() { trace(math.sqrt(4.0)); return 0; }`,
+	}
+	if err := os.Mkdir(filepath.Join(dir, "public"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, source := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(dir, "dist")
+	if ds, err := Build(dir, out, Options{}); err != nil || len(ds) != 0 {
+		t.Fatalf("build: %v %v", ds, err)
+	}
+	runtimes, err := filepath.Glob(filepath.Join(out, generated, "runtime-*.js"))
+	if err != nil || len(runtimes) != 2 {
+		t.Fatalf("expected two runtime variants, got %v (%v)", runtimes, err)
+	}
+	for _, tc := range []struct{ page, want, absent string }{
+		{"case", "toUpper:", "sqrt: Math.sqrt"},
+		{"math", "sqrt: Math.sqrt", "toUpper:"},
+	} {
+		page, err := os.ReadFile(filepath.Join(out, generated, "pages", tc.page+".js"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, runtime := range runtimes {
+			if !strings.Contains(string(page), filepath.Base(runtime)) {
+				continue
+			}
+			found = true
+			source, err := os.ReadFile(runtime)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(source), tc.want) || strings.Contains(string(source), tc.absent) {
+				t.Errorf("%s received the wrong runtime", tc.page)
+			}
+			break
+		}
+		if !found {
+			t.Errorf("%s did not import a generated runtime", tc.page)
+		}
+	}
+}

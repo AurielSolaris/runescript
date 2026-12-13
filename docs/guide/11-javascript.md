@@ -64,6 +64,23 @@ node examples/fizzbuzz.js a b                     # runs it with arguments; main
 several files (see [Packages and files](12-packages-and-files.md)) becomes
 one module, and runtime errors name the file they happened in.
 
+### What the compiler emits
+
+The compiler checks the entire program before selecting what to emit.
+Starting at `main`, it follows direct calls and function values, including
+callbacks, methods, constructors, and template bindings. Unreachable
+RuneScript functions are left out of the generated module.
+
+The JavaScript runtime includes the helpers and standard-library methods
+used by the retained code, along with their dependencies. `std:path`
+keeps its platform-specific methods together because it builds them
+dynamically. Web builds make these decisions per page. Pages with the
+same runtime requirements share the same generated runtime file.
+
+An extern module imported only by unreachable code is still evaluated
+in the original import order. The emitted JavaScript keeps a side-effect
+import without binding the module's unused functions.
+
 **What is promised, and what isn't.** RuneScript does **not** yet promise
 full JavaScript compatibility. The module needs an engine with ES2015,
 `BigInt`, `??`, and ES modules. It exchanges only numbers, `bool`,

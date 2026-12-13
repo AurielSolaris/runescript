@@ -72,3 +72,28 @@ func TestJSExterns(t *testing.T) {
 		})
 	}
 }
+
+func TestJSDeadExternPreservesImportEffects(t *testing.T) {
+	nodePath := node(t)
+	module := compileJS(t, []byte(`package p;
+extern "./dead.mjs" void unused();
+extern "./live.mjs" void used();
+public void dead() { unused(); }
+protected int main() { used(); return 0; }
+`))
+	for name, source := range map[string]string{
+		"dead.mjs": "console.log('dead module initialized');",
+		"live.mjs": "console.log('live module initialized'); export function used() { console.log('live call'); }",
+	} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(module), name), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if js := string(read(t, module)); !strings.Contains(js, `import "./dead.mjs";`) || strings.Contains(js, "function dead(") {
+		t.Fatal("expected a side-effect import without the unreachable function")
+	}
+	out, stderr, code := runNode(t, nodePath, module)
+	if code != 0 || stderr != "" || normalize(out) != "dead module initialized\nlive module initialized\nlive call\n" {
+		t.Fatalf("exit %d, stderr %q, stdout %q", code, stderr, out)
+	}
+}

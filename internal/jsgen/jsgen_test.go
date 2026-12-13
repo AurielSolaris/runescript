@@ -41,6 +41,7 @@ func TestArithmeticIsChecked(t *testing.T) {
 public uint f(uint a, uint b) { return a * b - a / b + a % b; }
 public uint g(uint a, uint b) { uint p = a * b; uint q = a / b; uint r = a % b; return p + q + r; }
 protected int main() {
+    trace(f(20, 2), g(20, 2));
     int x = 3;
     x += 4;
     x++;
@@ -98,7 +99,43 @@ func TestTablesOnlyWhenUsed(t *testing.T) {
 	if strings.Contains(plain, "upper = lazy(") || strings.Contains(upper, "upper = lazy([])") {
 		t.Error("toUpper table inclusion is wrong")
 	}
-	if !strings.Contains(upper, "lower = lazy([])") {
+	if strings.Contains(upper, "lower = lazy(") {
 		t.Error("unused toLower table was included")
+	}
+}
+
+func TestReachableFunctionsAndRuntimeMembers(t *testing.T) {
+	js, _ := generate(t, `package p;
+use "std:string";
+use "std:math";
+
+public int deadCycle(int x) { return deadPeer(x); }
+public int deadPeer(int x) { return deadCycle(x); }
+public float64 deadTrig(float64 x) { return math.sin(x); }
+public bool isB(char c) { return c == 'b'; }
+public int search(bool(char) match) { return string.indexFunc("abc", match); }
+
+protected int main() {
+    public int unused() { return 99; }
+    public int used() { return search(isB); }
+    trace(math.sqrt(4.0));
+    return used();
+}
+`)
+	for _, want := range []string{
+		"function main(", "function used(", "function search(", "function isB(",
+		"sqrt: Math.sqrt,", "indexFunc(s, f, last)", "indexFunc: (s, f)",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("generated code lacks %q", want)
+		}
+	}
+	for _, absent := range []string{
+		"function deadCycle(", "function deadPeer(", "function deadTrig(", "function unused(",
+		"function sin(", "function trigReduce(", "const addI =", "trimPrefix:",
+	} {
+		if strings.Contains(js, absent) {
+			t.Errorf("generated code includes %q", absent)
+		}
 	}
 }

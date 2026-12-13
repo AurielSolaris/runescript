@@ -97,8 +97,10 @@ protected int main() {
   (SemVer 2.0.0 versions compared and matched like npm)
   ([guide](docs/guide/22-csv-matrix-semver.md))
 - `build --target js` emits a standalone ES module with optional source
-  maps. `build --target web` emits static HTML pages with separate entry
-  modules, shared runtime assets, optional CSS extraction, and in-process
+  maps. It emits reachable RuneScript functions and selects the runtime
+  helpers and standard-library methods they use. `build --target web`
+  does this per page and shares runtime assets between pages with the
+  same requirements. Web builds also support CSS extraction and in-process
   SCSS compilation in Go.
   [JavaScript and web builds](docs/guide/11-javascript.md) · [SCSS example](examples/scss-web/)
 - Web pages with `rune:dom`: components with HTML and SVG templates whose
@@ -256,7 +258,7 @@ directory. Run a category with `go run ./bench/rsbench run`, `size`,
 `compile`, or `diag`, and check correctness with `go run ./bench/rsbench
 verify`.
 
-The runtime suite used Linux x86-64 with GNU libc, Go 1.27.4,
+The runtime suite before JS reachability pruning used Linux x86-64 with GNU libc, Go 1.27.4,
 Node.js 26.15.0, and TypeScript 0.9.7.0. Results are medians of five measured
 runs on small inputs after one warm-up per case, with execution order
 randomized using seed 42. All 84 benchmark cases passed their output checks.
@@ -287,10 +289,23 @@ shows startup cost.
 | Throw and catch | 120.2 | 87.1 | 108.6 | 17.4 |
 | JSON | 23.9 | 89.6 | 47.2 | 28.3 |
 
-The 2,000-function compiler workload took 130.6 ms for RuneScript's
-check and JS build and 1,402.6 ms for TypeScript's check and emit
-(medians of five runs). The empty generated module measured 5,206 bytes
-after minification and gzip. The TypeScript output measured 20 bytes.
+### JavaScript output size
+
+The JS compiler now starts at `main` and emits only reachable RuneScript
+functions. It links the runtime helpers and standard-library methods the
+generated program uses, including their dependencies. All three modules
+below produced identical output in Node.js before and after the change.
+The gzip columns compress the unminified output. The synthetic workload
+defines 2,000 functions and calls one of them.
+
+| Workload | Raw before | Raw after | Gzip before | Gzip after |
+|---|---:|---:|---:|---:|
+| Empty program | 29,667 | 12,052 | 9,954 | 4,465 |
+| Hello example | 29,674 | 12,283 | 9,963 | 4,564 |
+| 2,000 functions, mostly unused | 646,767 | 14,829 | 59,782 | 5,401 |
+
+See [what the JavaScript compiler emits](docs/guide/11-javascript.md#what-the-compiler-emits)
+for per-page runtimes and extern import behavior.
 
 ### VM and native optimization measurements
 
@@ -348,10 +363,10 @@ Intel Core Ultra 7 155H.
 
 | Workload | Load + parse (ms) | Check (ms) | Lower (ms) | Verify + emit JS (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| 2,000 functions, mostly unused | 46.8 | 12.5 | 8.3 | 28.4 |
+| 2,000 functions, mostly unused | 76.2 | 20.0 | 13.3 | 3.8 |
 
 Source maps remain opt-in with `--source-map`. Verify and emit JS with
-maps took 47.3 ms on the same fixture.
+maps took 4.4 ms on the same fixture.
 
 ```sh
 go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5

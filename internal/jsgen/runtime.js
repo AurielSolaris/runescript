@@ -12,9 +12,10 @@
 // a boolean; string is a well-formed string; errors are RSError objects;
 // function values are functions taking a trailing call-site argument.
 //
-// The runtime is modular: its marked sections (extern, dom, string) are
-// included only in programs that use them, so a plain script carries no
-// DOM or extern code (see sections in jsgen.go).
+// The runtime linker selects sections, declarations, and object members
+// according to the generated program. Inside createRuntime use one binding
+// per declaration and one member per line in std objects and the returned
+// object. Keep observable setup in standalone statements.
 
 class RuneScriptError extends Error {
   constructor(code, file, line, col, detail) {
@@ -32,9 +33,15 @@ function createRuntime() {
   "use strict";
   const CODES = /*@CODES@*/;
   const MAX_DEPTH = /*@MAX_DEPTH@*/;
-  const INT_MIN = -2147483648, INT_MAX = 2147483647, UINT_MAX = 4294967295;
+  const INT_MIN = -2147483648;
+  const INT_MAX = 2147483647;
+  const UINT_MAX = 4294967295;
 
-  let files = [], sites = [], depth = 0, sink = null, host = null;
+  let files = [];
+  let sites = [];
+  let depth = 0;
+  let sink = null;
+  let host = null;
   // fatal is set once an error that cannot be caught (the call-depth
   // limit) is on its way out: catch clauses let it pass and finally blocks
   // are skipped, as in the interpreter.
@@ -189,7 +196,8 @@ function createRuntime() {
   // as BigInts otherwise, so === still compares them correctly. k is "w"
   // for a wide result, which must fit int64, or "i"/"u" for the outermost
   // operation, whose result must fit int or uint.
-  const I64_MIN = -9223372036854775808n, I64_MAX = 9223372036854775807n;
+  const I64_MIN = -9223372036854775808n;
+  const I64_MAX = 9223372036854775807n;
   function ga(op, x, y, k, site) {
     let r = null;
     if (typeof x === "number" && typeof y === "number" && op !== "/" && op !== "%") {
@@ -829,7 +837,9 @@ function createRuntime() {
     return m;
   }
   const lazy = (runs) => { let m = null; return () => m ?? (m = table(runs)); };
-  const upper = lazy(/*@UPPER@*/), lower = lazy(/*@LOWER@*/), title = lazy(/*@TITLE@*/);
+  const upper = lazy(/*@UPPER@*/);
+  const lower = lazy(/*@LOWER@*/);
+  const title = lazy(/*@TITLE@*/);
   const fold = lazy(/*@FOLD@*/);
   const SPACE = new Set(/*@SPACE@*/);
 
@@ -996,7 +1006,8 @@ function createRuntime() {
 
   // utf8 encodes and decodes for string.bytes and string.fromBytes; the
   // decoder matches std:fs's readFile (WHATWG UTF-8, the BOM kept).
-  let utf8Encoder = null, utf8Decoder = null;
+  let utf8Encoder = null;
+  let utf8Decoder = null;
   const string = {
     bytes(s) {
       if (utf8Encoder === null) utf8Encoder = new TextEncoder();
@@ -1080,8 +1091,10 @@ function createRuntime() {
   // used only where IEEE 754 defines the result exactly (sqrt, floor, ...);
   // the others follow Go's code. A NaN's sign is never observable.
 
-  const F64 = new Float64Array(1), U32 = new Uint32Array(F64.buffer);
-  const LO = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1 ? 0 : 1, HI = 1 - LO;
+  const F64 = new Float64Array(1);
+  const U32 = new Uint32Array(F64.buffer);
+  const LO = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1 ? 0 : 1;
+  const HI = 1 - LO;
 
   function signbit(x) {
     if (x !== x) return false;
@@ -1156,10 +1169,16 @@ function createRuntime() {
     U32[LO] = Number(b & 0xFFFFFFFFn);
     return F64[0];
   }
-  const PI = 3.141592653589793, PI2 = 1.5707963267948966, PI4 = 0.7853981633974483;
-  const FOUR_OVER_PI = 1.2732395447351628, THREE_PI4 = 2.356194490192345;
-  const LN2 = 0.6931471805599453, INV_LN2 = 1.4426950408889634, INV_LN10 = 0.4342944819032518;
-  const SQRT2_2 = 0.7071067811865476, SMALLEST_NORMAL = 2.2250738585072014e-308;
+  const PI = 3.141592653589793;
+  const PI2 = 1.5707963267948966;
+  const PI4 = 0.7853981633974483;
+  const FOUR_OVER_PI = 1.2732395447351628;
+  const THREE_PI4 = 2.356194490192345;
+  const LN2 = 0.6931471805599453;
+  const INV_LN2 = 1.4426950408889634;
+  const INV_LN10 = 0.4342944819032518;
+  const SQRT2_2 = 0.7071067811865476;
+  const SMALLEST_NORMAL = 2.2250738585072014e-308;
   const isInf = (x) => x === Infinity || x === -Infinity;
   const copysign0 = (f, s) => (signbit(s) ? -Math.abs(f) : Math.abs(f));
 
@@ -1255,7 +1274,9 @@ function createRuntime() {
     -1.98412698295895385996e-4, 8.33333333332211858878e-3, -1.66666666666666307295e-1];
   const COS = [-1.13585365213876817300e-11, 2.08757008419747316778e-9, -2.75573141792967388112e-7,
     2.48015872888517045348e-5, -1.38888888888730564116e-3, 4.16666666666665929218e-2];
-  const PI4A = 7.85398125648498535156e-1, PI4B = 3.77489470793079817668e-8, PI4C = 2.69515142907905952645e-15;
+  const PI4A = 7.85398125648498535156e-1;
+  const PI4B = 3.77489470793079817668e-8;
+  const PI4C = 2.69515142907905952645e-15;
   const sinPoly = (z, zz) => z + z * zz * ((((((SIN[0] * zz) + SIN[1]) * zz + SIN[2]) * zz + SIN[3]) * zz + SIN[4]) * zz + SIN[5]);
   const cosPoly = (zz) => 1.0 - 0.5 * zz + zz * zz * ((((((COS[0] * zz) + COS[1]) * zz + COS[2]) * zz + COS[3]) * zz + COS[4]) * zz + COS[5]);
   // octant reduces |x| below the threshold as Go does.
@@ -1387,7 +1408,8 @@ function createRuntime() {
     const y = 1 - ((lo - (r * c) / (2 - c)) - hi);
     return ldexp(y, k);
   }
-  const LN2HI = 6.93147180369123816490e-01, LN2LO = 1.90821492927058770002e-10;
+  const LN2HI = 6.93147180369123816490e-01;
+  const LN2LO = 1.90821492927058770002e-10;
   function exp(x) {
     const Log2e = 1.44269504088896338700e+00, Overflow = 7.09782712893383973096e+02,
       Underflow = -7.45133219101941108420e+02, NearZero = 3.725290298461914e-09; // 1 / (1 << 28)
@@ -1753,8 +1775,30 @@ function createRuntime() {
   }
 
   const math = {
-    sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, asinh, acosh, atanh,
-    exp, exp2, expm1, log, log10, log2, log1p, cbrt, pow, hypot, ldexp,
+    sin,
+    cos,
+    tan,
+    asin,
+    acos,
+    atan,
+    atan2,
+    sinh,
+    cosh,
+    tanh,
+    asinh,
+    acosh,
+    atanh,
+    exp,
+    exp2,
+    expm1,
+    log,
+    log10,
+    log2,
+    log1p,
+    cbrt,
+    pow,
+    hypot,
+    ldexp,
     absInt: (x) => (x < 0 ? -x : x),
     minInt: (x, y) => Math.min(x, y),
     maxInt: (x, y) => Math.max(x, y),
@@ -1830,7 +1874,9 @@ function createRuntime() {
   //@section io
   // Standard input is read in chunks of bytes; host.input.buf[host.input.pos..] are the bytes
   // read but not used yet.
-  const RED = "\x1b[31m", YELLOW = "\x1b[33m", RESET = "\x1b[0m";
+  const RED = "\x1b[31m";
+  const YELLOW = "\x1b[33m";
+  const RESET = "\x1b[0m";
   // more makes a byte available, reporting false at the end of the input.
   function more() {
     while (host.input.pos >= host.input.buf.length) {
@@ -2558,7 +2604,8 @@ function createRuntime() {
     };
   }
 
-  const POSIX = flavor(false), WIN32 = flavor(true);
+  const POSIX = flavor(false);
+  const WIN32 = flavor(true);
   const path = {};
   for (const name of Object.keys(POSIX)) {
     const cap = name[0].toUpperCase() + name.slice(1);
@@ -2601,7 +2648,8 @@ function createRuntime() {
     return Object.freeze(o);
   }
 
-  let jEncoder = null, jDecoder = null;
+  let jEncoder = null;
+  let jDecoder = null;
   // hex4 is n (below 0x10000) in four hex digits; padStart is ES2017.
   const hex4 = (n) => ("000" + n.toString(16).toUpperCase()).slice(-4);
   // jRune decodes the character at b[i] (b is valid UTF-8).
@@ -2933,7 +2981,8 @@ function createRuntime() {
   //
   // A line-by-line twin of stdlib/csv.go, run over the text's UTF-8 bytes
   // so that error columns (in bytes) agree.
-  let cEncoder = null, cDecoder = null;
+  let cEncoder = null;
+  let cDecoder = null;
   function csvSep(c) {
     if (c === 0x22) throw new Fault("ArgumentError", "the separator cannot be '\"'");
     if (c === 0x0D) throw new Fault("ArgumentError", "the separator cannot be '\\r'");
@@ -3593,16 +3642,70 @@ function createRuntime() {
   }
 
   return {
-    addI, subI, mulI, divI, modI, addU, subU, mulU, divU, modU, arN, arW, ga, shift,
-    f32str, cast, isNaN: Number.isNaN, isFinite: Number.isFinite,
-    newError, thrown, caught, isA, fatal: () => fatal,
-    enter, leave, unwind, trace, native, nativeCallback, requireValue, showNullable, RSError, run, aget, aset, aupd, apop, ainsert, aremove, aslice, aindex, areverse, asort, strLess, withField, structEq, Obj, fupd,
+    addI,
+    subI,
+    mulI,
+    divI,
+    modI,
+    addU,
+    subU,
+    mulU,
+    divU,
+    modU,
+    arN,
+    arW,
+    ga,
+    shift,
+    f32str,
+    cast,
+    isNaN: Number.isNaN,
+    isFinite: Number.isFinite,
+    newError,
+    thrown,
+    caught,
+    isA,
+    fatal: () => fatal,
+    enter,
+    leave,
+    unwind,
+    trace,
+    native,
+    nativeCallback,
+    requireValue,
+    showNullable,
+    RSError,
+    run,
+    aget,
+    aset,
+    aupd,
+    apop,
+    ainsert,
+    aremove,
+    aslice,
+    aindex,
+    areverse,
+    asort,
+    strLess,
+    withField,
+    structEq,
+    Obj,
+    fupd,
     //@section extern
     ext,
     //@end
     std,
     //@section dom
-    signal, el, text, attr, bindText, bindNode, bindAttr, on, when, each, renderApp,
+    signal,
+    el,
+    text,
+    attr,
+    bindText,
+    bindNode,
+    bindAttr,
+    on,
+    when,
+    each,
+    renderApp,
     //@end
   };
 }
