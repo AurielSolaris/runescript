@@ -42,14 +42,25 @@ signed arithmetic and conversions retain overflow, divide-by-zero, and
 range diagnostics. Native execution also retains bounds checks, null
 checks for supported nullable types, and the RuneScript call-depth limit.
 
-The current subset includes signed integer values, booleans, strings,
-direct calls, and control flow. It supports `process.args()`, string
-array indexing, byte stream reads and writes, and a single
-`catch (Error ...)` per `try`. A `finally` clause can clean up resources
-on success or on failure. Functions can use up to 64 local and temporary
-stack slots. Nullable signed values and transfers such as `return`
-across a `finally` clause are currently unsupported. Reachable unsupported
+The current subset includes signed integers, unsigned integers up to 32 bits,
+`float32` and `float64`, booleans, strings, function values, struct field
+reads and immutable updates, and control flow. It supports scalar and
+string arrays, command-line arguments, byte streams, selected string and
+JSON operations, and catches for `Error`, `RangeError`, and `TypeError`.
+A `finally` clause can clean up resources on success or on failure.
+
+Functions can use up to 64 local and temporary stack slots. Nullable
+signed values, struct comparison, and transfers such as `return` across
+a `finally` clause are currently unsupported. Reachable unsupported
 constructs cause a build error.
+
+## Run the existing benchmark suite
+
+Run `go run ./bench/rsbench verify` to check the compiled binaries
+against the suite's expected output. Then run
+`go run ./bench/rsbench run -size small` for the multi-target comparison
+or add `-impl rs-asm` to time the native target alone. Both runs check
+native output against a golden file or the VM's output.
 
 ## Compare file-copy performance
 

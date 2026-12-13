@@ -11,7 +11,7 @@ import (
 const hostMarker = "; RuneScript requires native_runtime.c\n"
 
 const hostHeader = hostMarker + `%define RS_RUNTIME 1
-extern rs_init, rs_host, rs_pending, rs_make_fault, rs_uncaught
+extern rs_init, rs_host, rs_pending, rs_make_fault, rs_uncaught, rs_trace_value
 `
 
 // Keep these IDs in sync with the native runtime's operation enum.
@@ -27,24 +27,70 @@ const (
 	hostWrite
 	hostClose
 	hostIndex
+	hostParseSigned
+	hostArrayNew
+	hostArrayPush
+	hostArraySet
+	hostStructNew
+	hostStructWith
+	hostStringLen
+	hostRuneCount
+	hostStringIndex
+	hostStringLastIndex
+	hostStringCount
+	hostStringSuffix
+	hostStringFields
+	hostStringJoin
+	hostStringReplace
+	hostStringSlice
+	hostFormatValue
+	hostJSONParse
+	hostJSONStringify
+	hostJSONLength
+	hostJSONItems
+	hostJSONGet
+	hostJSONInt
+	hostJSONFloat
+	hostJSONBool
 )
 
 var hostFunctions = map[string]int{
 	"process.args": hostArgs, "string.hasPrefix": hostPrefix, "io.error": hostError,
 	"io.streamOpen": hostOpen, "io.streamReadInput": hostReadInput, "io.streamReadFile": hostReadFile,
 	"io.streamWrite": hostWrite, "io.streamClose": hostClose,
+	"string.len": hostStringLen, "string.runeCount": hostRuneCount,
+	"string.index": hostStringIndex, "string.lastIndex": hostStringLastIndex,
+	"string.count": hostStringCount, "string.hasSuffix": hostStringSuffix,
+	"string.fields": hostStringFields, "string.join": hostStringJoin,
+	"string.replaceAll": hostStringReplace, "string.slice": hostStringSlice,
+	"json.parse": hostJSONParse, "json.stringify": hostJSONStringify,
+	"json.length": hostJSONLength, "json.items": hostJSONItems,
+	"json.get": hostJSONGet, "json.asInt": hostJSONInt,
+	"json.asFloat": hostJSONFloat, "json.asBool": hostJSONBool,
 }
 
 func reference(t *types.Type) bool {
 	switch t.Kind {
-	case types.String, types.Error:
+	case types.String, types.Error, types.Func, types.Struct:
 		return true
 	case types.Opaque:
-		return t.Name == "io.Reader"
+		return t.Name == "io.Reader" || t.Name == "json.Value"
 	case types.Array:
-		return t.Elem.Kind == types.String || (t.Elem.Kind == types.Unsigned && t.Elem.Bits == 8)
+		return slotArray(t) || (t.Elem.Kind == types.Unsigned && t.Elem.Bits == 8)
 	}
 	return false
+}
+
+func slotArray(t *types.Type) bool {
+	if t.Kind != types.Array {
+		return false
+	}
+	elem := t.Elem
+	if elem.Kind == types.Unsigned && elem.Bits == 8 {
+		return false // binary streams use packed byte arrays
+	}
+	return scalar(elem) || elem.Kind == types.String ||
+		(elem.Kind == types.Opaque && elem.Name == "json.Value")
 }
 
 func supported(t *types.Type) bool { return scalar(t) || reference(t) }
@@ -85,6 +131,10 @@ func (g *generator) require(t *types.Type, site ir.Span) {
 }
 
 func (g *generator) compare(e *ir.Compare) {
+	if e.X.Type().Kind == types.Struct {
+		g.unsupported("struct comparison")
+		return
+	}
 	if e.X.Type().Kind == types.String {
 		g.hostCall(hostCompare, []ir.Expr{e.X, e.Y}, nil)
 		g.line("    test rax, rax")
@@ -95,7 +145,7 @@ func (g *generator) compare(e *ir.Compare) {
 }
 
 func (g *generator) index(e *ir.Index) {
-	if e.X.Type().Elem.Kind != types.String {
+	if !slotArray(e.X.Type()) {
 		g.unsupported("indexing %s", e.X.Type())
 		return
 	}
@@ -103,15 +153,109 @@ func (g *generator) index(e *ir.Index) {
 	g.hostCall(hostIndex, []ir.Expr{e.X, e.I}, &site)
 }
 
+func (g *generator) arrayLiteral(e *ir.ArrayLit) {
+	if !slotArray(e.T) {
+		g.unsupported("literal of type %s", e.T)
+		return
+	}
+	args := make([]ir.Expr, 1, 1+len(e.Elems))
+	args[0] = &ir.BoolConst{Value: reference(e.T.Elem)}
+	args = append(args, e.Elems...)
+	g.hostCall(hostArrayNew, args, nil)
+}
+
+func (g *generator) indexSet(s *ir.IndexSet) {
+	if !slotArray(s.X.Type()) {
+		g.unsupported("assignment into %s", s.X.Type())
+		return
+	}
+	site := g.faultFormat(diagnostics.RunIndex, s.Site, "%s")
+	if !s.Compound {
+		g.hostCall(hostArraySet, []ir.Expr{s.X, s.I, s.Value}, &site)
+		return
+	}
+	g.expr(s.X)
+	g.push()
+	g.expr(s.I)
+	g.push()
+	g.line("    mov rax, [rsp+8]")
+	g.push()
+	g.line("    mov rax, [rsp+8]")
+	g.push()
+	g.invokeHost(hostIndex, 2, &site)
+	g.push()
+	old := g.oldIndexWord
+	g.oldIndexWord = g.words
+	g.expr(s.Value)
+	g.oldIndexWord = old
+	g.pop("rcx")
+	g.push()
+	g.invokeHost(hostArraySet, 3, &site)
+}
+
+func (g *generator) structLiteral(e *ir.StructLit) {
+	args := []ir.Expr{&ir.IntConst{T: types.Int, Value: int64(len(e.T.Fields))}}
+	for _, init := range e.Inits {
+		args = append(args, &ir.IntConst{T: types.Int, Value: int64(init.Index)}, init.Value)
+	}
+	g.hostCall(hostStructNew, args, nil)
+}
+
 func (g *generator) native(e *ir.CallNative) {
 	f := e.Func
+	if f.Package == "math" && (f.Name == "sqrt" || f.Name == "signbit") {
+		g.expr(e.Args[0])
+		if f.Name == "signbit" {
+			g.line("    movq xmm0, rax\n    shr rax, 63\n    ucomisd xmm0, xmm0\n    setnp cl\n    and al, cl")
+		} else {
+			g.line("    movq xmm0, rax\n    sqrtsd xmm0, xmm0")
+			g.floatResult(f.Result.Bits)
+		}
+		return
+	}
 	op, ok := hostFunctions[f.Package+"."+f.JSName]
 	if !ok {
 		g.unsupported("native function %s.%s", f.Package, f.Name)
 		return
 	}
-	site := g.faultFormat(diagnostics.RunNativeFailed, e.Site, e.Pkg+"."+f.Name+": %s")
+	kind := 0
+	if op == hostStringSlice {
+		kind = 1 // std:string slice faults are RangeError.
+	}
+	site := g.faultFormatKind(diagnostics.RunNativeFailed, e.Site, e.Pkg+"."+f.Name+": %s", kind)
+	if op == hostStringJoin {
+		g.concatArray(e, site)
+		return
+	}
 	g.hostCall(op, e.Args, &site)
+	if f.Result.Kind == types.Signed && types.IntBits(f.Result) < 64 {
+		fault := g.label()
+		format := e.Pkg + "." + f.Name + " returned %ld, which does not fit in '" + f.Result.Name + "'"
+		data := g.faultFormat(diagnostics.RunOverflow, e.Site, format)
+		fmt.Fprintf(&g.cold, "rs_L%d:\n    mov rdx, rax\n    lea rsi, [rs_data_%d]\n    jmp rs_fault\n", fault, data)
+		g.rangeCheck(f.Result, fault)
+	}
+}
+
+// The VM checks each array element when crossing a stdlib boundary.
+func (g *generator) concatArray(e *ir.CallNative, site int) {
+	g.host = true
+	for _, arg := range e.Args {
+		g.expr(arg)
+		g.push()
+	}
+	next, done := g.label(), g.label()
+	fault := g.fault(diagnostics.RunNullValue, e.Site, "operation requires a non-null value")
+	g.line("    mov rax, [rsp+8]\n    mov rcx, [rax]\n    mov rax, [rax+8]")
+	g.mark(next)
+	g.line("    test rcx, rcx")
+	g.jump("jz", done)
+	g.line("    cmp qword [rax], 0")
+	g.jump("je", fault)
+	g.line("    add rax, 8\n    dec rcx")
+	g.jump("jmp", next)
+	g.mark(done)
+	g.invokeHost(hostStringJoin, len(e.Args), &site)
 }
 
 func (g *generator) hostCall(op int, args []ir.Expr, site *int) {
@@ -120,7 +264,11 @@ func (g *generator) hostCall(op int, args []ir.Expr, site *int) {
 		g.expr(arg)
 		g.push()
 	}
-	g.line("    mov edi, %d\n    mov rsi, rsp\n    mov edx, %d", op, len(args))
+	g.invokeHost(op, len(args), site)
+}
+
+func (g *generator) invokeHost(op, count int, site *int) {
+	g.line("    mov edi, %d\n    mov rsi, rsp\n    mov edx, %d", op, count)
 	if site == nil {
 		g.line("    xor ecx, ecx")
 	} else {
@@ -132,9 +280,9 @@ func (g *generator) hostCall(op int, args []ir.Expr, site *int) {
 	g.jump("je", ok)
 	g.line("    mov rax, [r11]\n    mov qword [r11], 0\n    jmp rs_raise")
 	g.mark(ok)
-	if len(args) > 0 {
-		g.line("    add rsp, %d", 8*len(args))
-		g.words -= len(args)
+	if count > 0 {
+		g.line("    add rsp, %d", 8*count)
+		g.words -= count
 	}
 }
 

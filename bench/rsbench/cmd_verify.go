@@ -48,6 +48,12 @@ func cmdList(fs *flag.FlagSet, args []string, w io.Writer) error {
 // check runs p once at a size and compares the output with the expected
 // output. It returns "pass", or a short reason for the failure.
 func check(b *Bench, p *Program, size string) (string, Sample) {
+	if p.Skip != "" {
+		return "unavailable: " + p.Skip, Sample{}
+	}
+	if p.Err != nil && p.Impl == "rs-asm" {
+		return "error: " + firstLine(p.Err.Error()), Sample{}
+	}
 	if p.Err != nil {
 		return "unavailable: " + firstLine(p.Err.Error()), Sample{}
 	}
@@ -105,7 +111,7 @@ func cmdVerify(fs *flag.FlagSet, args []string, w io.Writer) error {
 		if _, ok := b.Sizes[*size]; !ok {
 			continue
 		}
-		for _, p := range tc.prepare(b) {
+		for _, p := range append(tc.prepare(b), tc.prepareASM(b)) {
 			res, _ := check(b, p, *size)
 			if res != "pass" && !strings.HasPrefix(res, "unavailable") {
 				failed++

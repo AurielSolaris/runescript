@@ -137,7 +137,8 @@ type Program struct {
 	Impl string
 	Argv []string
 	Dir  string
-	Err  error // set when the implementation could not be prepared
+	Err  error  // set when the implementation could not be prepared
+	Skip string // target or toolchain is unavailable
 }
 
 // prepare compiles every implementation of b once and returns the
@@ -147,7 +148,7 @@ func (tc *Toolchain) prepare(b *Bench) []*Program {
 	src := filepath.Join(b.Dir, "main.rsc")
 	var progs []*Program
 
-	progs = append(progs, &Program{Impl: "rs-vm", Argv: []string{tc.RuneScript, "run", "--color=never", src}, Dir: b.Dir})
+	progs = append(progs, tc.prepareVM(b))
 
 	rsjs := &Program{Impl: "rs-js"}
 	out := filepath.Join(dir, "rs", "main.mjs")
@@ -172,6 +173,41 @@ func (tc *Toolchain) prepare(b *Bench) []*Program {
 		progs = append(progs, p)
 	}
 	return progs
+}
+
+func (tc *Toolchain) prepareVM(b *Bench) *Program {
+	src := filepath.Join(b.Dir, "main.rsc")
+	return &Program{Impl: "rs-vm", Argv: []string{tc.RuneScript, "run", "--color=never", src}, Dir: b.Dir}
+}
+
+// prepareASM builds the same RuneScript source used by the other targets.
+func (tc *Toolchain) prepareASM(b *Bench) *Program {
+	p := &Program{Impl: "rs-asm", Dir: b.Dir}
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		p.Skip = "requires Linux x86-64"
+		return p
+	}
+	for _, tool := range []string{"nasm", "cc"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			p.Skip = tool + " is unavailable"
+			return p
+		}
+	}
+	src := filepath.Join(b.Dir, "main.rsc")
+	out := filepath.Join(tc.Work, b.Key()+"-asm")
+	cmd := exec.Command(tc.RuneScript, "build", "--color=never", "--target", "native", "-o", out, src)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		for _, message := range strings.Split(string(output), "\n") {
+			if strings.HasPrefix(message, "runescript: NASM target, function ") {
+				p.Skip = strings.TrimPrefix(message, "runescript: ")
+				return p
+			}
+		}
+		p.Err = fmt.Errorf("native build: %w: %s", err, output)
+		return p
+	}
+	p.Argv = []string{out}
+	return p
 }
 
 // Sample is one process run.

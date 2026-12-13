@@ -60,6 +60,7 @@ type generator struct {
 	err               error
 	host              bool
 	handlers, finally int
+	oldIndexWord      int
 }
 
 func (g *generator) line(format string, args ...any) {
@@ -92,7 +93,8 @@ func (g *generator) unsupported(format string, args ...any) {
 }
 
 func scalar(t *types.Type) bool {
-	return t.Kind == types.Signed || t.Kind == types.Bool
+	return t.Kind == types.Signed || t.Kind == types.Bool || t.Kind == types.Float ||
+		(t.Kind == types.Unsigned && types.IntBits(t) <= 32)
 }
 
 func (g *generator) functionID(f *ir.Func) int {
@@ -183,6 +185,8 @@ func (g *generator) stmt(s ir.Stmt) {
 		g.store(s.Var)
 	case *ir.Eval:
 		g.expr(s.X)
+	case *ir.IndexSet:
+		g.indexSet(s)
 	case *ir.Try:
 		g.try(s)
 	case *ir.Return:
@@ -248,6 +252,13 @@ func (g *generator) expr(e ir.Expr) {
 		return
 	}
 	switch e := e.(type) {
+	case *ir.FloatConst:
+		g.floatLiteral(e.Value)
+	case *ir.Neg:
+		g.expr(e.X)
+		g.line("    btc rax, 63")
+	case *ir.FloatTest:
+		g.floatTest(e)
 	case *ir.IntConst:
 		g.line("    mov rax, %d", e.Value)
 	case *ir.BoolConst:
@@ -270,6 +281,17 @@ func (g *generator) expr(e ir.Expr) {
 		} else {
 			g.line("    xor eax, eax")
 		}
+	case *ir.FuncRef:
+		g.line("    lea rax, [rs_fn_%d]", g.functionID(e.Func))
+	case *ir.Lambda:
+		g.line("    lea rax, [rs_fn_%d]", g.functionID(e.Func))
+	case *ir.StructLit:
+		g.structLiteral(e)
+	case *ir.GetField:
+		g.expr(e.X)
+		g.line("    mov rax, [rax+8]\n    mov rax, [rax+%d]", 8*e.Index)
+	case *ir.WithField:
+		g.hostCall(hostStructWith, []ir.Expr{e.X, &ir.IntConst{T: types.Int, Value: int64(e.Index)}, e.Value}, nil)
 	case *ir.StringConst:
 		g.host = true
 		g.line("    lea rax, [rs_data_%d]", g.stringLiteral(e.Value))
@@ -287,6 +309,16 @@ func (g *generator) expr(e ir.Expr) {
 		g.line("    mov rax, [rax]")
 	case *ir.Index:
 		g.index(e)
+	case *ir.IndexOld:
+		g.line("    mov rax, [rsp+%d]", 8*(g.words-g.oldIndexWord))
+	case *ir.ArrayLit:
+		g.arrayLiteral(e)
+	case *ir.ArrayPush:
+		if !slotArray(e.X.Type()) {
+			g.unsupported("push on %s", e.X.Type())
+			return
+		}
+		g.hostCall(hostArrayPush, []ir.Expr{e.X, e.V}, nil)
 	case *ir.CallNative:
 		g.native(e)
 	case *ir.Not:
@@ -304,6 +336,10 @@ func (g *generator) expr(e ir.Expr) {
 		g.expr(e.Y)
 		g.mark(done)
 	case *ir.Compare:
+		if e.X.Type().Kind == types.Float {
+			g.floatCompare(e)
+			return
+		}
 		g.compare(e)
 		cc := map[ir.Operator]string{
 			ir.OpEqual: "e", ir.OpNotEqual: "ne", ir.OpLess: "l",
@@ -311,11 +347,17 @@ func (g *generator) expr(e ir.Expr) {
 		}[e.Op]
 		g.line("    set%s al\n    movzx eax, al", cc)
 	case *ir.Arith:
-		g.arith(e)
+		if e.T.Kind == types.Float {
+			g.floatArith(e)
+		} else {
+			g.arith(e)
+		}
 	case *ir.Convert:
 		g.convert(e)
 	case *ir.CallFunc:
 		g.call(e)
+	case *ir.CallValue:
+		g.callValue(e)
 	case *ir.Trace:
 		g.trace(e)
 	default:
@@ -343,25 +385,41 @@ func (g *generator) operands(x, y ir.Expr) {
 }
 
 func (g *generator) call(e *ir.CallFunc) {
-	for _, arg := range e.Args {
+	g.callArguments(e.Args, e.Site)
+	g.line("    call rs_fn_%d", g.functionID(e.Func))
+	g.dropArguments(len(e.Args))
+}
+
+func (g *generator) callValue(e *ir.CallValue) {
+	g.expr(e.Callee)
+	g.push()
+	g.callArguments(e.Args, e.Site)
+	g.line("    call [rsp+%d]", 8*len(e.Args))
+	g.dropArguments(len(e.Args) + 1)
+}
+
+func (g *generator) callArguments(args []ir.Expr, site ir.Span) {
+	for _, arg := range args {
 		g.expr(arg)
 		g.push()
 	}
-	fault := g.fault(diagnostics.RunCallDepth, e.Site,
+	fault := g.fault(diagnostics.RunCallDepth, site,
 		fmt.Sprintf("maximum call depth (%d) exceeded", runtime.MaxCallDepth))
 	g.line("    cmp dword [rs_depth], %d", runtime.MaxCallDepth)
 	g.jump("jae", fault)
-	g.line("    call rs_fn_%d", g.functionID(e.Func))
-	if len(e.Args) > 0 {
-		g.line("    add rsp, %d", 8*len(e.Args))
-		g.words -= len(e.Args)
+}
+
+func (g *generator) dropArguments(count int) {
+	if count > 0 {
+		g.line("    add rsp, %d", 8*count)
+		g.words -= count
 	}
 }
 
 // trace evaluates all arguments before performing any output.
 func (g *generator) trace(e *ir.Trace) {
 	for _, arg := range e.Args {
-		if !scalar(arg.Type()) {
+		if !scalar(arg.Type()) && arg.Type().Kind != types.String {
 			g.unsupported("trace argument type %s", arg.Type())
 			return
 		}
@@ -369,6 +427,22 @@ func (g *generator) trace(e *ir.Trace) {
 		g.push()
 	}
 	for i, arg := range e.Args {
+		t := arg.Type()
+		if t.Kind == types.String || t.Kind == types.Float {
+			g.host = true
+			g.line("    mov edi, %d", t.Bits)
+			if t.Kind == types.Float && t.Bits == 0 {
+				g.line("    mov edi, 64")
+			}
+			g.line("    mov rsi, [rsp+%d]", 8*(len(e.Args)-1-i))
+			separator := ' '
+			if i == len(e.Args)-1 {
+				separator = '\n'
+			}
+			g.line("    mov edx, %d", separator)
+			g.line("    mov rbx, rsp\n    and rsp, -16\n    call rs_trace_value wrt ..plt\n    mov rsp, rbx")
+			continue
+		}
 		format := "%ld"
 		g.line("    mov rsi, [rsp+%d]", 8*(len(e.Args)-1-i))
 		if arg.Type().Kind == types.Bool {

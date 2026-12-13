@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -13,13 +14,16 @@
 #include <unistd.h>
 
 typedef struct { size_t size; unsigned char data[]; } Bytes;
-typedef struct { size_t size; Bytes *items[]; } Strings;
+typedef struct { size_t size; uintptr_t *items; size_t capacity; bool references; } Array;
 typedef struct { Bytes *path; int fd; } Reader;
-typedef struct { Bytes *message; Bytes *diagnostic; } Error;
-typedef struct { size_t message_offset; size_t trailer_size; char format[]; } Site;
+typedef struct { Bytes *message; Bytes *diagnostic; size_t kind; } Error;
+typedef struct { size_t message_offset; size_t trailer_size; size_t kind; char format[]; } Site;
 
 enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
-       READ_FILE, WRITE, CLOSE, INDEX };
+       READ_FILE, WRITE, CLOSE, INDEX, PARSE_SIGNED, ARRAY_NEW, ARRAY_PUSH, ARRAY_SET, STRUCT_NEW, STRUCT_WITH,
+       STRING_LEN, RUNE_COUNT, STRING_INDEX, STRING_LAST_INDEX, STRING_COUNT, STRING_SUFFIX,
+       STRING_FIELDS, STRING_JOIN, STRING_REPLACE, STRING_SLICE, FORMAT_VALUE, JSON_PARSE, JSON_STRINGIFY, JSON_LENGTH, JSON_ITEMS,
+       JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL };
 
 // All managed pointers are allocation starts. Only arrays of strings,
 // readers and errors have children. The compiler spills live managed
@@ -153,6 +157,7 @@ static Error *error_from_report(const Site *site, const char *report, size_t len
     Error *error = allocate(sizeof(*error), 2, 0);
     error->message = copy_bytes(message, length - site->message_offset - site->trailer_size);
     error->diagnostic = copy_bytes(report, length);
+    error->kind = site->kind;
     return error;
 }
 
@@ -185,29 +190,26 @@ static uintptr_t fail(const Site *site, const char *message) {
     return 0;
 }
 
-static uintptr_t fail_path_with_nul(const Site *site, const char *op, Bytes *path) {
+static uintptr_t fail_bytes(const Site *site, const char *before, Bytes *value, const char *after) {
     char *report;
     int length = asprintf(&report, site->format, "\001");
     if (length < 0)
         no_memory();
-    // Format the diagnostic around the binary path so printf cannot
-    // truncate the RuneScript string at its embedded NUL.
+    // Insert the exact RuneScript bytes, including any embedded NUL.
     const char *slot = strchr(report + site->message_offset, '\001');
     size_t prefix = (size_t)(slot - report);
-    char before[32];
-    size_t before_length = (size_t)snprintf(before, sizeof(before), "cannot %s ", op);
-    const char after[] = ": invalid argument";
-    size_t total = (size_t)length - 1 + before_length + path->size + sizeof(after) - 1;
+    size_t before_length = strlen(before), after_length = strlen(after);
+    size_t total = (size_t)length - 1 + before_length + value->size + after_length;
     Bytes *binary = bytes(total);
     unsigned char *at = binary->data;
     memcpy(at, report, prefix);
     at += prefix;
     memcpy(at, before, before_length);
     at += before_length;
-    memcpy(at, path->data, path->size);
-    at += path->size;
-    memcpy(at, after, sizeof(after) - 1);
-    at += sizeof(after) - 1;
+    memcpy(at, value->data, value->size);
+    at += value->size;
+    memcpy(at, after, after_length);
+    at += after_length;
     memcpy(at, slot + 1, (size_t)length - prefix - 1);
     rs_pending = error_from_report(site, (const char *)binary->data, total);
     free(report);
@@ -265,6 +267,202 @@ static int compare(Bytes *a, Bytes *b) {
     return (a->size > b->size) - (a->size < b->size);
 }
 
+static uintptr_t parse_signed(const Site *site, Bytes *value, unsigned bits, Bytes *name) {
+    size_t start = value->size && (value->data[0] == '+' || value->data[0] == '-');
+    bool valid = start < value->size;
+    for (size_t i = start; valid && i < value->size; i++)
+        valid = value->data[i] >= '0' && value->data[i] <= '9';
+    const char *reason = "not an integer";
+    if (valid) {
+        errno = 0;
+        long n = strtol((const char *)value->data, NULL, 10);
+        if (errno != ERANGE && (bits == 64 ||
+            (n >= -(1L << (bits - 1)) && n < (1L << (bits - 1)))))
+            return (uintptr_t)n;
+        reason = "out of range";
+    }
+    char suffix[64];
+    snprintf(suffix, sizeof(suffix), "\" to '%s': %s", name->data, reason);
+    uintptr_t result = fail_bytes(site, "cannot convert \"", value, suffix);
+    if (!valid)
+        rs_pending->kind = 2;
+    return result;
+}
+
+static void array_reserve(Array *array, size_t capacity) {
+    if (capacity > SIZE_MAX / sizeof(uintptr_t))
+        no_memory();
+    uintptr_t *items = allocate(capacity * sizeof(*items),
+                                array->references ? capacity : 0, 0);
+    if (array->size)
+        memcpy(items, array->items, array->size * sizeof(*items));
+    memset(items + array->size, 0, (capacity - array->size) * sizeof(*items));
+    array->items = items;
+    array->capacity = capacity;
+}
+
+static Array *array_new(size_t length, bool references) {
+    Array *array = allocate(sizeof(*array), 1, 1);
+    *array = (Array){.references = references};
+    if (length)
+        array_reserve(array, length);
+    array->size = length;
+    return array;
+}
+
+static size_t utf8_width(const unsigned char *p, size_t n, unsigned *rune) {
+    unsigned c = p[0];
+    *rune = c < 0x80 ? c : 0xfffd;
+    if (c < 0xc2 || c > 0xf4)
+        return 1;
+    size_t width = c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
+    if (width > n)
+        return 1;
+    unsigned value = c & (0x7f >> width);
+    for (size_t i = 1; i < width; i++) {
+        if ((p[i] & 0xc0) != 0x80)
+            return 1;
+        value = (value << 6) | (p[i] & 0x3f);
+    }
+    if ((width == 3 && value < 0x800) || (width == 4 && value < 0x10000) ||
+        (value >= 0xd800 && value <= 0xdfff) || value > 0x10ffff)
+        return 1;
+    *rune = value;
+    return width;
+}
+
+static bool unicode_space(unsigned r) {
+    return r == 0x20 || (r >= 9 && r <= 13) || r == 0x85 || r == 0xa0 ||
+        r == 0x1680 || (r >= 0x2000 && r <= 0x200a) || r == 0x2028 ||
+        r == 0x2029 || r == 0x202f || r == 0x205f || r == 0x3000;
+}
+
+static size_t rune_count(Bytes *text) {
+    size_t count = 0;
+    for (size_t i = 0; i < text->size; count++) {
+        unsigned rune;
+        i += utf8_width(text->data + i, text->size - i, &rune);
+    }
+    return count;
+}
+
+static size_t count_matches(Bytes *text, Bytes *needle) {
+    if (!needle->size)
+        return rune_count(text) + 1;
+    size_t count = 0, offset = 0;
+    while (offset < text->size) {
+        unsigned char *found = memmem(text->data + offset, text->size - offset,
+                                      needle->data, needle->size);
+        if (!found)
+            break;
+        offset = (size_t)(found - text->data) + needle->size;
+        count++;
+    }
+    return count;
+}
+
+static Array *string_fields(Bytes *text) {
+    Array *result = array_new(0, true);
+    for (size_t i = 0; i < text->size;) {
+        unsigned rune;
+        size_t width = utf8_width(text->data + i, text->size - i, &rune);
+        if (unicode_space(rune)) {
+            i += width;
+            continue;
+        }
+        size_t start = i;
+        do {
+            i += width;
+            if (i == text->size)
+                break;
+            width = utf8_width(text->data + i, text->size - i, &rune);
+        } while (!unicode_space(rune));
+        if (result->size == result->capacity)
+            array_reserve(result, result->capacity ? result->capacity * 2 : 8);
+        result->items[result->size++] = (uintptr_t)copy_bytes(text->data + start, i - start);
+    }
+    return result;
+}
+
+static Bytes *string_join(Array *array, Bytes *separator) {
+    size_t gaps = array->size ? array->size - 1 : 0;
+    if (gaps && separator->size > SIZE_MAX / gaps)
+        no_memory();
+    size_t length = gaps * separator->size;
+    for (size_t i = 0; i < array->size; i++) {
+        Bytes *part = (Bytes *)array->items[i];
+        if (part->size > SIZE_MAX - length)
+            no_memory();
+        length += part->size;
+    }
+    Bytes *result = bytes(length);
+    unsigned char *out = result->data;
+    for (size_t i = 0; i < array->size; i++) {
+        Bytes *part = (Bytes *)array->items[i];
+        if (i) {
+            memcpy(out, separator->data, separator->size);
+            out += separator->size;
+        }
+        memcpy(out, part->data, part->size);
+        out += part->size;
+    }
+    return result;
+}
+
+static Bytes *string_replace(Bytes *text, Bytes *needle, Bytes *replacement) {
+    size_t count = count_matches(text, needle);
+    size_t preserved = text->size - count * needle->size;
+    if (count && replacement->size > (SIZE_MAX - preserved) / count)
+        no_memory();
+    Bytes *result = bytes(preserved + count * replacement->size);
+    unsigned char *out = result->data;
+    size_t offset = 0;
+    for (size_t i = 0; i < count; i++) {
+        size_t start = offset;
+        if (needle->size) {
+            const unsigned char *found = memmem(text->data + offset, text->size - offset,
+                                                needle->data, needle->size);
+            start = (size_t)(found - text->data);
+        } else if (i) {
+            unsigned rune;
+            start += utf8_width(text->data + offset, text->size - offset, &rune);
+        }
+        memcpy(out, text->data + offset, start - offset);
+        out += start - offset;
+        memcpy(out, replacement->data, replacement->size);
+        out += replacement->size;
+        offset = start + needle->size;
+    }
+    memcpy(out, text->data + offset, text->size - offset);
+    return result;
+}
+
+static void trace_float(FILE *out, double value, int bits);
+
+static Bytes *format_value(uintptr_t value, int kind) {
+    char *text = NULL;
+    size_t length = 0;
+    FILE *out = open_memstream(&text, &length);
+    if (!out)
+        no_memory();
+    if (kind == 1)
+        fputs(value ? "true" : "false", out);
+    else if (kind == 0)
+        fprintf(out, "%ld", (long)value);
+    else {
+        double number;
+        memcpy(&number, &value, sizeof(number));
+        trace_float(out, number, kind);
+    }
+    if (fclose(out))
+        no_memory();
+    Bytes *result = copy_bytes(text, length);
+    free(text);
+    return result;
+}
+
+#include "native_json.h"
+
 // Arguments are in reverse order on the generated stack.
 uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *site) {
     collect(stack);
@@ -273,6 +471,9 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
     Bytes *a = (Bytes *)first;
     Bytes *b = (Bytes *)second;
     switch (operation) {
+    case JSON_PARSE: case JSON_STRINGIFY: case JSON_LENGTH: case JSON_ITEMS:
+    case JSON_GET: case JSON_INT: case JSON_FLOAT: case JSON_BOOL:
+        return json_host(operation, first, second, site);
     case CONCAT: {
         size_t length = 0;
         for (size_t i = count; i > 0; i--) {
@@ -294,10 +495,9 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
         return (uintptr_t)(long)compare(a, b);
     case ARGS: {
         size_t length = (size_t)process_argc;
-        Strings *values = allocate(sizeof(*values) + length * sizeof(Bytes *), length, 1);
-        values->size = length;
+        Array *values = array_new(length, true);
         for (size_t i = 0; i < length; i++)
-            values->items[i] = copy_bytes(process_argv[i], strlen(process_argv[i]));
+            values->items[i] = (uintptr_t)copy_bytes(process_argv[i], strlen(process_argv[i]));
         return (uintptr_t)values;
     }
     case PREFIX:
@@ -309,7 +509,7 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
     case OPEN: {
         int fd;
         if (memchr(a->data, 0, a->size))
-            return fail_path_with_nul(site, "open", a);
+            return fail_bytes(site, "cannot open ", a, ": invalid argument");
         struct stat info;
         if (stat((const char *)a->data, &info) < 0)
             return file_error(site, "open", a, errno);
@@ -350,8 +550,87 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
             return file_error(site, "close", reader->path, errno);
         return 0;
     }
+    case PARSE_SIGNED:
+        return parse_signed(site, a, (unsigned)second, (Bytes *)stack[0]);
+    case STRING_LEN:
+        return a->size;
+    case RUNE_COUNT:
+        return rune_count(a);
+    case STRING_INDEX: {
+        if (!b->size)
+            return 0;
+        unsigned char *found = memmem(a->data, a->size, b->data, b->size);
+        return found ? (uintptr_t)(found - a->data) : (uintptr_t)-1;
+    }
+    case STRING_LAST_INDEX:
+        if (b->size <= a->size) {
+            for (size_t i = a->size - b->size + 1; i > 0; i--)
+                if (!memcmp(a->data + i - 1, b->data, b->size))
+                    return i - 1;
+        }
+        return (uintptr_t)-1;
+    case STRING_COUNT:
+        return count_matches(a, b);
+    case STRING_SUFFIX:
+        return a->size >= b->size && !memcmp(a->data + a->size - b->size, b->data, b->size);
+    case STRING_FIELDS:
+        return (uintptr_t)string_fields(a);
+    case STRING_JOIN:
+        return (uintptr_t)string_join((Array *)first, b);
+    case STRING_REPLACE:
+        return (uintptr_t)string_replace(a, b, (Bytes *)stack[0]);
+    case STRING_SLICE: {
+        long start = (long)second, end = (long)stack[0], invalid = -1;
+        char message[128];
+        if (start < 0 || end < start || (size_t)end > a->size) {
+            snprintf(message, sizeof(message), "bounds [%ld:%ld] are out of range for a string of %zu bytes",
+                     start, end, a->size);
+            return fail(site, message);
+        }
+        if ((size_t)start < a->size && (a->data[start] & 0xc0) == 0x80)
+            invalid = start;
+        else if ((size_t)end < a->size && (a->data[end] & 0xc0) == 0x80)
+            invalid = end;
+        if (invalid >= 0) {
+            snprintf(message, sizeof(message), "byte offset %ld is inside a character", invalid);
+            return fail(site, message);
+        }
+        return (uintptr_t)copy_bytes(a->data + start, (size_t)(end - start));
+    }
+    case FORMAT_VALUE:
+        return (uintptr_t)format_value(first, (int)second);
+    case STRUCT_NEW: {
+        Array *fields = array_new(first, true);
+        for (size_t i = count - 1; i > 0; i -= 2)
+            fields->items[stack[i - 1]] = stack[i - 2];
+        return (uintptr_t)fields;
+    }
+    case STRUCT_WITH: {
+        Array *original = (Array *)first;
+        Array *fields = array_new(original->size, true);
+        if (original->size)
+            memcpy(fields->items, original->items, original->size * sizeof(*fields->items));
+        fields->items[second] = stack[0];
+        return (uintptr_t)fields;
+    }
+    case ARRAY_NEW: {
+        Array *array = array_new(count - 1, first != 0);
+        for (size_t i = 0; i < array->size; i++)
+            array->items[i] = stack[count - 2 - i];
+        return (uintptr_t)array;
+    }
+    case ARRAY_PUSH: {
+        Array *array = (Array *)first;
+        if (array->size == array->capacity) {
+            size_t capacity = array->capacity ? array->capacity * 2 : 8;
+            array_reserve(array, capacity);
+        }
+        array->items[array->size++] = second;
+        return 0;
+    }
+    case ARRAY_SET:
     case INDEX: {
-        Strings *array = (Strings *)first;
+        Array *array = (Array *)first;
         long index = (long)second;
         if (index < 0 || (size_t)index >= array->size) {
             char message[128];
@@ -359,8 +638,101 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
                      index, array->size);
             return fail(site, message);
         }
-        return (uintptr_t)array->items[index];
+        if (operation == ARRAY_SET) {
+            array->items[index] = stack[0];
+            return 0;
+        }
+        return array->items[index];
     }
     }
     abort();
+}
+
+// For each precision, the correctly rounded decimal is the closest
+// candidate. If it misses the rounding interval, at most one neighbour
+// can be inside that interval.
+static void trace_float(FILE *out, double value, int bits) {
+    if (value != value) {
+        fputs("NaN", out);
+        return;
+    }
+    if (value > __DBL_MAX__ || value < -__DBL_MAX__) {
+        fputs(value < 0 ? "-Infinity" : "Infinity", out);
+        return;
+    }
+    if (value == 0) {
+        fputc('0', out);
+        return;
+    }
+    if (value < 0) {
+        fputc('-', out);
+        value = -value;
+    }
+    char candidate[48], digits[24];
+    int n = 0, length = 0;
+    static const int adjustments[] = {0, -1, 1};
+    for (int precision = 1; precision <= (bits == 32 ? 9 : 17); precision++) {
+        snprintf(candidate, sizeof(candidate), "%.*e", precision - 1, value);
+        char *exponent = strchr(candidate, 'e');
+        int scale = atoi(exponent + 1) - precision + 1;
+        long mantissa = 0;
+        for (const char *p = candidate; p < exponent; p++)
+            if (*p != '.')
+                mantissa = mantissa * 10 + *p - '0';
+        for (size_t i = 0; i < sizeof(adjustments) / sizeof(adjustments[0]); i++) {
+            long adjusted = mantissa + adjustments[i];
+            if (adjusted <= 0)
+                continue;
+            snprintf(candidate, sizeof(candidate), "%lde%d", adjusted, scale);
+            double parsed = strtod(candidate, NULL);
+            if (bits == 32)
+                parsed = (double)(float)parsed;
+            if (parsed == value) {
+                length = snprintf(digits, sizeof(digits), "%ld", adjusted);
+                n = length + scale;
+                while (length > 1 && digits[length - 1] == '0')
+                    length--;
+                goto print;
+            }
+        }
+    }
+    abort();
+print:
+    if (0 < n && n <= 21) {
+        int leading = n < length ? n : length;
+        fwrite(digits, 1, (size_t)leading, out);
+        for (int i = length; i < n; i++)
+            fputc('0', out);
+        if (n < length) {
+            fputc('.', out);
+            fwrite(digits + n, 1, (size_t)(length - n), out);
+        }
+    } else if (-6 < n && n <= 0) {
+        fputs("0.", out);
+        for (int i = 0; i < -n; i++)
+            fputc('0', out);
+        fwrite(digits, 1, (size_t)length, out);
+    } else {
+        fputc(digits[0], out);
+        if (length > 1) {
+            fputc('.', out);
+            fwrite(digits + 1, 1, (size_t)(length - 1), out);
+        }
+        fprintf(out, "e%+d", n - 1);
+    }
+}
+
+void rs_trace_value(int bits, uintptr_t payload, int separator) {
+    if (bits == 0) {
+        Bytes *string = (Bytes *)payload;
+        if (string)
+            fwrite(string->data, 1, string->size, stdout);
+        else
+            fputs("null", stdout);
+    } else {
+        double value;
+        memcpy(&value, &payload, sizeof(value));
+        trace_float(stdout, value, bits);
+    }
+    fputc(separator, stdout);
 }

@@ -15,10 +15,6 @@ func faultHandler(code diagnostics.Code) string {
 
 func (g *generator) try(s *ir.Try) {
 	g.host = true
-	if len(s.Catches) > 1 || (len(s.Catches) == 1 && s.Catches[0].T != types.ErrorT) {
-		g.unsupported("only a single catch of Error is supported")
-		return
-	}
 	if s.Finally == nil {
 		g.tryCatch(s)
 		return
@@ -52,9 +48,26 @@ func (g *generator) tryCatch(s *ir.Try) {
 	g.popHandler()
 	g.jump("jmp", done)
 	g.mark(raised)
-	clause := s.Catches[0]
-	g.store(clause.Var)
-	g.stmt(clause.Body)
+	for _, clause := range s.Catches {
+		next := g.label()
+		switch clause.T {
+		case types.ErrorT:
+		case types.RangeErrorT:
+			g.line("    cmp qword [rax+16], 1")
+			g.jump("jne", next)
+		case types.TypeErrorT:
+			g.line("    cmp qword [rax+16], 2")
+			g.jump("jne", next)
+		default:
+			g.unsupported("catch of %s", clause.T)
+			return
+		}
+		g.store(clause.Var)
+		g.stmt(clause.Body)
+		g.jump("jmp", done)
+		g.mark(next)
+	}
+	g.line("    jmp rs_raise")
 	g.mark(done)
 }
 
@@ -85,6 +98,18 @@ func (g *generator) loopBranch(target int) {
 	}
 	g.unwind(g.loop.handlers)
 	g.jump("jmp", target)
+}
+
+// errorKind is stored with source diagnostics for typed native catches.
+func errorKind(code diagnostics.Code) int {
+	switch code {
+	case diagnostics.RunOverflow, diagnostics.RunDivideByZero, diagnostics.RunIndex, diagnostics.RunConversion:
+		return 1
+	case diagnostics.RunNullValue:
+		return 2
+	default:
+		return 0
+	}
 }
 
 // RAX is the pending error. Restore the stack and depth of the closest

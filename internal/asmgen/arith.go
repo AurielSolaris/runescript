@@ -55,6 +55,19 @@ func (g *generator) arith(e *ir.Arith) {
 
 // rangeCheck branches if the signed value in RAX cannot be stored as t.
 func (g *generator) rangeCheck(t *types.Type, fault int) {
+	if t.Kind == types.Unsigned {
+		switch types.IntBits(t) {
+		case 8:
+			g.line("    movzx edx, al")
+		case 16:
+			g.line("    movzx edx, ax")
+		case 32:
+			g.line("    mov edx, eax")
+		}
+		g.line("    cmp rdx, rax")
+		g.jump("jne", fault)
+		return
+	}
 	switch types.IntBits(t) {
 	case 8:
 		g.line("    movsx rdx, al")
@@ -70,6 +83,43 @@ func (g *generator) rangeCheck(t *types.Type, fault int) {
 }
 
 func (g *generator) convert(e *ir.Convert) {
+	if e.To.Kind == types.String && (scalar(e.X.Type()) || e.X.Type().Kind == types.String) {
+		t := e.X.Type()
+		if t.Kind == types.String {
+			g.expr(e.X)
+			return
+		}
+		kind := 0
+		switch t.Kind {
+		case types.Bool:
+			kind = 1
+		case types.Float:
+			kind = 64
+			if t.Bits == 32 {
+				kind = 32
+			}
+		}
+		g.hostCall(hostFormatValue, []ir.Expr{e.X, &ir.IntConst{T: types.Int, Value: int64(kind)}}, nil)
+		return
+	}
+	if e.To.Kind == types.Float && (e.X.Type().Kind == types.Float || e.X.Type().Kind == types.Signed) {
+		g.expr(e.X)
+		if e.X.Type().Kind == types.Signed {
+			g.line("    cvtsi2sd xmm0, rax")
+		} else {
+			g.line("    movq xmm0, rax")
+		}
+		g.floatResult(e.To.Bits)
+		return
+	}
+	if e.To.Kind == types.Signed && e.X.Type().Kind == types.String {
+		site := g.faultFormat(diagnostics.RunConversion, e.Site, "%s")
+		g.hostCall(hostParseSigned, []ir.Expr{e.X,
+			&ir.IntConst{T: types.Int, Value: int64(types.IntBits(e.To))},
+			&ir.StringConst{Value: e.To.Name},
+		}, &site)
+		return
+	}
 	if e.To.Kind != types.Signed || e.X.Type().Kind != types.Signed {
 		g.unsupported("conversion from %s to %s", e.X.Type(), e.To)
 		return
@@ -89,6 +139,9 @@ func (g *generator) overflow(e *ir.Arith, label int) {
 	name := e.T.Name
 	if e.T.Bits == 0 {
 		name = "int"
+		if e.T.Kind == types.Unsigned {
+			name = "uint"
+		}
 	}
 	op := strings.ReplaceAll(e.Op.String(), "%", "%%")
 	format := fmt.Sprintf("integer overflow: %%ld %s %%ld = %%s does not fit in '%s'", op, name)
@@ -122,9 +175,13 @@ func (g *generator) overflow(e *ir.Arith, label int) {
 // faultFormat escapes the source excerpt separately from the message's
 // printf directives.
 func (g *generator) faultFormat(code diagnostics.Code, site ir.Span, format string) int {
+	return g.faultFormatKind(code, site, format, errorKind(code))
+}
+
+func (g *generator) faultFormatKind(code diagnostics.Code, site ir.Span, format string, kind int) int {
 	report := diagnostics.Render(diagnostics.New(code, site, "\x00"))
 	before, after, _ := strings.Cut(report, "\x00")
-	return g.dataLiteral(strings.ReplaceAll(before, "%", "%%")+format+strings.ReplaceAll(after, "%", "%%"), len(before), len(after))
+	return g.dataLiteral(strings.ReplaceAll(before, "%", "%%")+format+strings.ReplaceAll(after, "%", "%%"), len(before), len(after), kind)
 }
 
 const decimal128 = `
@@ -173,7 +230,7 @@ rs_fault:
     jmp rs_raise
 %endif
 rs_fatal:
-    add rsi, 16
+    add rsi, 24
     and rsp, -16
     mov edi, 2
     xor eax, eax

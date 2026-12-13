@@ -18,12 +18,13 @@ import (
 const baselineKey = "s01_empty"
 
 type job struct {
-	b       *Bench
-	p       *Program
-	size    string
-	samples []Sample
-	first   *Sample // the first run, used for the correctness check
-	err     error
+	b         *Bench
+	p         *Program
+	size      string
+	samples   []Sample
+	first     *Sample // the first run, used for the correctness check
+	err       error
+	reference *Sample
 }
 
 func cmdRun(fs *flag.FlagSet, args []string, w io.Writer) error {
@@ -40,7 +41,18 @@ func cmdRun(fs *flag.FlagSet, args []string, w io.Writer) error {
 	if *runs < 1 {
 		return fmt.Errorf("-runs must be at least 1")
 	}
-	tc, err := setup(true)
+	wanted := map[string]bool{}
+	for _, i := range strings.Split(*implFlag, ",") {
+		if i = strings.TrimSpace(i); i != "" {
+			wanted[i] = true
+		}
+	}
+
+	needsNode := len(wanted) == 0 || wanted["rs-js"]
+	for impl := range wanted {
+		needsNode = needsNode || strings.HasPrefix(impl, "ts")
+	}
+	tc, err := setup(needsNode)
 	if err != nil {
 		return err
 	}
@@ -55,12 +67,6 @@ func cmdRun(fs *flag.FlagSet, args []string, w io.Writer) error {
 			benches = append([]*Bench{base[0]}, benches...)
 		}
 	}
-	wanted := map[string]bool{}
-	for _, i := range strings.Split(*implFlag, ",") {
-		if i = strings.TrimSpace(i); i != "" {
-			wanted[i] = true
-		}
-	}
 
 	var jobs []*job
 	for _, b := range benches {
@@ -73,11 +79,33 @@ func cmdRun(fs *flag.FlagSet, args []string, w io.Writer) error {
 			sz = "test"
 		}
 		fmt.Fprintf(os.Stderr, "preparing %s\n", b.Key())
-		for _, p := range tc.prepare(b) {
+		var programs []*Program
+		if len(wanted) == 1 && wanted["rs-asm"] {
+			programs = []*Program{tc.prepareVM(b)}
+		} else {
+			programs = tc.prepare(b)
+		}
+		if len(wanted) == 0 || wanted["rs-asm"] {
+			programs = append(programs, tc.prepareASM(b))
+		}
+		for _, p := range programs {
 			if len(wanted) > 0 && !wanted[p.Impl] {
 				continue
 			}
 			j := &job{b: b, p: p, size: sz, err: p.Err}
+			if p.Skip != "" {
+				fmt.Fprintf(os.Stderr, "  %s skipped: %s\n", p.Impl, p.Skip)
+			}
+			if p.Impl == "rs-asm" && p.Skip == "" && p.Err == nil && len(wanted) > 0 && !wanted["rs-vm"] {
+				if _, known := b.Expected(sz, p.Impl); !known {
+					vm := programs[0]
+					s, err := measure(append(vm.Argv, b.Sizes[sz]), vm.Dir)
+					if err != nil || s.Code != 0 {
+						return fmt.Errorf("%s: could not obtain VM reference output: %v (exit %d)", b.Key(), err, s.Code)
+					}
+					j.reference = &s
+				}
+			}
 			if p.Err != nil {
 				fmt.Fprintf(os.Stderr, "  %s unavailable: %s\n", p.Impl, firstLine(p.Err.Error()))
 			}
@@ -97,7 +125,7 @@ func cmdRun(fs *flag.FlagSet, args []string, w io.Writer) error {
 		order := rng.Perm(len(jobs))
 		for _, k := range order {
 			j := jobs[k]
-			if j.err != nil {
+			if j.err != nil || j.p.Skip != "" {
 				continue
 			}
 			s, err := measure(append(j.p.Argv, j.b.Sizes[j.size]), j.p.Dir)
@@ -198,6 +226,9 @@ func correctness(j *job, jobs []*job) string {
 	if want, ok := j.b.Expected(j.size, j.p.Impl); ok {
 		return passFail(j.first.Stdout == want)
 	}
+	if j.reference != nil {
+		return passFail(j.first.Stdout == j.reference.Stdout)
+	}
 	for _, o := range jobs {
 		if o.b == j.b && o.p.Impl == "rs-vm" && o.first != nil {
 			if strings.HasPrefix(j.p.Impl, "ts") && j.b.Notes != "" && j.first.Stdout != o.first.Stdout {
@@ -234,6 +265,9 @@ func runtimeVersion(tc *Toolchain, impl string) string {
 	if impl == "rs-vm" {
 		return tc.RSVersion + " (" + runtime.Version() + ")"
 	}
+	if impl == "rs-asm" {
+		return "Linux x86-64 (glibc)"
+	}
 	return "node " + tc.NodeVersion
 }
 
@@ -257,6 +291,9 @@ func runtimeRows(tc *Toolchain, jobs []*job, warmup int) [][]string {
 			net = f2(st.Median - b)
 		}
 		corr := correctness(j, jobs)
+		if j.p.Skip != "" {
+			corr = "unsupported: " + j.p.Skip
+		}
 		if j.err != nil {
 			corr = "error: " + firstLine(j.err.Error())
 		}
@@ -278,8 +315,8 @@ func runtimeMarkdown(tc *Toolchain, jobs []*job, size string, warmup, runs int, 
 	sb.WriteString("Times are median wall-clock milliseconds per process, startup included. *Net* subtracts the same implementation's empty-program median. ")
 	sb.WriteString("R = TS net / RS-JS net (above 1: RuneScript's JavaScript was faster). S = RS-VM net / RS-JS net (interpreter slowdown).\n\n")
 
-	impls := []string{"rs-vm", "rs-js", "ts", "ts-checked"}
-	sb.WriteString("| Benchmark | RS-VM | RS-JS | TS | TS-checked | R | S | Correct |\n|---|---:|---:|---:|---:|---:|---:|---|\n")
+	impls := []string{"rs-vm", "rs-js", "ts", "ts-checked", "rs-asm"}
+	sb.WriteString("| Benchmark | RS-VM | RS-JS | TS | TS-checked | RS-ASM | R | S | Correct |\n|---|---:|---:|---:|---:|---:|---:|---:|---|\n")
 	base := baselines(jobs)
 	byBench := map[*Bench]map[string]*job{}
 	var order []*Bench
@@ -299,6 +336,10 @@ func runtimeMarkdown(tc *Toolchain, jobs []*job, size string, warmup, runs int, 
 			j := m[impl]
 			if j == nil {
 				cells = append(cells, "")
+				continue
+			}
+			if j.p.Skip != "" {
+				cells = append(cells, "unavailable")
 				continue
 			}
 			st := stats(j.samples)

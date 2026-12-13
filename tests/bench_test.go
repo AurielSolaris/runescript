@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 
+	"github.com/AurielSolaris/runescript/internal/asmgen"
 	"github.com/AurielSolaris/runescript/internal/driver"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/runtime"
@@ -161,6 +164,39 @@ func TestBenchSuiteWellFormed(t *testing.T) {
 						t.Errorf("%s uses %q, which TypeScript 1.0 does not support", filepath.Base(f), bad)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestBenchProgramsNASM(t *testing.T) {
+	if goruntime.GOOS != "linux" || goruntime.GOARCH != "amd64" {
+		t.Skip("native linking requires Linux amd64")
+	}
+	for _, tool := range []string{"nasm", "cc"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is unavailable", tool)
+		}
+	}
+	for _, dir := range benchDirs(t) {
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			t.Parallel()
+			asm, err := asmgen.Emit(benchProgram(t, dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			executable := filepath.Join(t.TempDir(), "benchmark")
+			if err := asmgen.Link(asm, executable); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(executable, readManifest(t, dir).Sizes["test"])
+			cmd.Dir = dir
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			got, err := cmd.Output()
+			want := normalize(string(read(t, filepath.Join(dir, "expected", "test.out"))))
+			if err != nil || stderr.Len() > 0 || normalize(string(got)) != want {
+				t.Fatalf("native: %v, stderr %q, stdout %q, want %q", err, &stderr, got, want)
 			}
 		})
 	}

@@ -33,6 +33,7 @@ difference comes from:
 | Implementation | Pipeline | Tells you about |
 |---|---|---|
 | `rs-vm` | RuneScript → the Go closure engine (`runescript run`) | CLI execution |
+| `rs-asm` | RuneScript → NASM → linked ELF (`runescript build --target native`) | native execution of the same RuneScript source |
 | `rs-js` | RuneScript → JavaScript (`runescript build`) → Node.js | the code generator and its runtime helpers |
 | `ts` | TypeScript 1.0 RC → JavaScript (`tsc`) → Node.js | the baseline |
 | `ts-<variant>` | another TypeScript version of the same program, e.g. `ts-checked` | an equivalent-semantics comparison |
@@ -73,6 +74,8 @@ go run ./bench/rsbench verify                   # correctness: every program, ev
 go run ./bench/rsbench run -size small          # runtime (default: 2 warm-up + 10 measured runs)
 go run ./bench/rsbench run -size medium -runs 20 a07_matmul a11_three_body
 go run ./bench/rsbench run -impl rs-js,ts       # only some implementations
+go run ./bench/rsbench run -impl rs-asm         # native timings, checked against the VM
+go run ./bench/rsbench run -category= -size test # time every suite program at its test size
 go run ./bench/rsbench size                     # generated JS: raw, minified, gzip, brotli
 go run ./bench/rsbench compile [-large]         # runescript check/build vs tsc on generated projects
 go run ./bench/rsbench diag                     # the same mistakes in both languages
@@ -90,7 +93,8 @@ Markdown reports to `bench/results/` (git-ignored).
 
 `go test ./...` also checks the RuneScript side of the suite
 (`tests/bench_test.go`): every benchmark is well formed, every program
-prints its expected output on both back ends at the `test` size, and
+prints its expected output on the VM, JavaScript, and NASM targets at the
+`test` size when the corresponding toolchain is installed, and
 every diagnostics case is rejected on the right line.
 
 ## rcat benchmark

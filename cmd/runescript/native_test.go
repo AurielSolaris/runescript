@@ -21,10 +21,10 @@ func TestNASMBuild(t *testing.T) {
 	if err != nil || !strings.Contains(string(asm), "global main") {
 		t.Fatalf("assembly: %s, %v", asm, err)
 	}
-	src = write(t, "package p; protected int main() { trace(\"unsupported\"); return 0; }")
+	src = write(t, "package p; protected int main() { float64 n = 1.0; trace((int) n); return 0; }")
 	out := filepath.Join(filepath.Dir(src), "prog.asm")
 	stderr.Reset()
-	if code := cli([]string{"build", "--target", "asm", src}, io.Discard, &stderr); code != exitCompileError || !strings.Contains(stderr.String(), "trace argument type string") {
+	if code := cli([]string{"build", "--target", "asm", src}, io.Discard, &stderr); code != exitCompileError || !strings.Contains(stderr.String(), "conversion from float64 to int") {
 		t.Fatalf("build exit %d: %s", code, &stderr)
 	}
 	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
@@ -107,6 +107,32 @@ protected int main() {
     io.stream.write(io.stream.read(input, 1));
     trace(4);
     io.stream.close(input);
+    return 0;
+}`},
+		{"array compound bounds check runs before the value", `
+public int value() { trace(99); return 1; }
+protected int main() {
+    Array<int> values = [7];
+    try { values[1] += value(); }
+    catch (RangeError error) { trace(error.message); }
+    return 0;
+}`},
+		{"checked parsing distinguishes syntax and range", `
+protected int main() {
+    try { trace((int) "12.0"); }
+    catch (TypeError error) { trace(error.message); }
+    try { trace((int) "2147483648"); }
+    catch (RangeError error) { trace(error.message); }
+    trace((int64) "-9223372036854775808");
+    return 0;
+}`},
+		{"JSON preserves keys and numbers and reports bad input", `
+use "std:json";
+protected int main() {
+    json.Value data = json.parse("{\"x\":1,\"y\":1.00e+2,\"x\":7}");
+    trace(json.stringify(data), json.asInt(json.get(data, "x")));
+    try { trace(json.stringify(json.parse("[1,]"))); }
+    catch (Error error) { trace(error.message); }
     return 0;
 }`},
 		{"call depth", `public int recurse(int n) { return recurse(n + 1); }

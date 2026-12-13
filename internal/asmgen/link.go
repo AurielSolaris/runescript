@@ -13,6 +13,9 @@ import (
 //go:embed target/native_runtime.c
 var nativeRuntime []byte
 
+//go:embed target/native_json.h
+var nativeJSON []byte
+
 // Link assembles NASM source and links a Linux x86-64 executable.
 func Link(asm []byte, output string) error {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
@@ -38,6 +41,9 @@ func Link(asm []byte, output string) error {
 	if bytes.HasPrefix(asm, []byte(hostMarker)) {
 		rt := filepath.Join(dir, "native_runtime.c")
 		if err := os.WriteFile(rt, nativeRuntime, 0o644); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "native_json.h"), nativeJSON, 0o644); err != nil {
 			return err
 		}
 		args = append(args, "-O2", "-fno-strict-aliasing", rt)

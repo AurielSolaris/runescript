@@ -188,14 +188,12 @@ Assemble it with `nasm -f elf64 -o scalar.o scalar.asm` and link it with
 manually, add `-O2 -fno-strict-aliasing internal/asmgen/target/native_runtime.c`
 to the `cc` command. The `native` target links the runtime automatically.
 
-The subset includes non-null signed integers, booleans, strings, checked
-arithmetic and signed conversions, control flow, direct calls, and scalar
-`trace`. Command-line arguments, byte streams, and a single `catch (Error ...)`
-with optional `finally` cover the existing `rcat.rsc` program. Unsupported
-constructs in reachable functions fail the build. Current limits include
-64 local and temporary stack slots per function and transfers such as
-`return` across a `finally` clause. The compiler verifies typed IR and retains
-source-located runtime diagnostics.
+The native backend covers the existing benchmark suite and `rcat.rsc`.
+It supports checked arithmetic, floats, arrays, function values, struct field
+updates, typed catches, byte streams, and selected string and JSON operations.
+Unsupported constructs in reachable functions fail the build. The [guide](docs/guide/26-native-compilation.md#supported-language-features)
+lists current limits. The compiler verifies typed IR and retains source-located
+runtime diagnostics.
 
 ## Tests
 
@@ -226,27 +224,42 @@ The suite includes:
 
 [`bench/`](bench/README.md) compares RuneScript with **TypeScript 1.0 RC**
 (npm `typescript@0.9.7`, installed locally by `npm install` in `bench/`).
-The suite compares the Go CLI (RS-VM), generated JavaScript (RS-JS), and
-equivalent TypeScript (TS). The JavaScript and TypeScript cases run on
-Node.js. Every benchmark is a self-contained
+The suite compares the Go CLI (RS-VM), generated JavaScript (RS-JS),
+compiled NASM executables (RS-ASM), and equivalent TypeScript (TS).
+The JavaScript and TypeScript cases run on Node.js. Every benchmark is a self-contained
 directory. Run a category with `go run ./bench/rsbench run`, `size`,
 `compile`, or `diag`, and check correctness with `go run ./bench/rsbench
 verify`.
 
-The runtime suite was rerun on Linux x64 with Go 1.27.4, Bun 1.4.5
-for both JavaScript columns, and TypeScript 0.9.7.0. Timings are medians
-of three runs on small inputs with one warm-up per case. Process startup
-is included. The empty program measures startup for each runner.
+The runtime suite ran on Linux x86-64 with GNU libc, Go 1.27.4,
+Node.js 26.15.0, and TypeScript 0.9.7.0. These are medians of three runs
+on small inputs with one warm-up per case. All measured outputs matched
+their references. Timings include process startup and exclude compilation.
+The empty program shows startup cost.
 
-| Workload (ms) | RS-VM | RS-JS | TS |
-|---|---:|---:|---:|
-| Empty program | 6.0 | 17.9 | 4.7 |
-| Three-body simulation, 100k steps | 1,483.0 | 98.2 | 24.9 |
-| Merge sort, 50k integers | 1,013.3 | 93.7 | 34.6 |
-| Matrix multiply, 64×64 float64 | 243.5 | 50.0 | 17.8 |
-| Recursive Fibonacci, n = 24 | 40.9 | 21.0 | 15.7 |
-| Throw and catch 20k errors | 61.4 | 45.7 | 26.4 |
-| Integer division and remainder | 473.9 | 242.1 | 24.1 |
+| Workload (ms) | RS-VM | RS-JS | TS | RS-ASM |
+|---|---:|---:|---:|---:|
+| Empty program | 7.6 | 33.5 | 34.7 | 1.5 |
+| Iterative Fibonacci | 340.2 | 112.6 | 36.6 | 9.0 |
+| Recursive Fibonacci | 57.3 | 38.6 | 33.2 | 2.1 |
+| Prime sieve | 140.8 | 57.7 | 43.7 | 6.6 |
+| Binary search | 1093.9 | 189.1 | 81.2 | 36.3 |
+| Merge sort | 1019.9 | 120.0 | 66.4 | 30.6 |
+| Quicksort | 460.7 | 98.6 | 53.4 | 23.2 |
+| Matrix multiply | 210.5 | 72.3 | 38.3 | 8.6 |
+| Three-body simulation | 1494.3 | 147.3 | 52.7 | 40.9 |
+| Mandelbrot set | 533.5 | 56.2 | 45.7 | 14.0 |
+| Integer addition | 300.0 | 46.3 | 36.3 | 5.9 |
+| Integer division and remainder | 501.1 | 233.9 | 39.4 | 14.6 |
+| Integer multiplication | 335.9 | 115.0 | 38.8 | 10.4 |
+| Loops | 125.4 | 62.6 | 36.0 | 3.1 |
+| Branches | 314.4 | 118.8 | 48.4 | 12.6 |
+| Function calls | 361.2 | 85.6 | 38.3 | 10.5 |
+| Arrays | 234.0 | 86.1 | 44.5 | 8.2 |
+| Structs | 361.4 | 86.3 | 44.3 | 74.9 |
+| Strings | 43.4 | 48.7 | 40.5 | 7.4 |
+| Throw and catch | 75.5 | 85.0 | 87.5 | 13.3 |
+| JSON | 23.6 | 76.5 | 40.5 | 20.1 |
 
 The 2,000-function compiler workload took 130.6 ms for RuneScript's
 check and JS build and 1,402.6 ms for TypeScript's check and emit
