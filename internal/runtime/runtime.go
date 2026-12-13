@@ -76,9 +76,6 @@ type StructValue struct {
 	Fields []Value
 }
 
-// ArrayValue holds the elements of an array.
-type ArrayValue struct{ Elems []Value }
-
 func (v Value) String() string {
 	if v.Null {
 		return "null"
@@ -125,10 +122,14 @@ func (v Value) String() string {
 
 // big returns the exact value of v, an integer or a char.
 func (v Value) big() *big.Int {
-	if v.Kind == types.Unsigned && v.Bits == 64 {
-		return new(big.Int).SetUint64(uint64(v.Int))
+	return integerBig(v.Kind, v.Bits, v.Int)
+}
+
+func integerBig(kind types.Kind, bits int, value int64) *big.Int {
+	if kind == types.Unsigned && bits == 64 {
+		return new(big.Int).SetUint64(uint64(value))
 	}
-	return big.NewInt(v.Int)
+	return big.NewInt(value)
 }
 
 // ErrorValue is a RuneScript error: one created with `new`, or one the
@@ -246,31 +247,42 @@ func Run(p *ir.Program, out io.Writer) (code int, err error) {
 // RunEnv is Run with the program's environment: trace and io.print write
 // to env.Stdout, io.error and io.warn to env.Stderr, and so on.
 func RunEnv(p *ir.Program, env *stdlib.Env) (code int, err error) {
-	return runEnv(p, env, nil, false)
+	return runEnv(p, env, nil, nil)
 }
 
 // RunCompiledEnv executes verified IR with Go closures for control flow and
 // common expressions. RunEnv is the tree-walking reference.
 func RunCompiledEnv(p *ir.Program, env *stdlib.Env) (int, error) {
-	return runEnv(p, env, make(map[*ir.Func]statement), false)
+	return runEnv(p, env, make(map[*ir.Func]statement), nil)
 }
 
 // RunRegisterEnv executes verified scalar functions with the experimental
 // register VM. Other functions use the closure engine.
 func RunRegisterEnv(p *ir.Program, env *stdlib.Env) (int, error) {
-	return runEnv(p, env, make(map[*ir.Func]statement), true)
+	return runEnv(p, env, make(map[*ir.Func]statement), make(map[*ir.Func]*registerCode))
 }
 
-func runEnv(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statement, register bool) (code int, err error) {
+// CachedRunner runs an immutable, verified program repeatedly, retaining lazily
+// compiled code between runs. Each run gets fresh execution state. Calls to the
+// returned function must be sequential.
+func CachedRunner(p *ir.Program, useRegisters bool) func(*stdlib.Env) (int, error) {
+	closures := make(map[*ir.Func]statement)
+	var registers map[*ir.Func]*registerCode
+	if useRegisters {
+		registers = make(map[*ir.Func]*registerCode)
+	}
+	return func(env *stdlib.Env) (int, error) {
+		return runEnv(p, env, closures, registers)
+	}
+}
+
+func runEnv(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statement, registers map[*ir.Func]*registerCode) (code int, err error) {
 	out := env.Stdout
 	if len(p.Externs) > 0 {
 		// The driver reports this as ASX-TARGET-002 before calling Run.
 		return 0, fmt.Errorf("the program calls extern function '%s'; only the JavaScript target can run it", p.Externs[0].Name)
 	}
-	in := &interp{out: out, env: env, code: codeCache}
-	if register {
-		in.registers = make(map[*ir.Func]*registerCode)
-	}
+	in := &interp{out: out, env: env, code: codeCache, registers: registers}
 	defer env.CloseGraphics()
 	defer env.CloseFileReaders()
 	defer func() {
@@ -322,9 +334,7 @@ func ice(format string, args ...any) {
 	panic("runtime: internal compiler error: " + fmt.Sprintf(format, args...))
 }
 
-// call invokes f, a named function or a lambda, from site. Each call has
-// its own frame: there is no access to the caller's variables.
-func (in *interp) call(f *ir.Func, args []Value, site diagnostics.Span) Value {
+func (in *interp) acquireFrame(site diagnostics.Span) *frame {
 	if in.depth >= MaxCallDepth {
 		in.fail(diagnostics.RunCallDepth, site, "maximum call depth (%d) exceeded", MaxCallDepth)
 	}
@@ -333,18 +343,28 @@ func (in *interp) call(f *ir.Func, args []Value, site diagnostics.Span) Value {
 	}
 	fr := in.frames[in.depth]
 	in.depth++
+	return fr
+}
+
+// call invokes f, a named function or a lambda, from site. Each call has
+// its own frame: there is no access to the caller's variables.
+func (in *interp) call(f *ir.Func, args []Value, site diagnostics.Span) Value {
+	fr := in.acquireFrame(site)
 	if in.registers != nil {
-		code, seen := in.registers[f]
-		if !seen {
-			code = compileRegisters(f)
-			in.registers[f] = code
-		}
-		if code != nil {
-			result := in.runRegisters(fr, f, code, args)
+		if code := in.registerCode(f); code != nil {
+			regs := fr.registersFor(code)
+			for i, param := range f.Params {
+				regs[param.Slot] = packScalar(args[i])
+			}
+			result := in.runRegisters(fr, code, regs)
 			in.releaseCalls(in.depth - 1)
-			return result
+			return result.value(f.Type.Result)
 		}
 	}
+	return in.callClosure(fr, f, args)
+}
+
+func (in *interp) callClosure(fr *frame, f *ir.Func, args []Value) Value {
 	if cap(fr.vars) < f.FrameSlots {
 		fr.vars = make([]Value, f.FrameSlots)
 	} else {
@@ -672,7 +692,11 @@ func (in *interp) expr(f *frame, e ir.Expr) Value {
 		fmt.Fprintln(in.out, strings.Join(parts, " "))
 		return Value{Kind: types.Void}
 	case *ir.ArrayLit:
-		return Value{Kind: types.Array, Arr: &ArrayValue{Elems: in.exprs(f, e.Elems)}}
+		a := newArray(e.T.Elem, len(e.Elems))
+		for i, elem := range e.Elems {
+			a.set(int64(i), in.expr(f, elem))
+		}
+		return Value{Kind: types.Array, Arr: a}
 	case *ir.StructLit:
 		st := &StructValue{T: e.T, Fields: make([]Value, len(e.T.Fields))}
 		for _, init := range e.Inits {
@@ -694,24 +718,23 @@ func (in *interp) expr(f *frame, e ir.Expr) Value {
 	case *ir.Index:
 		a := in.expr(f, e.X).Arr
 		i := in.expr(f, e.I)
-		return a.Elems[in.checkIndex(a, i, e.Site)]
+		return a.get(in.checkIndex(a, i, e.Site))
 	case *ir.IndexOld:
 		return in.olds[len(in.olds)-1]
 	case *ir.ArrayLen:
-		return Value{Kind: types.Signed, Int: int64(len(in.expr(f, e.X).Arr.Elems))}
+		return Value{Kind: types.Signed, Int: int64(in.expr(f, e.X).Arr.length())}
 	case *ir.ArrayPush:
 		a := in.expr(f, e.X).Arr
 		v := in.expr(f, e.V)
-		a.Elems = append(a.Elems, v)
+		a.push(v)
 		return Value{Kind: types.Void}
 	case *ir.ArrayPop:
 		a := in.expr(f, e.X).Arr
-		if len(a.Elems) == 0 {
+		n := a.length()
+		if n == 0 {
 			in.fail(diagnostics.RunIndex, e.Site, "pop from an empty array")
 		}
-		last := a.Elems[len(a.Elems)-1]
-		a.Elems = a.Elems[:len(a.Elems)-1]
-		return last
+		return a.remove(int64(n - 1))
 	case *ir.ArrayCall:
 		return in.arrayCall(f, e)
 	}
@@ -745,20 +768,12 @@ func boolean(b bool) Value { return Value{Kind: types.Bool, Bool: b} }
 // compare applies a comparison to two values of the same type.
 func compare(op ir.Operator, x, y Value) bool {
 	if x.Null || y.Null {
-		equal := x.Null && y.Null
-		return (op == ir.OpEqual && equal) || (op == ir.OpNotEqual && !equal)
+		return compareNulls(op, x.Null, y.Null)
 	}
 	var c int // -1, 0, or 1
 	switch x.Kind {
 	case types.Float:
-		switch {
-		case math.IsNaN(x.F) || math.IsNaN(y.F):
-			return op == ir.OpNotEqual // NaN is unordered, and equal to nothing
-		case x.F < y.F:
-			c = -1
-		case x.F > y.F:
-			c = 1
-		}
+		return compareFloats(op, x.F, y.F)
 	case types.String:
 		c = strings.Compare(x.Str, y.Str)
 	case types.Struct:
@@ -777,22 +792,33 @@ func compare(op ir.Operator, x, y Value) bool {
 		if x.Obj != y.Obj { // == and != only: the same object or not
 			c = 1
 		}
-	case types.Unsigned:
-		if x.Bits != 64 {
-			// Narrower values, and wide uint intermediates (which may be
-			// negative), compare as int64s.
-			c = cmp.Compare(x.Int, y.Int)
-			break
-		}
-		c = cmp.Compare(uint64(x.Int), uint64(y.Int)) // uint64 bit patterns
-	default: // signed integers and chars
-		switch {
-		case x.Int < y.Int:
-			c = -1
-		case x.Int > y.Int:
-			c = 1
-		}
+	default: // integers and chars
+		return compareIntegers(op, x.Kind, x.Bits, x.Int, y.Int)
 	}
+	return compareOrder(op, c)
+}
+
+func compareNulls(op ir.Operator, xNull, yNull bool) bool {
+	equal := xNull && yNull
+	return (op == ir.OpEqual && equal) || (op == ir.OpNotEqual && !equal)
+}
+
+func compareFloats(op ir.Operator, x, y float64) bool {
+	if math.IsNaN(x) || math.IsNaN(y) {
+		return op == ir.OpNotEqual
+	}
+	return compareOrder(op, cmp.Compare(x, y))
+}
+
+func compareIntegers(op ir.Operator, kind types.Kind, bits int, x, y int64) bool {
+	if kind == types.Unsigned && bits == 64 {
+		return compareOrder(op, cmp.Compare(uint64(x), uint64(y)))
+	}
+	// Narrower values and generic uint intermediates use signed carriers.
+	return compareOrder(op, cmp.Compare(x, y))
+}
+
+func compareOrder(op ir.Operator, c int) bool {
 	switch op {
 	case ir.OpEqual:
 		return c == 0
@@ -813,27 +839,31 @@ func compare(op ir.Operator, x, y Value) bool {
 // that can exceed the carrier range use big.Int. A result outside the range is a
 // runtime error: integers never wrap (OQ-NUM-01).
 func (in *interp) arith(op ir.Operator, t *types.Type, x, y Value, span diagnostics.Span) Value {
+	return Value{Kind: t.Kind, Int: in.integerArith(op, t, x.Int, y.Int, span), Bits: t.Bits}
+}
+
+func (in *interp) integerArith(op ir.Operator, t *types.Type, a, b int64, span diagnostics.Span) int64 {
 	if op == ir.OpDiv || op == ir.OpMod {
-		return in.divide(op, t, x.Int, y.Int, false, span)
+		return in.divide(op, t, a, b, false, span)
 	}
 	if types.IntBits(t) == 64 || (op == ir.OpMul && t.Kind == types.Unsigned) {
 		// Exact with big.Int: 64-bit operands, and products of two 32-bit
 		// unsigned values, which can exceed int64.
-		return in.wideArith(op, t, x, y, span)
+		return in.wideArith(op, t, a, b, span)
 	}
 	var r int64
 	switch op {
 	case ir.OpAdd:
-		r = x.Int + y.Int
+		r = a + b
 	case ir.OpSub:
-		r = x.Int - y.Int
+		r = a - b
 	case ir.OpMul:
-		r = x.Int * y.Int
+		r = a * b
 	}
 	if !types.InRange(t, r) {
-		in.fail(diagnostics.RunOverflow, span, "integer overflow: %d %s %d = %d does not fit in '%s'", x.Int, op, y.Int, r, typeName(t))
+		in.fail(diagnostics.RunOverflow, span, "integer overflow: %d %s %d = %d does not fit in '%s'", a, op, b, r, typeName(t))
 	}
-	return Value{Kind: t.Kind, Int: r, Bits: t.Bits}
+	return r
 }
 
 // genericArith is arithmetic on the generic int or uint (OQ-NUM-01,
@@ -842,7 +872,10 @@ func (in *interp) arith(op ir.Operator, t *types.Type, x, y Value, span diagnost
 // e.T otherwise. A wide value keeps e.T's kind: a uint intermediate may be
 // negative, as in `a - b + c`.
 func (in *interp) genericArith(e *ir.Arith, x, y Value) Value {
-	a, b := x.Int, y.Int
+	return Value{Kind: e.T.Kind, Int: in.genericIntegerArith(e, x.Int, y.Int)}
+}
+
+func (in *interp) genericIntegerArith(e *ir.Arith, a, b int64) int64 {
 	if e.Op == ir.OpDiv || e.Op == ir.OpMod {
 		return in.divide(e.Op, e.T, a, b, e.Wide, e.Site)
 	}
@@ -859,7 +892,7 @@ func (in *interp) genericArith(e *ir.Arith, x, y Value) Value {
 			r = a * b
 		}
 		if e.Wide || types.InRange(e.T, r) {
-			return Value{Kind: e.T.Kind, Int: r}
+			return r
 		}
 		in.fail(diagnostics.RunOverflow, e.Site, "integer overflow: %d %s %d = %d does not fit in '%s'", a, e.Op, b, r, typeName(e.T))
 	}
@@ -878,13 +911,13 @@ func (in *interp) genericArith(e *ir.Arith, x, y Value) Value {
 	case !e.Wide && !types.Fits(e.T, r):
 		in.fail(diagnostics.RunOverflow, e.Site, "integer overflow: %d %s %d = %s does not fit in '%s'", a, e.Op, b, r, typeName(e.T))
 	}
-	return Value{Kind: e.T.Kind, Int: r.Int64()}
+	return r.Int64()
 }
 
 // divide handles truncating integer division and signed remainder. Only
 // explicit uint64 operands hold unsigned bit patterns. Generic uint
 // intermediates are exact signed int64 values, including negative ones.
-func (in *interp) divide(op ir.Operator, t *types.Type, a, b int64, wide bool, site diagnostics.Span) Value {
+func (in *interp) divide(op ir.Operator, t *types.Type, a, b int64, wide bool, site diagnostics.Span) int64 {
 	if b == 0 {
 		in.fail(diagnostics.RunDivideByZero, site, "integer division by zero")
 	}
@@ -896,7 +929,7 @@ func (in *interp) divide(op ir.Operator, t *types.Type, a, b int64, wide bool, s
 		} else {
 			r = x % y
 		}
-		return Value{Kind: t.Kind, Int: int64(r), Bits: t.Bits}
+		return int64(r)
 	}
 
 	var r int64
@@ -917,12 +950,14 @@ func (in *interp) divide(op ir.Operator, t *types.Type, a, b int64, wide bool, s
 	if !wide && !types.InRange(t, r) {
 		in.fail(diagnostics.RunOverflow, site, "integer overflow: %d %s %d = %d does not fit in '%s'", a, op, b, r, typeName(t))
 	}
-	return Value{Kind: t.Kind, Int: r, Bits: t.Bits}
+	return r
 }
 
 // wideArith computes exact addition, subtraction, or multiplication.
-func (in *interp) wideArith(op ir.Operator, t *types.Type, x, y Value, span diagnostics.Span) Value {
-	a, b, r := x.big(), y.big(), new(big.Int)
+func (in *interp) wideArith(op ir.Operator, t *types.Type, x, y int64, span diagnostics.Span) int64 {
+	a := integerBig(t.Kind, t.Bits, x)
+	b := integerBig(t.Kind, t.Bits, y)
+	r := new(big.Int)
 	switch op {
 	case ir.OpAdd:
 		r.Add(a, b)
@@ -934,7 +969,7 @@ func (in *interp) wideArith(op ir.Operator, t *types.Type, x, y Value, span diag
 	if !types.Fits(t, r) {
 		in.fail(diagnostics.RunOverflow, span, "integer overflow: %s %s %s = %s does not fit in '%s'", a, op, b, r, typeName(t))
 	}
-	return Value{Kind: t.Kind, Int: types.FromBig(t, r), Bits: t.Bits}
+	return types.FromBig(t, r)
 }
 
 // shift runs x << n or x >> n (ir.Shift).
@@ -978,21 +1013,25 @@ func typeName(t *types.Type) *types.Type {
 // semantics as in ActionScript 3: overflow gives Infinity, and 0/0 gives
 // NaN. float32 results are rounded to float32.
 func floatArith(op ir.Operator, x, y Value, t *types.Type) Value {
+	return Value{Kind: types.Float, F: scalarFloatArith(op, x.F, y.F, t.Bits), Bits: t.Bits}
+}
+
+func scalarFloatArith(op ir.Operator, x, y float64, bits int) float64 {
 	var r float64
 	switch op {
 	case ir.OpAdd:
-		r = x.F + y.F
+		r = x + y
 	case ir.OpSub:
-		r = x.F - y.F
+		r = x - y
 	case ir.OpMul:
-		r = x.F * y.F
+		r = x * y
 	case ir.OpDiv:
-		r = x.F / y.F
+		r = x / y
 	}
-	if t.Bits == 32 {
+	if bits == 32 {
 		r = conv.ToFloat32(r)
 	}
-	return Value{Kind: types.Float, F: r, Bits: t.Bits}
+	return r
 }
 
 // convert performs the checked conversion (to) v. A value outside the
@@ -1192,44 +1231,50 @@ func (in *interp) native(e *ir.CallNative, args []Value) Value {
 // for an array of opaque values, and [][]string or [][]float64 for nested
 // arrays. The slice is a copy: a native cannot change the program's array.
 func (in *interp) goArray(a *ArrayValue, t *types.Type, site diagnostics.Span) any {
-	for _, v := range a.Elems {
+	for _, v := range a.values {
 		in.requireValue(v, site)
 	}
 	e := t.Elem
 	switch {
 	case e.Kind == types.Opaque:
-		out := make([]any, len(a.Elems))
-		for i, v := range a.Elems {
+		out := make([]any, len(a.values))
+		for i, v := range a.values {
 			out[i] = v.Opq
 		}
 		return out
 	case e.Kind == types.String:
-		out := make([]string, len(a.Elems))
-		for i, v := range a.Elems {
+		out := make([]string, len(a.values))
+		for i, v := range a.values {
 			out[i] = v.Str
 		}
 		return out
 	case e.Kind == types.Float:
-		out := make([]float64, len(a.Elems))
-		for i, v := range a.Elems {
-			out[i] = v.F
+		out := make([]float64, len(a.numbers))
+		for i, v := range a.numbers {
+			if v.null {
+				in.requireValue(v.value(e), site)
+			}
+			out[i] = v.float()
 		}
 		return out
 	case e.Kind == types.Unsigned && e.Bits == 8:
-		out := make([]byte, len(a.Elems))
-		for i, v := range a.Elems {
-			out[i] = byte(v.Int)
+		out := make([]byte, len(a.numbers))
+		for i, v := range a.numbers {
+			if v.null {
+				in.requireValue(v.value(e), site)
+			}
+			out[i] = byte(v.bits)
 		}
 		return out
 	case e.Kind == types.Array && e.Elem.Kind == types.String:
-		out := make([][]string, len(a.Elems))
-		for i, v := range a.Elems {
+		out := make([][]string, len(a.values))
+		for i, v := range a.values {
 			out[i] = in.goArray(v.Arr, e, site).([]string)
 		}
 		return out
 	case e.Kind == types.Array && e.Elem.Kind == types.Float:
-		out := make([][]float64, len(a.Elems))
-		for i, v := range a.Elems {
+		out := make([][]float64, len(a.values))
+		for i, v := range a.values {
 			out[i] = in.goArray(v.Arr, e, site).([]float64)
 		}
 		return out
@@ -1255,15 +1300,17 @@ func fromGoArray(out any, t *types.Type) *ArrayValue {
 			elems[i] = Value{Kind: types.String, Str: v}
 		}
 	case []float64:
-		elems = make([]Value, len(x))
+		a := newArray(e, len(x))
 		for i, v := range x {
-			elems[i] = Value{Kind: types.Float, F: v, Bits: e.Bits}
+			a.numbers[i].bits = int64(math.Float64bits(v))
 		}
+		return a
 	case []byte:
-		elems = make([]Value, len(x))
+		a := newArray(e, len(x))
 		for i, v := range x {
-			elems[i] = Value{Kind: types.Unsigned, Int: int64(v), Bits: 8}
+			a.numbers[i].bits = int64(v)
 		}
+		return a
 	case [][]string:
 		elems = make([]Value, len(x))
 		for i, v := range x {
@@ -1277,7 +1324,7 @@ func fromGoArray(out any, t *types.Type) *ArrayValue {
 	default:
 		ice("no %s form for Go %T", t, out)
 	}
-	return &ArrayValue{Elems: elems}
+	return &ArrayValue{values: elems}
 }
 
 // goFunc wraps the function value v, of type t, as the Go function a
@@ -1305,8 +1352,9 @@ func (in *interp) goFunc(v Value, t *types.Type, site diagnostics.Span) any {
 // otherwise.
 func (in *interp) checkIndex(a *ArrayValue, i Value, span diagnostics.Span) int64 {
 	// A uint64 above MaxInt64 has a negative carrier and cannot index a slice.
-	if i.Int < 0 || i.Int >= int64(len(a.Elems)) {
-		in.fail(diagnostics.RunIndex, span, "index %s is out of range for an array of length %d", i.big(), len(a.Elems))
+	n := a.length()
+	if i.Int < 0 || i.Int >= int64(n) {
+		in.fail(diagnostics.RunIndex, span, "index %s is out of range for an array of length %d", i.big(), n)
 	}
 	return i.Int
 }
@@ -1321,13 +1369,13 @@ func (in *interp) indexSet(f *frame, s *ir.IndexSet) {
 	i := in.expr(f, s.I)
 	var v Value
 	if s.Compound {
-		in.olds = append(in.olds, a.Elems[in.checkIndex(a, i, s.Site)])
+		in.olds = append(in.olds, a.get(in.checkIndex(a, i, s.Site)))
 		v = in.expr(f, s.Value)
 		in.olds = in.olds[:len(in.olds)-1]
 	} else {
 		v = in.expr(f, s.Value)
 	}
-	a.Elems[in.checkIndex(a, i, s.Site)] = v
+	a.set(in.checkIndex(a, i, s.Site), v)
 }
 
 // objectSet runs o.f = v or o.f op= v (ir.ObjectSet): the object is
@@ -1355,30 +1403,25 @@ func (in *interp) arrayCall(f *frame, e *ir.ArrayCall) Value {
 	switch e.Method {
 	case "insert":
 		n := args[0].big()
-		if !n.IsInt64() || n.Int64() < 0 || n.Int64() > int64(len(a.Elems)) {
-			in.fail(diagnostics.RunIndex, e.Site, "index %s is out of range for inserting into an array of length %d", n, len(a.Elems))
+		length := a.length()
+		if !n.IsInt64() || n.Int64() < 0 || n.Int64() > int64(length) {
+			in.fail(diagnostics.RunIndex, e.Site, "index %s is out of range for inserting into an array of length %d", n, length)
 		}
-		i := n.Int64()
-		a.Elems = append(a.Elems, Value{})
-		copy(a.Elems[i+1:], a.Elems[i:])
-		a.Elems[i] = args[1]
+		a.insert(n.Int64(), args[1])
 		return void
 	case "removeAt":
-		i := in.checkIndex(a, args[0], e.Site)
-		v := a.Elems[i]
-		a.Elems = append(a.Elems[:i], a.Elems[i+1:]...)
-		return v
+		return a.remove(in.checkIndex(a, args[0], e.Site))
 	case "slice":
 		lo, hi := args[0].big(), args[1].big()
-		n := int64(len(a.Elems))
+		n := int64(a.length())
 		if !lo.IsInt64() || !hi.IsInt64() || lo.Int64() < 0 || lo.Int64() > hi.Int64() || hi.Int64() > n {
 			in.fail(diagnostics.RunIndex, e.Site, "slice [%s, %s) is out of range for an array of length %d", lo, hi, n)
 		}
-		return Value{Kind: types.Array, Arr: &ArrayValue{Elems: append([]Value(nil), a.Elems[lo.Int64():hi.Int64()]...)}}
+		return Value{Kind: types.Array, Arr: a.slice(lo.Int64(), hi.Int64())}
 	case "indexOf", "contains":
 		at := -1
-		for i, x := range a.Elems {
-			if compare(ir.OpEqual, x, args[0]) {
+		for i := range a.length() {
+			if compare(ir.OpEqual, a.get(int64(i)), args[0]) {
 				at = i
 				break
 			}
@@ -1388,9 +1431,7 @@ func (in *interp) arrayCall(f *frame, e *ir.ArrayCall) Value {
 		}
 		return Value{Kind: types.Signed, Int: int64(at)}
 	case "reverse":
-		for i, j := 0, len(a.Elems)-1; i < j; i, j = i+1, j-1 {
-			a.Elems[i], a.Elems[j] = a.Elems[j], a.Elems[i]
-		}
+		a.reverse()
 		return void
 	case "sort":
 		less := func(x, y Value) bool {
@@ -1400,9 +1441,7 @@ func (in *interp) arrayCall(f *frame, e *ir.ArrayCall) Value {
 			fn := args[0].Fn
 			less = func(x, y Value) bool { return in.requireValue(in.call(fn, []Value{x, y}, e.Site), e.Site).Bool }
 		}
-		work := append([]Value(nil), a.Elems...)
-		mergeSort(work, make([]Value, len(work)), 0, len(work), less)
-		a.Elems = work
+		a.sort(less)
 		return void
 	}
 	ice("unknown array method %q", e.Method)
@@ -1415,7 +1454,7 @@ func (in *interp) arrayCall(f *frame, e *ir.ArrayCall) Value {
 // arguments in the same order on both targets. Sorting works on a copy of
 // the array, which replaces its contents only when sorting finishes: an
 // error thrown by the sort function leaves the array unchanged.
-func mergeSort(a, tmp []Value, lo, hi int, less func(x, y Value) bool) {
+func mergeSort[T any](a, tmp []T, lo, hi int, less func(x, y T) bool) {
 	if hi-lo < 2 {
 		return
 	}

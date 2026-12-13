@@ -1,14 +1,19 @@
 # RuneScript benchmark and conformance suite
 
-To profile execution separately from parsing and process startup, run the
-Go benchmarks. They exercise the tree-walking reference and the compiled
-engine used by the CLI.
+The Go benchmarks measure execution of verified IR on the tree-walking
+reference, the default closure engine, and the experimental register VM.
 
 ```sh
 go test ./tests -run '^$' -bench 'BenchmarkInterpreterSuite' -cpuprofile interpreter.cpu
 go tool pprof -top interpreter.cpu
-go test ./tests -run '^$' -bench 'BenchmarkCompiledSuite' -benchmem
+go test ./tests -run '^$' -bench 'Benchmark(Interpreter|Compiled|Register)(Warm)?Suite' -benchmem
 ```
+
+The regular suites create fresh VM state and compile code lazily on every
+iteration. The warm suites prime the code cache before timing and still create
+fresh execution state for every run. The tree walker has no code cache.
+Use `s01_empty` to compare fixed in-process VM startup costs. All suites
+report elapsed time, bytes allocated, and allocation counts per run.
 
 To measure compiler stages in-process on single-file and multi-file inputs:
 

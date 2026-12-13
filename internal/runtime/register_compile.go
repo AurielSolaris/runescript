@@ -174,7 +174,15 @@ func (c *registerCompiler) expr(e ir.Expr) int {
 	case *ir.Null:
 		i.op, i.literal = regLiteral, scalar{null: true}
 	case *ir.Arith:
-		i.op, i.x, i.y, i.expr = regArith, c.expr(e.X), c.expr(e.Y), e
+		i.x, i.y, i.expr = c.expr(e.X), c.expr(e.Y), e
+		switch {
+		case t.Kind == types.Float:
+			i.op = regFloatArith
+		case t.Bits == 0:
+			i.op = regGenericArith
+		default:
+			i.op = regIntegerArith
+		}
 	case *ir.Neg:
 		i.op, i.x = regNeg, c.expr(e.X)
 	case *ir.Compare:

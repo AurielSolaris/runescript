@@ -20,14 +20,14 @@ typedef struct { Bytes *message; Bytes *diagnostic; size_t kind; } Error;
 typedef struct { size_t message_offset; size_t trailer_size; size_t kind; char format[]; } Site;
 
 enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
-       READ_FILE, WRITE, CLOSE, INDEX, PARSE_SIGNED, ARRAY_NEW, ARRAY_PUSH, ARRAY_SET, STRUCT_NEW, STRUCT_WITH,
+       READ_FILE, WRITE, CLOSE, INDEX, PARSE_SIGNED, ARRAY_NEW, ARRAY_PUSH, ARRAY_SET,
        STRING_LEN, RUNE_COUNT, STRING_INDEX, STRING_LAST_INDEX, STRING_COUNT, STRING_SUFFIX,
        STRING_FIELDS, STRING_JOIN, STRING_REPLACE, STRING_SLICE, FORMAT_VALUE, JSON_PARSE, JSON_STRINGIFY, JSON_LENGTH, JSON_ITEMS,
        JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL };
 
-// All managed pointers are allocation starts. Only arrays of strings,
-// readers and errors have children. The compiler spills live managed
-// values to its private stack before calling an allocating runtime helper.
+// Managed pointers point to allocation starts. The compiler spills live
+// managed values to its private stack before calling an allocating runtime
+// helper.
 typedef struct Block {
     struct Block *next;
     size_t size;
@@ -308,6 +308,15 @@ static Array *array_new(size_t length, bool references) {
         array_reserve(array, length);
     array->size = length;
     return array;
+}
+
+uintptr_t *rs_alloc_struct(size_t fields, uintptr_t *stack) {
+    if (fields > SIZE_MAX / sizeof(uintptr_t))
+        no_memory();
+    collect(stack);
+    // Even an empty struct has an allocation-start address. Emitted code
+    // initializes all field slots before the collector can run again.
+    return allocate((fields ? fields : 1) * sizeof(uintptr_t), fields, 0);
 }
 
 static size_t utf8_width(const unsigned char *p, size_t n, unsigned *rune) {
@@ -599,20 +608,6 @@ uintptr_t rs_host(int operation, uintptr_t *stack, size_t count, const Site *sit
     }
     case FORMAT_VALUE:
         return (uintptr_t)format_value(first, (int)second);
-    case STRUCT_NEW: {
-        Array *fields = array_new(first, true);
-        for (size_t i = count - 1; i > 0; i -= 2)
-            fields->items[stack[i - 1]] = stack[i - 2];
-        return (uintptr_t)fields;
-    }
-    case STRUCT_WITH: {
-        Array *original = (Array *)first;
-        Array *fields = array_new(original->size, true);
-        if (original->size)
-            memcpy(fields->items, original->items, original->size * sizeof(*fields->items));
-        fields->items[second] = stack[0];
-        return (uintptr_t)fields;
-    }
     case ARRAY_NEW: {
         Array *array = array_new(count - 1, first != 0);
         for (size_t i = 0; i < array->size; i++)

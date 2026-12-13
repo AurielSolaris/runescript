@@ -60,7 +60,35 @@ func BenchmarkCompiledSuite(b *testing.B) {
 	benchmarkExecution(b, runtime.RunCompiledEnv)
 }
 
+func BenchmarkRegisterSuite(b *testing.B) {
+	benchmarkExecution(b, runtime.RunRegisterEnv)
+}
+
+func BenchmarkCompiledWarmSuite(b *testing.B) {
+	benchmarkWarmExecution(b, false)
+}
+
+func BenchmarkRegisterWarmSuite(b *testing.B) {
+	benchmarkWarmExecution(b, true)
+}
+
 func benchmarkExecution(b *testing.B, run func(*ir.Program, *stdlib.Env) (int, error)) {
+	benchmarkRuns(b, func(_ *testing.B, p *ir.Program, env *stdlib.Env) func() (int, error) {
+		return func() (int, error) { return run(p, env) }
+	})
+}
+
+func benchmarkWarmExecution(b *testing.B, useRegisters bool) {
+	benchmarkRuns(b, func(b *testing.B, p *ir.Program, env *stdlib.Env) func() (int, error) {
+		run := runtime.CachedRunner(p, useRegisters)
+		if code, err := run(env); code != 0 || err != nil {
+			b.Fatalf("warmup: exit %d: %v", code, err)
+		}
+		return func() (int, error) { return run(env) }
+	})
+}
+
+func benchmarkRuns(b *testing.B, prepare func(*testing.B, *ir.Program, *stdlib.Env) func() (int, error)) {
 	for _, dir := range benchDirs(b) {
 		m := readManifest(b, dir)
 		if m.Sizes["small"] == "" {
@@ -69,9 +97,10 @@ func benchmarkExecution(b *testing.B, run func(*ir.Program, *stdlib.Env) (int, e
 		b.Run(filepath.Base(dir), func(b *testing.B) {
 			p := benchProgram(b, dir)
 			env := stdlib.NewEnv(io.Discard, io.Discard, nil, []string{m.Sizes["small"]})
+			run := prepare(b, p, env)
 			b.ReportAllocs()
 			for b.Loop() {
-				if code, err := run(p, env); code != 0 || err != nil {
+				if code, err := run(); code != 0 || err != nil {
 					b.Fatalf("run: exit %d: %v", code, err)
 				}
 			}
@@ -200,6 +229,95 @@ func TestBenchProgramsNASM(t *testing.T) {
 			}
 		})
 	}
+	t.Run("struct_references_across_collection", func(t *testing.T) {
+		t.Parallel()
+		const src = `package p;
+public struct Entry { string label; int count; }
+public struct Record { Entry entry; }
+public struct Wide {
+    int a; int b; int c; int d; int e; int f; int g; int h; int i;
+}
+
+public Record makeRecord(int n) {
+    return Record{entry: Entry{count: n, label: $"value {n}"}};
+}
+
+public int record(int n) { trace(n); return n; }
+
+public string deadUpdate(Entry value) {
+    Entry copy = value;
+    copy.count = record(99);
+    return copy.label;
+}
+
+public Entry consecutiveUpdates(Entry value) {
+    Entry copy = value;
+    copy.label = "updated";
+    copy.count = copy.count + 1;
+    return copy;
+}
+
+protected int main() {
+    Record original = makeRecord(7);
+    Record changed = original;
+    // Each update constructs two structs. This exceeds the first GC threshold.
+    for (int i = 0; i < 100000; i++) {
+        changed.entry.count += 1;
+    }
+    trace(original.entry.label, original.entry.count);
+    trace(changed.entry.label, changed.entry.count);
+    Wide wide = Wide{i: record(9), h: 8, g: 7, f: 6, e: 5, d: 4, c: 3, b: 2, a: record(1)};
+    Wide copy = wide;
+    copy.e = 50;
+    trace(wide.a, wide.e, wide.i, copy.a, copy.b, copy.c, copy.d, copy.e, copy.f, copy.g, copy.h, copy.i);
+    trace(deadUpdate(original.entry));
+    try { trace(deadUpdate(Entry.null)); }
+    catch (TypeError e) { trace(e.message); }
+    Entry updated = consecutiveUpdates(original.entry);
+    trace(original.entry.label, original.entry.count, updated.label, updated.count);
+    Entry snapshot = updated;
+    int zero = 0;
+    try {
+        updated.label = "before fault";
+        updated.count = 1 / zero;
+    } catch (RangeError e) {
+        trace(snapshot.label, updated.label, updated.count);
+    }
+    return 0;
+}
+`
+		info, diags := driver.Check([]byte(src))
+		if len(diags) != 0 {
+			t.Fatalf("check: %v", diags)
+		}
+		p := ir.Lower(info)
+		if err := ir.Verify(p); err != nil {
+			t.Fatal(err)
+		}
+		asm, err := asmgen.Emit(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		executable := filepath.Join(t.TempDir(), "structs")
+		if err := asmgen.Link(asm, executable); err != nil {
+			t.Fatal(err)
+		}
+		got, err := exec.Command(executable).CombinedOutput()
+		const want = `value 7 7
+value 7 100007
+9
+1
+1 5 9 1 2 3 4 50 6 7 8 9
+99
+value 7
+operation requires a non-null value
+value 7 7 updated 8
+updated before fault 8
+`
+		if err != nil || string(got) != want {
+			t.Fatalf("native: %v, output %q", err, got)
+		}
+	})
 }
 
 func TestBenchProgramsInterpreter(t *testing.T) {

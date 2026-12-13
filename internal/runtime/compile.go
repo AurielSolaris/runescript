@@ -44,6 +44,22 @@ func compileStmt(s ir.Stmt) statement {
 		return compileStore(s.Var.Slot, compileExpr(s.Init))
 	case *ir.Assign:
 		return compileStore(s.Var.Slot, compileExpr(s.Value))
+	case *ir.IndexSet:
+		array, index, value := compileExpr(s.X), compileExpr(s.I), compileExpr(s.Value)
+		site, compound := s.Site, s.Compound
+		return func(in *interp, f *frame) control {
+			a := array(in, f).Arr
+			i := index(in, f)
+			oldDepth := len(in.olds)
+			if compound {
+				in.olds = append(in.olds, a.get(in.checkIndex(a, i, site)))
+			}
+			v := value(in, f)
+			in.olds = in.olds[:oldDepth]
+			// The right-hand side may have shortened the array.
+			a.set(in.checkIndex(a, i, site), v)
+			return ctlNone
+		}
 	case *ir.Eval:
 		expr := compileExpr(s.X)
 		return func(in *interp, f *frame) control {
@@ -123,11 +139,36 @@ func compileExpr(e ir.Expr) expression {
 		x := compileExpr(e.X)
 		return func(in *interp, f *frame) Value { return boolean(x(in, f).Null) }
 	case *ir.RequireValue:
+		if load, ok := e.X.(*ir.Load); ok {
+			slot, site := load.Var.Slot, e.Site
+			return func(in *interp, f *frame) Value {
+				value := f.vars[slot]
+				if value.Null {
+					return in.requireValue(value, site)
+				}
+				return value
+			}
+		}
 		x := compileExpr(e.X)
 		return func(in *interp, f *frame) Value { return in.requireValue(x(in, f), e.Site) }
 	case *ir.Load:
 		slot := e.Var.Slot
 		return func(_ *interp, f *frame) Value { return f.vars[slot] }
+	case *ir.Index:
+		array, index := compileExpr(e.X), compileExpr(e.I)
+		site := e.Site
+		return func(in *interp, f *frame) Value {
+			a := array(in, f).Arr
+			i := index(in, f)
+			return a.get(in.checkIndex(a, i, site))
+		}
+	case *ir.IndexOld:
+		return func(in *interp, _ *frame) Value { return in.olds[len(in.olds)-1] }
+	case *ir.ArrayLen:
+		array := compileExpr(e.X)
+		return func(in *interp, f *frame) Value {
+			return Value{Kind: types.Signed, Int: int64(array(in, f).Arr.length())}
+		}
 	case *ir.IntConst:
 		value := Value{Kind: e.T.Kind, Int: e.Value, Bits: e.T.Bits}
 		return func(*interp, *frame) Value { return value }

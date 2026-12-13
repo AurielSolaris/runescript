@@ -241,10 +241,16 @@ rm -rf "$smoke"
 ok "$installed"
 
 if command -v node >/dev/null 2>&1; then
-    ok "Node.js found: modules from 'runescript build' can run with node"
+    ok "Node.js found. Use it to run generated JavaScript."
 else
-    say "  Node.js not found. It's needed only to run JavaScript from 'runescript build'."
+    say "  Node.js is optional for running generated JavaScript."
 fi
+
+case "$(uname -s):$(uname -m)" in
+    Linux:x86_64)
+        say "  Optional native builds: 'runescript build --target native' uses NASM and a glibc-targeting cc."
+        ;;
+esac
 
 # ---- PATH ----
 

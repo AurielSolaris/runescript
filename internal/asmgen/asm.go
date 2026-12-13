@@ -174,9 +174,7 @@ func (g *generator) stmt(s ir.Stmt) {
 	switch s := s.(type) {
 	case nil, *ir.FuncStmt:
 	case *ir.Block:
-		for _, child := range s.Stmts {
-			g.stmt(child)
-		}
+		g.block(s)
 	case *ir.Decl:
 		g.expr(s.Init)
 		g.store(s.Var)
@@ -289,9 +287,9 @@ func (g *generator) expr(e ir.Expr) {
 		g.structLiteral(e)
 	case *ir.GetField:
 		g.expr(e.X)
-		g.line("    mov rax, [rax+8]\n    mov rax, [rax+%d]", 8*e.Index)
+		g.line("    mov rax, [rax+%d]", 8*e.Index)
 	case *ir.WithField:
-		g.hostCall(hostStructWith, []ir.Expr{e.X, &ir.IntConst{T: types.Int, Value: int64(e.Index)}, e.Value}, nil)
+		g.structWith(e, false)
 	case *ir.StringConst:
 		g.host = true
 		g.line("    lea rax, [rs_data_%d]", g.stringLiteral(e.Value))

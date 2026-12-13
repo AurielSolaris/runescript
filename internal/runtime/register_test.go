@@ -48,6 +48,7 @@ public int recoverInClosure(int x) {
     try { return visit(x); }
     finally { trace("fallback"); }
 }
+public int callThroughClosure(int x) { return recoverInClosure(x); }
 
 public int fault(int x) { return leaf(9, 5 / x); }
 public int relay(int x) { return leaf(8, fault(x)); }
@@ -63,11 +64,19 @@ public int64 wide(uint64 a) {
 }
 public bool absent(int x) { return x.isNull || fault(x) == 0; }
 public int nullFault(int x) { return x + 1; }
+public bool floatOrdering(float64 zero) {
+    float64 nan = zero / zero;
+    return nan != nan && !(nan == nan) && !(nan < zero) && !(nan >= zero) && -zero == zero;
+}
+public bool integerOrdering(uint64 u, uint64 v, int64 x, int64 y) {
+    return u > v && u / v > v && x < y;
+}
 
 protected int main() {
-    trace(visit(4), recur(4), recoverInClosure(3));
+    trace(visit(4), recur(4), callThroughClosure(3));
     trace(rounded((float32) 16777216), wide(18446744073709551615));
     trace(absent(int.null));
+    trace(floatOrdering(0.0), integerOrdering(18446744073709551615, 2, -1, 1));
     try { trace(relay(0)); }
     catch (RangeError e) { trace(e.errorID, e.message); }
     try { trace(nullFault(int.null)); }
@@ -80,6 +89,7 @@ protected int main() {
 53 120 22
 -16777216 1
 true
+true true
 3 integer division by zero
 13 operation requires a non-null value
 171
@@ -92,15 +102,23 @@ true
 }
 
 func TestRegisterFaultSite(t *testing.T) {
-	p := scalarProgram(t, `package p;
-protected int main() { int n; return n + 1; }
-`)
-	env := func() *stdlib.Env { return stdlib.NewEnv(io.Discard, io.Discard, nil, nil) }
-	_, ref := runtime.RunEnv(p, env())
-	_, got := runtime.RunRegisterEnv(p, env())
-	var fault *runtime.Error
-	if !errors.As(got, &fault) || ref == nil || got.Error() != ref.Error() {
-		t.Fatalf("register VM error %v, reference %v", got, ref)
+	for _, tc := range []struct{ name, body string }{
+		{"null", "int n; return n + 1;"},
+		{"generic overflow", "int n = 2147483647; return n + 1;"},
+		{"fixed overflow", "uint64 n = 18446744073709551615; uint64 m = n + 1; return (int) m;"},
+		{"division overflow", "int64 n = -9223372036854775808; int64 m = n / -1; return (int) m;"},
+		{"call depth", "return recurse(0);"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := scalarProgram(t, "package p;\npublic int recurse(int n) { return recurse(n + 1); }\nprotected int main() { "+tc.body+" }\n")
+			env := func() *stdlib.Env { return stdlib.NewEnv(io.Discard, io.Discard, nil, nil) }
+			_, ref := runtime.RunEnv(p, env())
+			_, got := runtime.RunRegisterEnv(p, env())
+			var fault *runtime.Error
+			if !errors.As(got, &fault) || ref == nil || got.Error() != ref.Error() {
+				t.Fatalf("register VM error %v, reference %v", got, ref)
+			}
+		})
 	}
 }
 

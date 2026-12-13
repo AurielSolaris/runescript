@@ -122,6 +122,102 @@ func TestPrograms(t *testing.T) {
 	}
 }
 
+func TestCompiledArrayAssignments(t *testing.T) {
+	out, code, err := run(t, `package p;
+
+public Array<int> target(Array<int> a) { trace("array"); return a; }
+public int offset(int i) { trace("index"); return i; }
+public int rhs(Array<int> a, bool shrink) {
+    trace("value");
+    if (shrink) { a.pop(); }
+    return 3;
+}
+public void plain(Array<int> a) {
+    target(a)[offset(1)] = rhs(a, false);
+}
+public void compound(Array<int> a, bool shrink) {
+    target(a)[offset(1)] += rhs(a, shrink);
+}
+protected int main() {
+    Array<int> a = [1, 2];
+    Array<int> alias = a;
+    compound(a, false);
+    trace(alias.length, alias[1]);
+    try { compound(a, true); }
+    catch (RangeError e) { trace(e.message); }
+    try { compound(a, false); }
+    catch (RangeError e) { trace(e.message); }
+    try { plain(a); }
+    catch (RangeError e) { trace(e.message); }
+    trace(alias.length, alias[0]);
+    return 0;
+}
+`)
+	const want = `array
+index
+value
+2 5
+array
+index
+value
+index 1 is out of range for an array of length 1
+array
+index
+index 1 is out of range for an array of length 1
+array
+index
+value
+index 1 is out of range for an array of length 1
+1 1
+`
+	if out != want || code != 0 || err != nil {
+		t.Fatalf("output %q, exit %d, error %v", out, code, err)
+	}
+}
+
+func TestNumericArrayStorage(t *testing.T) {
+	out, code, err := run(t, `package p;
+use "std:string";
+
+protected int main() {
+    Array<uint64> a = [18446744073709551615, uint64.null, 0];
+    Array<uint64> alias = a;
+    Array<uint64> copy = a.slice(0, 3);
+    a.insert(1, 42);
+    trace(alias.length, copy.length, a.removeAt(1), a.indexOf(uint64.null));
+    try { a.sort(); }
+    catch (TypeError e) { trace(alias[0], alias[1], alias[2]); }
+    a[1] = 7;
+    a.sort();
+    a.reverse();
+    trace(alias[0], alias[1], alias.pop(), copy[1]);
+    float64 zero = 0.0;
+    Array<float64> fs = [-zero, zero / zero];
+    trace(1.0 / fs[0], fs.contains(fs[1]), fs.contains(zero));
+    float32 f = (float32) 16777216;
+    Array<float32> rounded = [f + (float32) 1];
+    trace(rounded[0]);
+    Array<uint8> bytes = [(uint8) 65, uint8.null];
+    try { trace(string.fromBytes(bytes)); }
+    catch (TypeError e) { trace(e.errorID); }
+    bytes.pop();
+    trace(string.fromBytes(bytes));
+    return 0;
+}
+`)
+	const want = `4 3 42 1
+18446744073709551615 null 0
+18446744073709551615 7 0 null
+-Infinity false true
+16777216
+13
+A
+`
+	if out != want || code != 0 || err != nil {
+		t.Fatalf("output %q, exit %d, error %v", out, code, err)
+	}
+}
+
 func TestRuntimeErrors(t *testing.T) {
 	cases := []struct {
 		name, src string
@@ -137,6 +233,9 @@ func TestRuntimeErrors(t *testing.T) {
 		{"uint overflow", "package p;\nprotected int main() {\n    uint u = 4294967295;\n    trace(u + 1);\n    return 0;\n}", diagnostics.RunOverflow, "4:13"},
 		{"divide by zero", "package p;\nprotected int main() {\n    int z = 0;\n    trace(1 / z);\n    return 0;\n}", diagnostics.RunDivideByZero, "4:13"},
 		{"modulo by zero", "package p;\nprotected int main() {\n    int z = 0;\n    trace(1 % z);\n    return 0;\n}", diagnostics.RunDivideByZero, "4:13"},
+		{"null local operand", "package p;\nprotected int main() {\n    int n;\n    return n + 1;\n}", diagnostics.RunNullValue, "4:14"},
+		{"array read out of bounds", "package p;\nprotected int main() {\n    Array<int> a = [1];\n    return a[1];\n}", diagnostics.RunIndex, "4:12"},
+		{"array write out of bounds", "package p;\nprotected int main() {\n    Array<int> a = [1];\n    a[1] = 2;\n    return 0;\n}", diagnostics.RunIndex, "4:5"},
 		{"infinite recursion", "package p;\npublic void f() {\n    f();\n}\nprotected int main() { f(); return 0; }", diagnostics.RunCallDepth, "3:5"},
 	}
 	for _, c := range cases {

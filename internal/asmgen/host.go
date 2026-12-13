@@ -12,6 +12,7 @@ const hostMarker = "; RuneScript requires native_runtime.c\n"
 
 const hostHeader = hostMarker + `%define RS_RUNTIME 1
 extern rs_init, rs_host, rs_pending, rs_make_fault, rs_uncaught, rs_trace_value
+extern rs_alloc_struct
 `
 
 // Keep these IDs in sync with the native runtime's operation enum.
@@ -31,8 +32,6 @@ const (
 	hostArrayNew
 	hostArrayPush
 	hostArraySet
-	hostStructNew
-	hostStructWith
 	hostStringLen
 	hostRuneCount
 	hostStringIndex
@@ -194,11 +193,50 @@ func (g *generator) indexSet(s *ir.IndexSet) {
 }
 
 func (g *generator) structLiteral(e *ir.StructLit) {
-	args := []ir.Expr{&ir.IntConst{T: types.Int, Value: int64(len(e.T.Fields))}}
 	for _, init := range e.Inits {
-		args = append(args, &ir.IntConst{T: types.Int, Value: int64(init.Index)}, init.Value)
+		g.expr(init.Value)
+		g.push()
 	}
-	g.hostCall(hostStructNew, args, nil)
+	g.allocStruct(len(e.T.Fields))
+	for i := len(e.Inits) - 1; i >= 0; i-- {
+		g.pop("rcx")
+		g.line("    mov [rax+%d], rcx", 8*e.Inits[i].Index)
+	}
+}
+
+func (g *generator) structWith(e *ir.WithField, reuse bool) {
+	g.expr(e.X)
+	g.push()
+	g.expr(e.Value)
+	if reuse {
+		g.pop("rcx")
+		g.line("    mov [rcx+%d], rax", 8*e.Index)
+		return
+	}
+	g.push()
+	fields := len(e.X.Type().Fields)
+	g.allocStruct(fields)
+	g.pop("rdx")
+	g.pop("rsi")
+	const inlineCopyFields = 8
+	if fields <= inlineCopyFields {
+		for i := range fields {
+			if i != e.Index {
+				g.line("    mov rcx, [rsi+%d]\n    mov [rax+%d], rcx", 8*i, 8*i)
+			}
+		}
+	} else {
+		g.line("    mov rdi, rax\n    mov ecx, %d\n    rep movsq", fields)
+	}
+	g.line("    mov [rax+%d], rdx", 8*e.Index)
+}
+
+// The call collects before allocating, so all live fields must already be
+// on the private stack. The caller fills every slot before the next call.
+func (g *generator) allocStruct(fields int) {
+	g.host = true
+	g.line("    mov edi, %d\n    mov rsi, rsp", fields)
+	g.line("    mov rbx, rsp\n    and rsp, -16\n    call rs_alloc_struct wrt ..plt\n    mov rsp, rbx")
 }
 
 func (g *generator) native(e *ir.CallNative) {

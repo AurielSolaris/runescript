@@ -256,9 +256,9 @@ try {
 Ok "$installed"
 
 if (Get-Command node -ErrorAction SilentlyContinue) {
-    Ok "Node.js found: modules from 'runescript build' can run with node"
+    Ok 'Node.js found. Use it to run generated JavaScript.'
 } else {
-    Write-Host "  Node.js not found. It's needed only to run JavaScript from 'runescript build'."
+    Write-Host '  Node.js is optional for running generated JavaScript.'
 }
 
 # ---- PATH ----

@@ -17,8 +17,9 @@ types come before names, every function starts with an access modifier
 semicolons are required. Its type checking is strict: nothing is implicitly `any`, and
 signed and unsigned integers never mix silently.
 
-RuneScript runs from a standalone CLI and can emit JavaScript modules
-or build static multi-page websites. Its raylib graphics packages work
+RuneScript runs from a standalone CLI with a Go VM. It can emit JavaScript
+modules, build static multi-page websites, or compile supported programs
+to native Linux x86-64 executables. Its raylib graphics packages work
 on desktop and target browsers through WebAssembly. The language uses
 its own syntax and type rules.
 
@@ -134,8 +135,10 @@ See the [roadmap](docs/ROADMAP.md).
 
 ## Install
 
-Requires Go 1.25+ ([go.dev/dl](https://go.dev/dl/)); the installer checks it,
-builds the `runescript` CLI, and adds it to your PATH.
+The installer requires Go 1.25 or newer, builds the `runescript` CLI with its
+Go VM, and adds it to your PATH.
+Use Node.js to run generated JavaScript and NASM plus a glibc-targeting
+`cc` to link native executables on Linux x86-64. [Download Go](https://go.dev/dl/)
 
 ```sh
 # Linux, macOS
@@ -171,6 +174,22 @@ go test ./...
 > `use`s accept other file names. For the web target, the manifest uses
 > `.rsc` entry files and `.html` pages.
 
+### Go execution engines
+
+`runescript run` uses the closure engine by default. It compiles verified IR
+into Go functions, fuses local loads with null checks, and compiles array
+length, indexing, and indexed assignments directly. Numeric arrays store
+compact values with per-element null flags and retain shared mutation
+through aliases.
+
+`runescript run --register-vm` enables the experimental register engine.
+It uses typed scalar registers for eligible functions, executes checked
+arithmetic and comparisons on scalars, and passes scalars directly between
+register functions. Functions that need aggregates, indirect calls, native
+calls, or exception handlers use the closure engine.
+
+Try `./runescript run --register-vm bench/suite/a02_fib_rec/main.rsc 20`.
+
 ### Experimental x86-64 backend
 
 `--target asm` emits NASM source for Linux x86-64 with GNU libc (glibc).
@@ -186,7 +205,8 @@ Assemble it with `nasm -f elf64 -o scalar.o scalar.asm` and link it with
 `cc -o scalar scalar.o`. Programs using the native runtime, including
 `rcat.rsc`, include a marker in the emitted assembly. When linking these
 manually, add `-O2 -fno-strict-aliasing internal/asmgen/target/native_runtime.c`
-to the `cc` command. The `native` target links the runtime automatically.
+from the same RuneScript revision to the `cc` command. The `native` target
+links the runtime automatically.
 
 The native backend covers the existing benchmark suite and `rcat.rsc`.
 It supports checked arithmetic, floats, arrays, function values, struct field
@@ -194,6 +214,11 @@ updates, typed catches, byte streams, and selected string and JSON operations.
 Unsupported constructs in reachable functions fail the build. The [guide](docs/guide/26-native-compilation.md#supported-language-features)
 lists current limits. The compiler verifies typed IR and retains source-located
 runtime diagnostics.
+
+Native structs store fields inline in a single allocation, and field reads
+use fixed offsets. The compiler can skip copies for unobserved field writes
+while preserving evaluation and faults. It can also reuse a fresh private
+struct for an immediately following update.
 
 ## Tests
 
@@ -231,7 +256,7 @@ directory. Run a category with `go run ./bench/rsbench run`, `size`,
 `compile`, or `diag`, and check correctness with `go run ./bench/rsbench
 verify`.
 
-The runtime suite ran on Linux x86-64 with GNU libc, Go 1.27.4,
+The earlier full-suite run used Linux x86-64 with GNU libc, Go 1.27.4,
 Node.js 26.15.0, and TypeScript 0.9.7.0. These are medians of three runs
 on small inputs with one warm-up per case. All measured outputs matched
 their references. Timings include process startup and exclude compilation.
@@ -266,6 +291,33 @@ check and JS build and 1,402.6 ms for TypeScript's check and emit
 (medians of five runs). The empty generated module measured 5,206 bytes
 after minification and gzip. The TypeScript output measured 20 bytes.
 
+### VM and native optimization measurements
+
+The Go harness reports execution time, bytes allocated, and allocations
+per run. Warm runs reuse compiled code with fresh execution state. The
+regular suites include lazy compilation. Each result below compares a
+change with the preceding implementation on the named workload.
+
+| Go VM change | Warm benchmark result |
+|---|---|
+| Fused local load and null check | Loops took 11% less time and branches took 20% less time |
+| Direct array operations | Matrix multiplication took 36% less time and the arrays workload took 14% less time |
+| Scalar arithmetic, comparisons, and calls in the register engine | Recursive Fibonacci took 74% less time and the mixed-call workload took 38% less time |
+| Compact numeric arrays | The arrays workload took 23% less time and allocated 88% fewer bytes. Matrix multiplication allocated 86% fewer bytes and took about 4% longer |
+
+The native struct benchmark (`b06_structs`, one million iterations) showed
+the following medians in separate paired comparisons. All measured outputs
+matched. The last change reduced struct allocations from five to three per
+iteration.
+
+| Native change | Before | After |
+|---|---:|---:|
+| Store fields in the same allocation | 487.9 ms | 255.4 ms |
+| Use fixed-offset reads and a dedicated allocator | 255.1 ms | 243.5 ms |
+| Elide dead copies and reuse fresh structs | 244.9 ms | 151.3 ms |
+
+See the [benchmark guide](bench/README.md) for the Go benchmark command.
+
 ### rcat vs GNU cat
 
 [`rcat`](examples/rcat.rsc) reimplements core `cat` behavior in RuneScript
@@ -298,9 +350,7 @@ Intel Core Ultra 7 155H.
 | 2,000 functions, mostly unused | 46.8 | 12.5 | 8.3 | 28.4 |
 
 Source maps remain opt-in with `--source-map`. Verify and emit JS with
-maps took 47.3 ms on the same fixture. In separate scalar tests, the
-opt-in register VM ran the loop in 99 ms versus 176 ms for closures,
-and the direct-call workload in 146 ms versus 220 ms.
+maps took 47.3 ms on the same fixture.
 
 ```sh
 go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
