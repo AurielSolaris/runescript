@@ -1,4 +1,4 @@
-"""Run Fibonacci(37) with the reference runner's millisecond budgets."""
+"""Run Fibonacci(24) with the reference runner's millisecond budgets."""
 import json
 import math
 from pathlib import Path
@@ -9,7 +9,7 @@ import tempfile
 ref = Path(sys.argv[1]).resolve()
 compiler = sys.argv[2] if len(sys.argv) > 2 else "runescript"
 source = Path("main.rsc").resolve()
-run_ms, warmup_ms, n = 2000, 1000, 37
+run_ms, warmup_ms, n = 2000, 1000, 24
 results = {}
 
 def measure(name, command):
@@ -17,8 +17,8 @@ def measure(name, command):
                                   cwd=ref, text=True).strip().split(",")
     mean, sd, low, high = map(float, row[:4])
     runs, result = map(int, row[4:])
-    if not (result == 24157817 and runs >= 1 and 0 < low <= mean <= high
-            and math.isfinite(sd) and sd >= 0 and mean * runs >= run_ms - 0.01):
+    if not (result == 46368 and runs >= 1 and 0 < low <= mean <= high
+            and math.isfinite(sd) and sd >= 0 and mean * runs >= run_ms - runs * 0.000001):
         raise ValueError((name, row))
     results[name] = dict(mean_ms=mean, stddev_ms=sd, min_ms=low, max_ms=high,
                          runs=runs, result=result)

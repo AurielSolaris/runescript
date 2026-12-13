@@ -1,12 +1,18 @@
 # Recursive Fibonacci
 
+The videos use `fibonacci(24)`, matching the A02 small input. The result is
+46,368. Each invocation expands to 150,049 calls under naïve recursion.
+
 The [reference suite](https://github.com/bddicken/languages/tree/48fce55eef1aab3d88cbc969ae0824d6fca31fcc/fibonacci)
-uses 37 in its output checker. The expected result is 24,157,817.
+uses 37 in its output checker. The earlier measurements at that input remain available
+for [RuneScript](n37/rs.json) and [the other languages](n37/comparisons.json).
+They returned 24,157,817.
+
 The existing A02 fixture remains a one-argument correctness benchmark.
 This runner accepts the reference timing arguments.
 
 ```sh
-runescript run main.rsc 2000 1000 37
+runescript run main.rsc 2000 1000 24
 ```
 
 The arguments are measurement milliseconds, warmup milliseconds and n.
@@ -20,7 +26,7 @@ The function returns n for n below two. Every other invocation makes two
 recursive calls. The runner supplies no compiler hints or memoization.
 RuneScript uses a signed 32-bit input and a signed 64-bit result because
 F(47) is 2,971,215,073. Generated JavaScript uses BigInt for the result.
-At n = 37 all results fit the reference C program's signed 32-bit type.
+At n = 24 all results fit the reference C program's signed 32-bit type.
 
 ## Reproduce
 
@@ -45,6 +51,6 @@ A single slow invocation can consume the full budget. Treat one-sample
 results as observations with no estimate of run-to-run variability.
 
 Rendering requires FFmpeg with libx264, Pillow, Fontconfig, Inter and JetBrains
-Mono. The [all-language race](All-Languages.mp4) slows time by a factor of five.
-The [RuneScript race](RuneScript.mp4) uses real time. Each crossing represents
+Mono. The [all-language race](All-Languages.mp4) slows time by a factor of 4,000.
+The [RuneScript race](RuneScript.mp4) slows time by a factor of 500. Each crossing represents
 one mean call duration.

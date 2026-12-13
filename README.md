@@ -264,9 +264,9 @@ The suite includes:
 
 ## Benchmarks
 
-<h3>Recursive Fibonacci at n = 37</h3>
+<h3>Recursive Fibonacci at n = 24</h3>
 
-<p>All 12 configurations returned <strong>24,157,817</strong> for <code>fibonacci(37)</code>.
+<p>All 12 configurations returned <strong>46,368</strong> for <code>fibonacci(24)</code>.
 The function returns immediately for <code>n &lt; 2</code> and makes two recursive calls otherwise.
 RuneScript uses an <code>int64</code> result to accommodate Fibonacci numbers through 47.
 Generated JavaScript represents that result with <code>BigInt</code>.</p>
@@ -276,33 +276,32 @@ Generated JavaScript represents that result with <code>BigInt</code>.</p>
     <tr><th>Language or target</th><th align="right">Mean per call (ms)</th><th align="right">Timed calls</th></tr>
   </thead>
   <tbody>
-    <tr><td>C++</td><td align="right">32.6</td><td align="right">62</td></tr>
-    <tr><td>C</td><td align="right">36.1</td><td align="right">56</td></tr>
-    <tr><td>Java</td><td align="right">89.3</td><td align="right">23</td></tr>
-    <tr><td>JavaScript · Bun</td><td align="right">147.7</td><td align="right">14</td></tr>
-    <tr><td>JavaScript · Node</td><td align="right">236.9</td><td align="right">9</td></tr>
-    <tr><td><strong>RS-ASM</strong></td><td align="right">291.5</td><td align="right">7</td></tr>
-    <tr><td>PHP</td><td align="right">1,140.9</td><td align="right">2</td></tr>
-    <tr><td><strong>RS-JS · Node</strong></td><td align="right">1,755.3</td><td align="right">2</td></tr>
-    <tr><td>Python</td><td align="right">2,294.9</td><td align="right">1</td></tr>
-    <tr><td><strong>RS-JS · Bun</strong></td><td align="right">2,825.1</td><td align="right">1</td></tr>
-    <tr><td><strong>RS-VM · Register</strong></td><td align="right">27,904.4</td><td align="right">1</td></tr>
-    <tr><td><strong>RS-VM · Closure</strong></td><td align="right">42,854.0</td><td align="right">1</td></tr>
+    <tr><td>C++</td><td align="right">0.064</td><td align="right">31,330</td></tr>
+    <tr><td>C</td><td align="right">0.069</td><td align="right">28,948</td></tr>
+    <tr><td>Java</td><td align="right">0.169</td><td align="right">11,851</td></tr>
+    <tr><td>JavaScript · Bun</td><td align="right">0.273</td><td align="right">7,332</td></tr>
+    <tr><td>JavaScript · Node</td><td align="right">0.440</td><td align="right">4,544</td></tr>
+    <tr><td><strong>RS-ASM</strong></td><td align="right">0.593</td><td align="right">3,374</td></tr>
+    <tr><td>PHP</td><td align="right">2.233</td><td align="right">896</td></tr>
+    <tr><td><strong>RS-JS · Node</strong></td><td align="right">3.321</td><td align="right">603</td></tr>
+    <tr><td>Python</td><td align="right">4.570</td><td align="right">438</td></tr>
+    <tr><td><strong>RS-JS · Bun</strong></td><td align="right">4.908</td><td align="right">408</td></tr>
+    <tr><td><strong>RS-VM · Register</strong></td><td align="right">52.157</td><td align="right">39</td></tr>
+    <tr><td><strong>RS-VM · Closure</strong></td><td align="right">81.027</td><td align="right">25</td></tr>
   </tbody>
 </table>
 
 <p>Each process ran a one-second warmup and a two-second measurement phase on
-Linux x86-64 with an Intel Core Ultra 7 155H. Calls always finish, so a long
-call can exceed the budget. Single-call entries provide no estimate of timing variability.</p>
+Linux x86-64 with an Intel Core Ultra 7 155H. Each timed call completes before the runner checks the budget.</p>
 
-<p>The original A02 small benchmark below uses <code>n = 24</code> and includes process startup.
-The naïve recursion tree grows from 150,049 calls at 24 to 78,176,337 at 37.
-The timings here cover only the function call.</p>
+<p>Both this comparison and the A02 small benchmark below use <code>n = 24</code>.
+This table measures the function alone. A02 includes process startup and uses a 32-bit result.
+The <a href="bench/fibonacci/README.md">benchmark notes</a> link to the earlier results at <code>n = 37</code>.</p>
 
 <table>
   <tr>
-    <th width="50%">All languages · 5× slower than real time</th>
-    <th width="50%">RuneScript targets · real time</th>
+    <th width="50%">All languages · 4,000× slower than real time</th>
+    <th width="50%">RuneScript targets · 500× slower than real time</th>
   </tr>
   <tr>
     <td><a href="bench/fibonacci/All-Languages.mp4"><img src="bench/fibonacci/All-Languages.png" alt="Watch the comparison of all 12 implementations"></a></td>

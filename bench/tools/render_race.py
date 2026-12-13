@@ -12,7 +12,9 @@ fib = Path.cwd().name == "fibonacci"
 if fib:
     times = {k: v["mean_ms"] for k, v in data.items()}
     title = "Recursive Fibonacci"
-    subtitle = "fibonacci(37)    /    Result 24,157,817"
+    if any(row["result"] != 46368 for row in data.values()):
+        raise ValueError("Run measure.py for fibonacci(24) before rendering")
+    subtitle = "fibonacci(24)    /    Result 46,368"
     footer = "Mean per call  /  1 s warmup + 2 s budget  /  Core Ultra 7 155H"
 else:
     times = {k: median(v) for k, v in data.items()}
@@ -46,6 +48,11 @@ def ball(color, r):
     d.ellipse((2*r, 2*r, 10*r, 10*r), fill=color, outline="white", width=6)
     return img.resize((3*r, 3*r), Image.Resampling.LANCZOS)
 
+def slowdown(focus):
+    if fib:
+        return 500 if focus else 4000
+    return 1 if focus else 5
+
 def chart(focus):
     canvas = Image.new("RGB", (1920, 1080), "#F5F7FB")
     d = ImageDraw.Draw(canvas)
@@ -54,9 +61,9 @@ def chart(focus):
     label(d, 416, 67, title, 40, gray)
     label(d, 1852, 66, "RUNESCRIPT TARGETS" if focus else "ALL LANGUAGES",
           24, blue, True, "rm")
-    scale = 1 if focus else 5
+    scale = slowdown(focus)
     label(d, 70, 142, subtitle, 24, gray, True)
-    label(d, 1850, 142, "One crossing = one run    /    " + ("Real time" if focus else "5× slower than real time"),
+    label(d, 1850, 142, "One crossing = one run    /    " + ("Real time" if scale == 1 else f"{scale:,}× slower than real time"),
           24, gray, True, "rm")
     items = [k for k in order if not focus or k.startswith("RS-")]
     gap = 792 / len(items)
@@ -74,7 +81,7 @@ def chart(focus):
         else:
             label(d, 102, y, f"{i+1:02}", 23, gray, True, "mm")
         label(d, 145, y, name, 32 if focus else 28, "white" if rs else ink)
-        label(d, 648, y, f"{times[name]:,.1f} ms", 28 if focus else 25,
+        label(d, 648, y, f"{times[name]:,.3f} ms" if fib else f"{times[name]:,.1f} ms", 28 if focus else 25,
               "#BBD9FF" if rs else gray, True, "rm")
         d.line((744,y,1810,y), fill="#CDD6E4", width=3)
         for j in range(5):
@@ -102,7 +109,7 @@ if __name__ == "__main__":
     for focus, filename in [(False, "All-Languages.mp4"), (True, "RuneScript.mp4")]:
         scene = chart(focus)
         frame(scene, 7).resize((960, 540), Image.Resampling.LANCZOS).save(Path(filename).with_suffix(".png"))
-        seconds = 1.6 + (1 if focus else 5)*max(
+        seconds = 1.6 + slowdown(focus)*max(
             v for k,v in times.items() if focus or not k.startswith("RS-VM")
         )/1000
         seconds = max(20, seconds)
