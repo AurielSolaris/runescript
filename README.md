@@ -264,7 +264,7 @@ The suite includes:
 
 ## Benchmarks
 
-<h3>Recursive Fibonacci</h3>
+<h3>Recursive Fibonacci at n = 37</h3>
 
 <p>All 12 configurations returned <strong>24,157,817</strong> for <code>fibonacci(37)</code>.
 The function returns immediately for <code>n &lt; 2</code> and makes two recursive calls otherwise.
@@ -294,6 +294,10 @@ Generated JavaScript represents that result with <code>BigInt</code>.</p>
 <p>Each process ran a one-second warmup and a two-second measurement phase on
 Linux x86-64 with an Intel Core Ultra 7 155H. Calls always finish, so a long
 call can exceed the budget. Single-call entries provide no estimate of timing variability.</p>
+
+<p>The original A02 small benchmark below uses <code>n = 24</code> and includes process startup.
+The naïve recursion tree grows from 150,049 calls at 24 to 78,176,337 at 37.
+The timings here cover only the function call.</p>
 
 <table>
   <tr>
@@ -387,7 +391,7 @@ shows startup cost.
 |---|---:|---:|---:|---:|
 | Empty program | 7.3 | 43.6 | 43.3 | 1.1 |
 | Iterative Fibonacci | 297.8 | 147.5 | 51.2 | 11.4 |
-| Recursive Fibonacci | 57.3 | 47.7 | 43.2 | 2.3 |
+| Recursive Fibonacci (n = 24) | 57.3 | 47.7 | 43.2 | 2.3 |
 | Prime sieve | 150.3 | 70.9 | 51.3 | 7.2 |
 | Binary search | 766.3 | 254.9 | 86.1 | 48.9 |
 | Merge sort | 702.6 | 156.5 | 76.6 | 46.1 |
