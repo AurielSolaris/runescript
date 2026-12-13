@@ -209,7 +209,7 @@ go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
 - [ভাষার স্পেসিফিকেশন](../../docs/LANGUAGE_SPEC.md) (ইংরেজিতে): ব্যাকরণ ও নিয়ম, প্রতিটি নিয়ম কতটা বাস্তবায়িত তা সহ
 - [স্ট্যান্ডার্ড লাইব্রেরি: std:string](docs/guide/10-std-string.md)
 - [লেখা ও তালিকা: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
-- [টাইপযুক্ত null, নির্দিষ্ট টাইপ এবং জেনেরিক](docs/guide/17-no-null-any-generics.md)
+- [টাইপযুক্ত null, নির্দিষ্ট টাইপ এবং জেনেরিক](docs/guide/17-typed-nulls.md)
 - [সংখ্যার গভীরে: প্রস্থ, লিটারাল, বিট, std:math](docs/guide/18-numbers.md)
 - [স্ট্রাক্ট](docs/guide/19-structs.md)
 - [ফাইল, ইনপুট ও আউটপুট: std:io, std:process, std:fs, std:path](docs/guide/20-files-and-input.md)

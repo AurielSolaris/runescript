@@ -357,6 +357,6 @@ value is evaluated first, then the arguments.
 
 Overloading (two functions with the same name), default arguments,
 variadic parameters, and closures that capture variables. Generic
-functions are left out on purpose ([chapter 17](17-no-null-any-generics.md)).
+functions are left out on purpose ([chapter 17](17-typed-nulls.md)).
 
 Next: [Output with `trace`](07-trace.md)

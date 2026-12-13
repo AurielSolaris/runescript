@@ -216,6 +216,26 @@ EOF. Read and write failures throw an `Error`.
 | `io.stream.read(io.Reader reader, int limit)` | Reads the next chunk from the file |
 | `io.stream.close(io.Reader reader)` | Closes the reader. Closing it again succeeds. Reading from a closed reader throws an error. |
 
+This program copies stdin to stdout in chunks of up to 4,096 bytes.
+Each write sends the bytes as-is.
+
+```actionscript
+package main;
+
+use "std:io";
+
+protected int main() {
+    while (true) {
+        Array<uint8> chunk = io.stream.read(4096);
+        if (chunk.length == 0) {
+            break;
+        }
+        io.stream.write(chunk);
+    }
+    return 0;
+}
+```
+
 Copied handles share one position and close together. Close a file reader
 in a `finally` block to release it promptly. The runtime closes any
 remaining readers when the program exits.

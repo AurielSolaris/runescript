@@ -211,6 +211,26 @@ protected int main() {
 `io.stream.write(bytes)` বাইট অপরিবর্তিতভাবে স্ট্যান্ডার্ড আউটপুটে লেখে।
 [rcat উদাহরণ](../../../../examples/rcat.rsc) এই API ব্যবহার করে।
 
+এই প্রোগ্রামটি সর্বোচ্চ ৪,০৯৬ বাইটের অংশে স্ট্যান্ডার্ড ইনপুট থেকে
+স্ট্যান্ডার্ড আউটপুটে কপি করে। বাইটগুলো অপরিবর্তিত থাকে।
+
+```actionscript
+package main;
+
+use "std:io";
+
+protected int main() {
+    while (true) {
+        Array<uint8> chunk = io.stream.read(4096);
+        if (chunk.length == 0) {
+            break;
+        }
+        io.stream.write(chunk);
+    }
+    return 0;
+}
+```
+
 ## পাথ
 
 `std:path`-এ Node.js-এর `path` মডিউলের ফাংশনগুলো আছে, RuneScript-এর জন্য লেখা (এগুলো

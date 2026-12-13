@@ -226,7 +226,7 @@ go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
 - [מפרט השפה](../../docs/LANGUAGE_SPEC.md) (באנגלית): הדקדוק והכללים, ומצב המימוש של כל כלל
 - [הספרייה הסטנדרטית: std:string](docs/guide/10-std-string.md)
 - [טקסט ורשימות: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
-- [ערכי null מטופסים, טיפוסים קונקרטיים וגנריקה](docs/guide/17-no-null-any-generics.md)
+- [ערכי null מטופסים, טיפוסים קונקרטיים וגנריקה](docs/guide/17-typed-nulls.md)
 - [מספרים לעומק: רוחב, ליטרלים, סיביות, std:math](docs/guide/18-numbers.md)
 - [מבנים](docs/guide/19-structs.md)
 - [קבצים, קלט ופלט: std:io, std:process, std:fs, std:path](docs/guide/20-files-and-input.md)

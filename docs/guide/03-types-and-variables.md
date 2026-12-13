@@ -17,7 +17,17 @@ protected int main() {
 }
 ```
 
-A declaration without an initializer starts at its type's null value. Use `Type.null` to clear a value and `value.isNull` to check whether it is absent.
+## Typed nulls
+
+Every value type includes a null value. A declaration without an
+initializer starts at that type's null.
+
+- `Type.null` gives you the null value of that type. Assign `int.null` to
+  clear an integer, or `string.null` to clear a string.
+- `value.isNull` is a read-only `bool` property on a value or expression.
+  For example, both `count.isNull` and `int.null.isNull` are valid checks.
+
+Zero, `false`, an empty string, and an empty array are present values.
 
 ```actionscript
 package main;
@@ -28,7 +38,7 @@ protected int main() {
     count = 0;
     trace(count.isNull, count); // false 0
     count = int.null;
-    trace(count.isNull);        // true
+    trace(count.isNull, int.null.isNull); // true true
     return 0;
 }
 ```

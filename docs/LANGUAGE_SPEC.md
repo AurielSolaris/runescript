@@ -747,8 +747,8 @@ compile-time error: `(uint) -2.5` is `ASX-TYPE-007`, `(int) 3e10` is
 
 ### 6.3 Typed nulls
 
-`Type.null` is a value of `Type` that represents absence. Every value
-type supports it. The read-only property `value.isNull` evaluates its
+Null is part of every value type. `Type.null` has type `Type` and
+represents absence. The read-only property `value.isNull` evaluates its
 receiver once and returns a `bool`. Assignment, parameter passing, and
 return preserve typed nulls and use the ordinary assignability rules.
 

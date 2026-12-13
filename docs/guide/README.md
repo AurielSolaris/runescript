@@ -20,7 +20,7 @@ complete program in these pages is compiled by the test suite
 14. [Errors](14-errors.md): `throw`, `try`, `catch`, `finally`, and catching runtime errors
 15. [Web pages with `rune:dom`](15-web-pages.md): components, checked HTML and SVG templates, runes, events, `$if`, `renderApp`
 16. [Text and lists](16-text-and-arrays.md): joining strings with `+`, interpolated strings `$"…"`, `char`, and `Array<T>`
-17. [Typed nulls, concrete types, and generics](17-no-null-any-generics.md)
+17. [Typed nulls, concrete types, and generics](17-typed-nulls.md): how each type represents absence and how to check it
 18. [Numbers in depth](18-numbers.md): `int8` … `uint64`, hex and binary literals, bit operations, `std:math`
 19. [Structs](19-structs.md): declaring, building, and copying value types
 20. [Files, input, and output](20-files-and-input.md): `std:io`, `std:process`, `std:fs`, `std:path`, and a Brainfuck interpreter

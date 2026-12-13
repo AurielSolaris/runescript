@@ -1,6 +1,7 @@
 # 17. Typed nulls, concrete types, and generics
 
-Every value type has its own null value. Write `int.null`, `string.null`,
+Null is part of each value type. For example, `int.null` is an `int`
+that represents an absent integer. Write `int.null`, `string.null`,
 or `Array<int>.null` to represent absence, and check a value with the
 read-only boolean property `value.isNull`. A declaration such as `int n;`
 starts at `int.null`. Zero, false, an empty string, and an empty array are
@@ -57,8 +58,8 @@ functions, and returning values preserve null and the declared type.
 Operators such as `==` keep their existing type restrictions.
 
 RuneScript uses concrete types for every variable, parameter, and result.
-A bare `null` is an undefined name, and `any` is an unknown type. Write
-functions for the types you need. The built-in `Array<T>` and `Signal<T>`
+Use the type-qualified form `Type.null` for absence and write functions
+for the concrete types they accept. The built-in `Array<T>` and `Signal<T>`
 take a type argument.
 
 Next: [Numbers in depth](18-numbers.md)

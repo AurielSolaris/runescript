@@ -3,7 +3,7 @@
 `use "std:json";` reads and writes [JSON](https://www.json.org/) text. A
 JSON document becomes a `json.Value`: a null, a bool, a number, a string,
 an array, or an object. RuneScript has no catch-all type
-([chapter 17](17-no-null-any-generics.md)), so you look inside a value with
+([chapter 17](17-typed-nulls.md)), so you look inside a value with
 checked functions, `json.asString(v)`, `json.get(v, "name")`, and so on,
 and each one throws an error if the value isn't what you asked for.
 

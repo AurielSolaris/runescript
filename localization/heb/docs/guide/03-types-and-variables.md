@@ -27,7 +27,17 @@ protected int main() {
 
 <div dir="rtl">
 
-משתנה שמוצהר ללא ערך התחלתי מתחיל בערך ה־null של הטיפוס שלו. השתמשו ב־`Type.null` כדי לאפס ערך וב־`value.isNull` כדי לבדוק אם הוא חסר.
+## ערכי null מטופסים
+
+כל טיפוס ערך כולל ערך null. משתנה שמוצהר ללא ערך התחלתי מתחיל
+ב־null של הטיפוס שלו.
+
+- `Type.null` נותן את ערך ה־null של הטיפוס. כדי לסמן מספר שלם כחסר,
+  השימו לו `int.null`. עבור מחרוזת השתמשו ב־`string.null`.
+- `value.isNull` הוא מאפיין `bool` לקריאה בלבד של ערך או ביטוי.
+  לדוגמה, גם `count.isNull` וגם `int.null.isNull` הן בדיקות תקינות.
+
+אפס, `false`, מחרוזת ריקה ומערך ריק הם ערכים קיימים.
 
 </div>
 
@@ -40,7 +50,7 @@ protected int main() {
     count = 0;
     trace(count.isNull, count); // false 0
     count = int.null;
-    trace(count.isNull);        // true
+    trace(count.isNull, int.null.isNull); // true true
     return 0;
 }
 ```

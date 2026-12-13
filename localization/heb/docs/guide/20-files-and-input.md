@@ -231,6 +231,30 @@ protected int main() {
 `io.stream.write(bytes)` כותבת את הבתים לפלט הסטנדרטי ללא שינוי.
 [הדוגמה rcat](../../../../examples/rcat.rsc) משתמשת בממשק הזה.
 
+התוכנית מעתיקה את הקלט הסטנדרטי לפלט הסטנדרטי במקטעים של עד 4,096 בתים.
+הבתים נכתבים ללא שינוי.
+
+</div>
+
+```actionscript
+package main;
+
+use "std:io";
+
+protected int main() {
+    while (true) {
+        Array<uint8> chunk = io.stream.read(4096);
+        if (chunk.length == 0) {
+            break;
+        }
+        io.stream.write(chunk);
+    }
+    return 0;
+}
+```
+
+<div dir="rtl">
+
 ## נתיבים
 
 ב-`std:path` יש את הפונקציות של המודול `path` ב-Node.js, כתובות עבור RuneScript (הן

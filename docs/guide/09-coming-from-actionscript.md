@@ -47,7 +47,7 @@ protected int main() {
 | `*` / missing types allowed | Every variable, parameter, and function is explicitly typed; there is no `any` |
 | `Array`, `Vector.<String>` | `Array<string>`: every element has the declared type |
 | `"n=" + 5` | `"n=" + (string) 5` or `$"n={5}"`: `+` never converts numbers |
-| `null`, `*` | Use `Type.null` for an absent value and `value.isNull` to check it ([chapter 17](17-no-null-any-generics.md)) |
+| `null`, `*` | Use `Type.null` for an absent value and `value.isNull` to check it ([chapter 17](17-typed-nulls.md)) |
 
 ## Stricter integers
 

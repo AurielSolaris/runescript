@@ -21,7 +21,17 @@ protected int main() {
 }
 ```
 
-প্রাথমিক মান ছাড়া ঘোষিত ভেরিয়েবল তার টাইপের null মান দিয়ে শুরু হয়। মান মুছতে `Type.null` এবং মান অনুপস্থিত কি না দেখতে `value.isNull` ব্যবহার করুন।
+## টাইপযুক্ত null
+
+প্রতিটি মানের টাইপে একটি null মান আছে। প্রাথমিক মান ছাড়া ঘোষিত
+ভেরিয়েবল তার টাইপের null মান দিয়ে শুরু হয়।
+
+- `Type.null` সেই টাইপের null মান দেয়। পূর্ণসংখ্যার মান মুছতে
+  `int.null` এবং স্ট্রিংয়ের মান মুছতে `string.null` অ্যাসাইন করুন।
+- `value.isNull` কোনো মান বা এক্সপ্রেশনের শুধু পড়া যায় এমন `bool`
+  প্রপার্টি। যেমন `count.isNull` এবং `int.null.isNull` দুটিই বৈধ পরীক্ষা।
+
+শূন্য, `false`, খালি স্ট্রিং ও খালি অ্যারে উপস্থিত মান।
 
 ```actionscript
 package main;
@@ -32,7 +42,7 @@ protected int main() {
     count = 0;
     trace(count.isNull, count); // false 0
     count = int.null;
-    trace(count.isNull);        // true
+    trace(count.isNull, int.null.isNull); // true true
     return 0;
 }
 ```

@@ -340,7 +340,7 @@ graphics bindings.
 - [Language specification](docs/LANGUAGE_SPEC.md): grammar and rules, with each rule's implementation status
 - [Standard library: std:string](docs/guide/10-std-string.md)
 - [Text and lists: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
-- [Typed nulls, concrete types, and generics](docs/guide/17-no-null-any-generics.md)
+- [Typed nulls, concrete types, and generics](docs/guide/17-typed-nulls.md)
 - [Numbers in depth: widths, literals, bits, std:math](docs/guide/18-numbers.md)
 - [Structs](docs/guide/19-structs.md)
 - [Classes](docs/guide/24-classes.md)
