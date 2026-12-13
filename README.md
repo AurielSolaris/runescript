@@ -83,7 +83,7 @@ protected int main() {
 - Integer overflow and division by zero are reported as runtime errors and
   never wrap silently; intermediate `int`/`uint` results widen exactly, so
   `big * big / big` works ([guide](docs/guide/04-operators.md#overflow-never-wraps-silently))
-- [`std:time`](stdlib/README.md#stdtime) provides timestamps, elapsed time and millisecond sleeps
+- [`std:time`](docs/std-time.md) provides timestamps, elapsed time and millisecond sleeps
 - Files, input, and output on both targets: `std:io` (print without a
   newline, red error and yellow warning lines, standard input), `std:process`
   (arguments, environment), `std:fs` (text and binary files, directories), and `std:path`
@@ -263,6 +263,57 @@ The suite includes:
   translations keep every code block of the English pages.
 
 ## Benchmarks
+
+<h3>Recursive Fibonacci</h3>
+
+<p>All 12 configurations returned <strong>24,157,817</strong> for <code>fibonacci(37)</code>.
+The function returns immediately for <code>n &lt; 2</code> and makes two recursive calls otherwise.
+RuneScript uses an <code>int64</code> result to accommodate Fibonacci numbers through 47.
+Generated JavaScript represents that result with <code>BigInt</code>.</p>
+
+<table>
+  <thead>
+    <tr><th>Language or target</th><th align="right">Mean per call (ms)</th><th align="right">Timed calls</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>C++</td><td align="right">32.6</td><td align="right">62</td></tr>
+    <tr><td>C</td><td align="right">36.1</td><td align="right">56</td></tr>
+    <tr><td>Java</td><td align="right">89.3</td><td align="right">23</td></tr>
+    <tr><td>JavaScript · Bun</td><td align="right">147.7</td><td align="right">14</td></tr>
+    <tr><td>JavaScript · Node</td><td align="right">236.9</td><td align="right">9</td></tr>
+    <tr><td><strong>RS-ASM</strong></td><td align="right">291.5</td><td align="right">7</td></tr>
+    <tr><td>PHP</td><td align="right">1,140.9</td><td align="right">2</td></tr>
+    <tr><td><strong>RS-JS · Node</strong></td><td align="right">1,755.3</td><td align="right">2</td></tr>
+    <tr><td>Python</td><td align="right">2,294.9</td><td align="right">1</td></tr>
+    <tr><td><strong>RS-JS · Bun</strong></td><td align="right">2,825.1</td><td align="right">1</td></tr>
+    <tr><td><strong>RS-VM · Register</strong></td><td align="right">27,904.4</td><td align="right">1</td></tr>
+    <tr><td><strong>RS-VM · Closure</strong></td><td align="right">42,854.0</td><td align="right">1</td></tr>
+  </tbody>
+</table>
+
+<p>Each process ran a one-second warmup and a two-second measurement phase on
+Linux x86-64 with an Intel Core Ultra 7 155H. Calls always finish, so a long
+call can exceed the budget. Single-call entries provide no estimate of timing variability.</p>
+
+<table>
+  <tr>
+    <th width="50%">All languages · 5× slower than real time</th>
+    <th width="50%">RuneScript targets · real time</th>
+  </tr>
+  <tr>
+    <td><a href="bench/fibonacci/All-Languages.mp4"><img src="bench/fibonacci/All-Languages.png" alt="Watch the comparison of all 12 implementations"></a></td>
+    <td><a href="bench/fibonacci/RuneScript.mp4"><img src="bench/fibonacci/RuneScript.png" alt="Watch the five RuneScript configurations"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="bench/fibonacci/All-Languages.mp4">Watch all languages (MP4)</a></td>
+    <td align="center"><a href="bench/fibonacci/RuneScript.mp4">Watch RuneScript targets (MP4)</a></td>
+  </tr>
+</table>
+
+<p>One crossing represents the mean time per call. Both videos are 1920 × 1080 at 30 fps.
+See the <a href="bench/fibonacci/README.md">benchmark instructions</a>,
+<a href="bench/fibonacci/main.rsc">RuneScript source</a> and
+<a href="docs/std-time.md">timing guide</a>.</p>
 
 <h3>Levenshtein distance</h3>
 

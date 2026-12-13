@@ -8,7 +8,7 @@ RuneScript programs through `use "std:<name>";`.
 | `std:string` | v0.1 | [`string.go`](string.go): Go's `strings`, camelCase names, byte offsets |
 | `std:math` | 2026-10-17 | [`math.go`](math.go): Go's `math`, bit-identical on both targets (`internal/fmath`) |
 | `std:io` | 2026-10-17 | [`io.go`](io.go): `print`, `error`, `warn`, standard input; [`utf8.go`](utf8.go) decodes input the WHATWG way |
-| [`std:time`](#stdtime) | 2026-12-14 | [`time.go`](time.go) provides timestamps, elapsed time and sleep |
+| [`std:time`](../docs/std-time.md) | 2026-12-14 | [`time.go`](time.go) provides timestamps, elapsed time and sleep |
 | `std:process` | 2026-10-17 | [`process.go`](process.go): arguments, environment, working directory, platform |
 | `std:fs` | 2026-10-17 | [`fs.go`](fs.go): files and directories, with the same error messages on both targets |
 | `std:path` | 2026-10-17 | [`path.go`](path.go): Node.js's `path` semantics, tested against Node.js |
