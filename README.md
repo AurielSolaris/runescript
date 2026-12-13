@@ -83,7 +83,7 @@ protected int main() {
 - Integer overflow and division by zero are reported as runtime errors and
   never wrap silently; intermediate `int`/`uint` results widen exactly, so
   `big * big / big` works ([guide](docs/guide/04-operators.md#overflow-never-wraps-silently))
-- [`std:time`](docs/std-time.md) provides timestamps, elapsed time and millisecond sleeps
+- [`std:time`](docs/guide/27-std-time.md) provides timestamps, elapsed time and millisecond sleeps
 - Files, input, and output on both targets: `std:io` (print without a
   newline, red error and yellow warning lines, standard input), `std:process`
   (arguments, environment), `std:fs` (text and binary files, directories), and `std:path`
@@ -305,7 +305,7 @@ This table measures the function alone. A02 includes process startup and uses a 
 <p>One crossing represents the mean time per call. Both videos are 1920 × 1080 at 30 fps.
 See the <a href="bench/fibonacci/README.md">benchmark instructions</a>,
 <a href="bench/fibonacci/main.rsc">RuneScript source</a> and
-<a href="docs/std-time.md">timing guide</a>.</p>
+<a href="docs/guide/27-std-time.md">timing guide</a>.</p>
 
 <h3>Levenshtein distance</h3>
 
@@ -548,6 +548,7 @@ graphics bindings.
 - [Guide](docs/guide/README.md): tour of every feature, with examples (all compiled by the tests)
 - [Language specification](docs/LANGUAGE_SPEC.md): grammar and rules, with each rule's implementation status
 - [Standard library: std:string](docs/guide/10-std-string.md)
+- [Measuring time with `std:time`](docs/guide/27-std-time.md) covers timestamps, elapsed time, and sleep.
 - [Text and lists: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
 - [Typed nulls, concrete types, and generics](docs/guide/17-typed-nulls.md)
 - [Numbers in depth: widths, literals, bits, std:math](docs/guide/18-numbers.md)

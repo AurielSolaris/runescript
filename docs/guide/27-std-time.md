@@ -1,4 +1,4 @@
-# Measuring time with `std:time`
+# 27. Measuring time with `std:time`
 
 Import `std:time` to read a timestamp, time a function or pause execution.
 For elapsed seconds, save the result of `time.now()` and pass it to
@@ -64,7 +64,7 @@ protected int main() {
 
 The result is 610. Timing ends before conversion and printing. For repeatable
 comparisons, warm up the function first and record multiple complete calls.
-The [Fibonacci runner](../bench/fibonacci/main.rsc) shows how to accumulate
+The [Fibonacci runner](../../bench/fibonacci/main.rsc) shows how to accumulate
 a time budget and report the mean per call.
 
 ## Runtime differences
