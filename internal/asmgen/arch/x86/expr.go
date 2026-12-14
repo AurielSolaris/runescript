@@ -286,6 +286,12 @@ func (g *generator) convert(e *ir.Convert) {
 		}
 		g.helper("rs_float", "ebx", strconv.Itoa(op), strconv.Itoa(e.To.Bits), "0")
 		g.drop(1)
+	case e.To.Kind == types.Float && t.Kind == types.String:
+		g.constant(uint64(e.To.Bits))
+		g.push()
+		g.pointer(g.literal(e.To.Name, len(e.To.Name)))
+		g.push()
+		g.host(abi.HostParseFloat, 3, g.siteKind(diagnostics.RunConversion, e.Site, "%s", 2))
 	case e.To.Kind == types.Signed && t.Kind == types.String:
 		g.constant(uint64(types.IntBits(e.To)))
 		g.push()

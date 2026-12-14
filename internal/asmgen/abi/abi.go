@@ -49,6 +49,7 @@ const (
 	HostTimeMilli
 	HostTimeSleep
 	HostTimeLast
+	HostParseFloat
 )
 
 var HostFunctions = map[string]int{
@@ -133,5 +134,22 @@ func ErrorKind(code diagnostics.Code) int {
 		return 2
 	default:
 		return 0
+	}
+}
+
+// TraceKind identifies the payload representation passed to rs_trace_value.
+func TraceKind(t *types.Type) int {
+	switch t.Kind {
+	case types.Bool:
+		return -2
+	case types.String:
+		return 0
+	case types.Float:
+		if t.Bits == 32 {
+			return 32
+		}
+		return 64
+	default:
+		return -1
 	}
 }

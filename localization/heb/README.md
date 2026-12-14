@@ -170,6 +170,39 @@ go test ./...
 > כמו ב-Perl, הסיומת היא מוסכמה בלבד: ה-CLI והוראות `use` של קבצים מקבלים כל שם
 > קובץ, כל עוד הקובץ מכיל RuneScript.
 
+## בנייה לקוד מכונה ו־Rune libc
+
+בלינוקס אפשר לבנות קובצי הרצה ל־x86 ול־x86-64. בנייה ל־32 סיביות דורשת SSE2 וקובצי פיתוח של glibc ל־32 סיביות.
+
+</div>
+
+```sh
+runescript build --target native --arch x86 -o rcat32 examples/rcat.rsc
+runescript build --target native --arch x86-64 -o rcat64 examples/rcat.rsc
+runescript build --target asm --arch x86 -o rcat32.asm examples/rcat.rsc
+```
+
+<div dir="rtl">
+
+למדידת ביצועי זיכרון, הקצאה והמרת מספרים, הריצו את הפקודות הבאות.
+
+</div>
+
+```sh
+cc -O2 -march=native -I. bench/libc/memory.c -o /tmp/rs-bench-libc
+taskset -c 2 /tmp/rs-bench-libc 8 32 128 512
+```
+
+<div dir="rtl">
+
+</div>
+
+```sh
+taskset -c 2 sh bench/libc/run.sh
+```
+
+<div dir="rtl">
+
 ## בדיקות
 
 </div>
@@ -256,7 +289,7 @@ internal/
   ir/                  Typed IR, lowering, verification, and shared traversal
   driver/              Source loading, checking, and Go VM execution
   runtime/             Go closure engine, register VM, and reference evaluator
-  asmgen/              NASM emission, native runtime, and linking
+  asmgen/              x86 and x86-64 NASM backends, native runtime, and linking
   jsbuild/             Source-to-JavaScript build orchestration
   jsgen/               JS emission, reachability, runtime linking, source maps, and CSS
   jshost/              Host-neutral JavaScript adapters
@@ -270,6 +303,7 @@ internal/
   fmath/               Floating-point math shared by the Go and JS targets
   diagnostics/         Error and warning codes, positions, and formatting
   term/                Terminal detection and color support
+libc/                  Embedded memory, decimal and platform I/O helpers
 stdlib/                Go-native standard library, graphics, and widgets
 examples/              CLI programs, web templates, multi-page site, and games
 editors/               VS Code, Vim and Neovim, and Emacs integrations

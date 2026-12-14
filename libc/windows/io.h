@@ -1,13 +1,14 @@
 #pragma once
 #include <windows.h>
 #include <errno.h>
-#include <stdlib.h>
+#include "../alloc.h"
 #include <stdint.h>
 
 typedef HANDLE rune_file;
 #define RUNE_INVALID INVALID_HANDLE_VALUE
 #define RUNE_STDIN GetStdHandle(STD_INPUT_HANDLE)
 #define RUNE_STDOUT GetStdHandle(STD_OUTPUT_HANDLE)
+#define RUNE_STDERR GetStdHandle(STD_ERROR_HANDLE)
 
 static inline int rune_io_error(DWORD code) {
     switch (code) {
@@ -28,20 +29,20 @@ static inline rune_file rune_open_read(const char *path) {
         errno = EINVAL;
         return RUNE_INVALID;
     }
-    WCHAR *wide = malloc((size_t)n * sizeof(*wide));
+    WCHAR *wide = rune_malloc((size_t)n * sizeof(*wide));
     if (!wide) {
         errno = ENOMEM;
         return RUNE_INVALID;
     }
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, n)) {
-        free(wide);
+        rune_free(wide);
         errno = EINVAL;
         return RUNE_INVALID;
     }
     HANDLE h = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     DWORD error = GetLastError();
-    free(wide);
+    rune_free(wide);
     if (h == RUNE_INVALID)
         rune_io_error(error);
     return h;

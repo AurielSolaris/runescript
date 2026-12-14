@@ -52,7 +52,7 @@ nasm -f elf32 -o rcat32.o rcat32.asm
 cc -I. -m32 -march=i686 -msse2 -mfpmath=sse -ffp-contract=off -O2 -fno-strict-aliasing -o rcat32 rcat32.o internal/asmgen/target/native_runtime.c
 ```
 
-All 32-bit programs use the C runtime. For a non-default 64-bit profile,
+All 32-bit programs and programs that call `trace` use the C runtime. For a non-default 64-bit profile,
 add the matching `-march=` option to the manual C command.
 Generated files that require the C runtime carry a comment naming
 `native_runtime.c`. Assembly without that marker can be linked with just
@@ -65,6 +65,11 @@ The backend verifies the same typed IR used by the other targets. Checked
 signed arithmetic and conversions retain overflow, divide-by-zero, and
 range diagnostics. Native execution also retains bounds checks, null
 checks for supported nullable types, and the RuneScript call-depth limit.
+
+Both backends use Rune libc for decimal string casts to `float32` and
+`float64`. The decimal separator is always a period. The parser rounds
+to binary64 first, then to binary32 for `float32`. Invalid input raises
+a `TypeError`. JSON conversion rejects nonfinite results.
 
 The current subset includes signed integers, unsigned integers up to 32 bits,
 `float32` and `float64`, booleans, strings, function values, struct field

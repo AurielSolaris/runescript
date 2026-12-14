@@ -50,23 +50,11 @@ func (g *generator) trace(e *ir.Trace) {
 	}
 	for i, arg := range e.Args {
 		t := arg.Type()
-		kind := -1
-		switch t.Kind {
-		case types.Bool:
-			kind = -2
-		case types.String:
-			kind = 0
-		case types.Float:
-			kind = 64
-			if t.Bits == 32 {
-				kind = 32
-			}
-		default:
-			if !abi.Scalar(t) {
-				g.unsupported("trace argument type %s", t)
-				return
-			}
+		if !abi.Scalar(t) && t.Kind != types.String {
+			g.unsupported("trace argument type %s", t)
+			return
 		}
+		kind := abi.TraceKind(t)
 		sep := 32
 		if i == len(e.Args)-1 {
 			sep = 10

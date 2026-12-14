@@ -126,6 +126,11 @@ func (g *generator) convert(e *ir.Convert) {
 		g.floatResult(e.To.Bits)
 		return
 	}
+	if e.To.Kind == types.Float && e.X.Type().Kind == types.String {
+		site := g.faultFormatKind(diagnostics.RunConversion, e.Site, "%s", 2)
+		g.hostCall(abi.HostParseFloat, []ir.Expr{e.X, &ir.IntConst{T: types.Int, Value: int64(e.To.Bits)}, &ir.StringConst{Value: e.To.Name}}, &site)
+		return
+	}
 	if e.To.Kind == types.Signed && e.X.Type().Kind == types.String {
 		site := g.faultFormat(diagnostics.RunConversion, e.Site, "%s")
 		g.hostCall(abi.HostParseSigned, []ir.Expr{e.X,

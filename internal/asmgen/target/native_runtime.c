@@ -41,7 +41,7 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        READ_FILE, WRITE, CLOSE, INDEX, PARSE_SIGNED, ARRAY_NEW, ARRAY_PUSH, ARRAY_SET,
        STRING_LEN, RUNE_COUNT, STRING_INDEX, STRING_LAST_INDEX, STRING_COUNT, STRING_SUFFIX,
        STRING_FIELDS, STRING_JOIN, STRING_REPLACE, STRING_SLICE, FORMAT_VALUE, JSON_PARSE, JSON_STRINGIFY, JSON_LENGTH, JSON_ITEMS,
-       JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL, TIME_NOW, TIME_NANO, TIME_MILLI, TIME_SLEEP, TIME_LAST };
+       JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL, TIME_NOW, TIME_NANO, TIME_MILLI, TIME_SLEEP, TIME_LAST, PARSE_FLOAT };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -64,15 +64,27 @@ static int process_argc;
 static char **process_argv;
 Error *rs_pending;
 
+static void write_bytes(rune_file fd, const void *data, size_t length) {
+    const unsigned char *p = data;
+    while (length) {
+        ssize_t n = rune_write(fd, p, length);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return;
+        p += n;
+        length -= n;
+    }
+}
+
 static void no_memory(void) {
-    fputs("runescript: native runtime out of memory\n", stderr);
+    static const char message[] = "runescript: native runtime out of memory\n";
+    write_bytes(RUNE_STDERR, message, sizeof(message) - 1);
     exit(1);
 }
 
 static void *allocate(size_t size, size_t pointers, size_t offset) {
     if (size > SIZE_MAX - sizeof(Block) || live_bytes > SIZE_MAX - size)
         no_memory();
-    Block *block = malloc(sizeof(Block) + size);
+    Block *block = rune_malloc(sizeof(Block) + size);
     if (!block)
         no_memory();
     *block = (Block){.next = blocks, .size = size, .pointers = pointers,
@@ -115,7 +127,7 @@ static void collect(uintptr_t *stack) {
     size_t count = 0;
     for (Block *b = blocks; b; b = b->next)
         count++;
-    Block **index = malloc(count * sizeof(*index));
+    Block **index = rune_malloc(count * sizeof(*index));
     if (!index)
         no_memory();
     size_t i = 0;
@@ -129,7 +141,7 @@ static void collect(uintptr_t *stack) {
     for (Block *block = blocks; block; block = block->next)
         if (block->reader && ((Reader *)block->data)->fd != RUNE_INVALID)
             mark((uintptr_t)block->data, index, count);
-    free(index);
+    rune_free(index);
 
     Block **link = &blocks;
     while (*link) {
@@ -140,7 +152,7 @@ static void collect(uintptr_t *stack) {
         } else {
             live_bytes -= block->size;
             *link = block->next;
-            free(block);
+            rune_free(block);
         }
     }
     collect_at = live_bytes > (SIZE_MAX - (2 << 20)) / 2
@@ -161,7 +173,6 @@ void rs_init(int argc, char **argv, uintptr_t *top) {
     process_argv = argv + 1;
     stack_top = top;
     signal(SIGPIPE, SIG_IGN);
-    setvbuf(stdout, NULL, _IONBF, 0);
 }
 
 static Bytes *bytes(size_t length) {
@@ -188,83 +199,79 @@ static Error *error_from_report(const Site *site, const char *report, size_t len
     return error;
 }
 
-Error *rs_make_fault(const Site *site, uintptr_t *stack, long a, long b, const char *c) {
-    collect(stack);
-    int size = snprintf(NULL, 0, site->format, a, b, c);
-    if (size < 0)
-        no_memory();
-    char *report = malloc((size_t)size + 1);
-    if (!report)
-        no_memory();
-    snprintf(report, (size_t)size + 1, site->format, a, b, c);
-    Error *error = error_from_report(site, report, (size_t)size);
-    free(report);
+// Site formats come only from the compiler. Keep the string argument a
+// byte span so an embedded NUL cannot truncate a conversion diagnostic.
+static Error *render_fault(const Site *site, int64_t a, int64_t b,
+                           const char *before, const void *data, size_t length, const char *after) {
+    rune_buffer out = {0};
+    const char *p = site->format;
+    unsigned integers = 0;
+    while (*p) {
+        const char *start = p;
+        while (*p && *p != '%') p++;
+        if (!rune_append(&out, start, (size_t)(p-start))) no_memory();
+        if (!*p) break;
+        p++;
+        if (*p == '%') {
+            if (!rune_append(&out, p++, 1)) no_memory();
+        } else if (*p == 's') {
+            p++;
+            if (!rune_append_text(&out, before) ||
+                !rune_append(&out, data, length == SIZE_MAX ? rune_strlen(data) : length) ||
+                !rune_append_text(&out, after)) no_memory();
+        } else {
+            if (*p != 'l') abort();
+            p++;
+            if (*p == 'l') p++;
+            if (*p++ != 'd' || integers >= 2) abort();
+            char text[RUNE_NUMBER_CAP];
+            size_t n = rune_format_i64(text, integers++ ? b : a);
+            if (!rune_append(&out, text, n)) no_memory();
+        }
+    }
+    Error *error = error_from_report(site, out.data, out.length);
+    rune_free(out.data);
     return error;
 }
 
+Error *rs_make_fault(const Site *site, uintptr_t *stack, long a, long b, const char *c) {
+    collect(stack);
+    return render_fault(site, a, b, "", c, SIZE_MAX, "");
+}
+
 _Noreturn void rs_uncaught(Error *error) {
-    fwrite(error->diagnostic->data, 1, error->diagnostic->size, stderr);
+    write_bytes(RUNE_STDERR, error->diagnostic->data, error->diagnostic->size);
     exit(1);
 }
 
 static uintptr_t fail(const Site *site, const char *message) {
-    char *report;
-    int length = asprintf(&report, site->format, message);
-    if (length < 0)
-        no_memory();
-    rs_pending = error_from_report(site, report, (size_t)length);
-    free(report);
+    rs_pending = render_fault(site, 0, 0, "", message, SIZE_MAX, "");
     return 0;
 }
 
 static uintptr_t fail_bytes(const Site *site, const char *before, Bytes *value, const char *after) {
-    char *report;
-    int length = asprintf(&report, site->format, "\001");
-    if (length < 0)
-        no_memory();
-    // Insert the exact RuneScript bytes, including any embedded NUL.
-    const char *slot = rune_strchr(report + site->message_offset, '\001');
-    size_t prefix = (size_t)(slot - report);
-    size_t before_length = rune_strlen(before), after_length = rune_strlen(after);
-    size_t total = (size_t)length - 1 + before_length + value->size + after_length;
-    Bytes *binary = bytes(total);
-    unsigned char *at = binary->data;
-    rune_memcpy(at, report, prefix);
-    at += prefix;
-    rune_memcpy(at, before, before_length);
-    at += before_length;
-    rune_memcpy(at, value->data, value->size);
-    at += value->size;
-    rune_memcpy(at, after, after_length);
-    at += after_length;
-    rune_memcpy(at, slot + 1, (size_t)length - prefix - 1);
-    rs_pending = error_from_report(site, (const char *)binary->data, total);
-    free(report);
+    rs_pending = render_fault(site, 0, 0, before, value->data, value->size, after);
     return 0;
 }
 
 static uintptr_t file_error(const Site *site, const char *op, Bytes *path, int err) {
-    char *message;
     const char *reason = strerror(err);
-    int first = reason[0];
+    char first = reason[0];
     if (first >= 'A' && first <= 'Z')
         first += 'a' - 'A';
-    if (asprintf(&message, "cannot %s %s: %c%s", op, path->data, first, reason + 1) < 0)
-        no_memory();
-    uintptr_t result = fail(site, message);
-    free(message);
+    rune_buffer message = {0};
+    if (!rune_append_text(&message, "cannot ") || !rune_append_text(&message, op) ||
+        !rune_append_text(&message, " ") || !rune_append(&message, path->data, path->size) ||
+        !rune_append_text(&message, ": ") || !rune_append(&message, &first, 1) ||
+        !rune_append_text(&message, reason+1)) no_memory();
+    uintptr_t result = fail(site, message.data);
+    rune_free(message.data);
     return result;
 }
 
 static uintptr_t read_chunk(const Site *site, Reader *reader, int64_t limit) {
-    if (reader && reader->fd == RUNE_INVALID) {
-        char *message;
-        if (asprintf(&message, "cannot read %s: reader is closed", reader->path->data) < 0)
-            no_memory();
-        uintptr_t result = fail(site, message);
-        free(message);
-        return result;
-    }
+    if (reader && reader->fd == RUNE_INVALID)
+        return fail_bytes(site, "cannot read ", reader->path, ": reader is closed");
     if (limit <= 0)
         return fail(site, "byte count must be positive");
     // Stream reads are allowed to return any available nonempty chunk
@@ -491,28 +498,17 @@ static Bytes *string_replace(Bytes *text, Bytes *needle, Bytes *replacement) {
     return result;
 }
 
-static void trace_float(FILE *out, double value, int bits);
-
 static Bytes *format_value(Slot value, int kind) {
-    char *text = NULL;
-    size_t length = 0;
-    FILE *out = open_memstream(&text, &length);
-    if (!out)
-        no_memory();
+    char text[RUNE_NUMBER_CAP];
+    size_t length;
     if (kind == 1)
-        fputs(value ? "true" : "false", out);
+        length = rune_format_text(text, value ? "true" : "false");
     else if (kind == 0)
-        fprintf(out, "%lld", (long long)value);
-    else {
-        double number;
-        rune_memcpy(&number, &value, sizeof(number));
-        trace_float(out, number, kind);
-    }
-    if (fclose(out))
-        no_memory();
-    Bytes *result = copy_bytes(text, length);
-    free(text);
-    return result;
+        length = rune_format_i64(text, (int64_t)value);
+    else
+        length = rune_format_float(text, rune_from_bits(value), kind);
+    if (length >= sizeof(text)) abort();
+    return copy_bytes(text, length);
 }
 
 #include "native_json.h"
@@ -576,8 +572,8 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     case PREFIX:
         return a->size >= b->size && rune_memcmp(a->data, b->data, b->size) == 0;
     case IO_ERROR:
-        fwrite(a->data, 1, a->size, stderr);
-        fputc('\n', stderr);
+        write_bytes(RUNE_STDERR, a->data, a->size);
+        write_bytes(RUNE_STDERR, "\n", 1);
         return 0;
     case OPEN: {
         rune_file fd;
@@ -622,6 +618,19 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
         if (fd != RUNE_INVALID && rune_close(fd) < 0)
             return file_error(site, "close", reader->path, errno);
         return 0;
+    }
+    case PARSE_FLOAT: {
+        double number;
+        if (rune_parse_f64(a->data, a->size, &number) != RUNE_OK) {
+            Bytes *name = (Bytes *)(uintptr_t)stack[0];
+            char suffix[64];
+            snprintf(suffix, sizeof(suffix), "\" to '%s': not a number", name->data);
+            return fail_bytes(site, "cannot convert \"", a, suffix);
+        }
+        if (second == 32) number = (float)number;
+        Slot raw;
+        rune_memcpy(&raw, &number, sizeof(raw));
+        return raw;
     }
     case PARSE_SIGNED:
         return parse_signed(site, a, (unsigned)second, (Bytes *)(uintptr_t)stack[0]);
@@ -708,96 +717,29 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     abort();
 }
 
-// For each precision, the correctly rounded decimal is the closest
-// candidate. If it misses the rounding interval, at most one neighbour
-// can be inside that interval.
-static void trace_float(FILE *out, double value, int bits) {
-    if (value != value) {
-        fputs("NaN", out);
-        return;
-    }
-    if (value > __DBL_MAX__ || value < -__DBL_MAX__) {
-        fputs(value < 0 ? "-Infinity" : "Infinity", out);
-        return;
-    }
-    if (value == 0) {
-        fputc('0', out);
-        return;
-    }
-    if (value < 0) {
-        fputc('-', out);
-        value = -value;
-    }
-    char candidate[48], digits[24];
-    int n = 0, length = 0;
-    static const int adjustments[] = {0, -1, 1};
-    for (int precision = 1; precision <= (bits == 32 ? 9 : 17); precision++) {
-        snprintf(candidate, sizeof(candidate), "%.*e", precision - 1, value);
-        char *exponent = rune_strchr(candidate, 'e');
-        int64_t power;
-        if (rune_parse_i64((unsigned char *)exponent + 1, rune_strlen(exponent + 1), &power) != RUNE_OK)
-            abort();
-        int scale = (int)power - precision + 1;
-        long long mantissa = 0;
-        for (const char *p = candidate; p < exponent; p++)
-            if (*p != '.')
-                mantissa = mantissa * 10 + *p - '0';
-        for (size_t i = 0; i < sizeof(adjustments) / sizeof(adjustments[0]); i++) {
-            long long adjusted = mantissa + adjustments[i];
-            if (adjusted <= 0)
-                continue;
-            snprintf(candidate, sizeof(candidate), "%llde%d", adjusted, scale);
-            double parsed = strtod(candidate, NULL);
-            if (bits == 32)
-                parsed = (double)(float)parsed;
-            if (parsed == value) {
-                length = snprintf(digits, sizeof(digits), "%lld", adjusted);
-                n = length + scale;
-                while (length > 1 && digits[length - 1] == '0')
-                    length--;
-                goto print;
-            }
+// Keep short traces to one write per value, separator included. Strings
+// are explicit byte spans and can contain embedded NULs.
+void rs_trace_value(int kind, Slot payload, int separator) {
+    char text[RUNE_NUMBER_CAP + 1];
+    size_t length = 0;
+    if (kind == 0 && payload) {
+        Bytes *s = (Bytes *)(uintptr_t)payload;
+        if (s->size > RUNE_NUMBER_CAP)
+            write_bytes(RUNE_STDOUT, s->data, s->size);
+        else {
+            length = s->size;
+            rune_memcpy(text, s->data, length);
         }
+    } else if (kind == -1) {
+        length = rune_format_i64(text, (int64_t)payload);
+    } else if (kind == -2 || kind == 0) {
+        length = rune_format_text(text, kind == 0 || payload == (Slot)INT64_MIN
+                                 ? "null" : payload ? "true" : "false");
+    } else if (kind > 0) {
+        length = rune_format_float(text, rune_from_bits(payload), kind);
     }
-    abort();
-print:
-    if (0 < n && n <= 21) {
-        int leading = n < length ? n : length;
-        fwrite(digits, 1, (size_t)leading, out);
-        for (int i = length; i < n; i++)
-            fputc('0', out);
-        if (n < length) {
-            fputc('.', out);
-            fwrite(digits + n, 1, (size_t)(length - n), out);
-        }
-    } else if (-6 < n && n <= 0) {
-        fputs("0.", out);
-        for (int i = 0; i < -n; i++)
-            fputc('0', out);
-        fwrite(digits, 1, (size_t)length, out);
-    } else {
-        fputc(digits[0], out);
-        if (length > 1) {
-            fputc('.', out);
-            fwrite(digits + 1, 1, (size_t)(length - 1), out);
-        }
-        fprintf(out, "e%+d", n - 1);
-    }
-}
-
-void rs_trace_value(int bits, Slot payload, int separator) {
-    if (bits == 0) {
-        Bytes *string = (Bytes *)(uintptr_t)payload;
-        if (string)
-            fwrite(string->data, 1, string->size, stdout);
-        else
-            fputs("null", stdout);
-    } else {
-        double value;
-        rune_memcpy(&value, &payload, sizeof(value));
-        trace_float(stdout, value, bits);
-    }
-    fputc(separator, stdout);
+    text[length++] = (char)separator;
+    write_bytes(RUNE_STDOUT, text, length);
 }
 
 #if defined(__i386__)

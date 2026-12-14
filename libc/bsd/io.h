@@ -8,6 +8,7 @@ typedef int rune_file;
 #define RUNE_INVALID (-1)
 #define RUNE_STDIN STDIN_FILENO
 #define RUNE_STDOUT STDOUT_FILENO
+#define RUNE_STDERR STDERR_FILENO
 
 static inline rune_file rune_open_read(const char *path) {
     return open(path, O_RDONLY | O_CLOEXEC);

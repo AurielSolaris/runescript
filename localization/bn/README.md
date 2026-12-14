@@ -155,6 +155,27 @@ go test ./...
 > `.rsm` ফাইল। Perl-এর মতো, এক্সটেনশন কেবল একটি প্রথা: CLI এবং ফাইল `use` যেকোনো
 > নামের ফাইল গ্রহণ করে, যদি ফাইলটিতে RuneScript থাকে।
 
+## নেটিভ বিল্ড ও Rune libc
+
+লিনাক্সে ৩২-বিট x86 এবং ৬৪-বিট x86-64 এক্সিকিউটেবল তৈরি করা যায়। ৩২-বিট বিল্ডের জন্য SSE2 এবং ৩২-বিট glibc ডেভেলপমেন্ট ফাইল লাগবে।
+
+```sh
+runescript build --target native --arch x86 -o rcat32 examples/rcat.rsc
+runescript build --target native --arch x86-64 -o rcat64 examples/rcat.rsc
+runescript build --target asm --arch x86 -o rcat32.asm examples/rcat.rsc
+```
+
+মেমরি, অ্যালোকেশন ও সংখ্যা রূপান্তরের বেঞ্চমার্ক চালাতে নিচের কমান্ড ব্যবহার করুন।
+
+```sh
+cc -O2 -march=native -I. bench/libc/memory.c -o /tmp/rs-bench-libc
+taskset -c 2 /tmp/rs-bench-libc 8 32 128 512
+```
+
+```sh
+taskset -c 2 sh bench/libc/run.sh
+```
+
 ## টেস্ট
 
 ```sh
@@ -237,7 +258,7 @@ internal/
   ir/                  Typed IR, lowering, verification, and shared traversal
   driver/              Source loading, checking, and Go VM execution
   runtime/             Go closure engine, register VM, and reference evaluator
-  asmgen/              NASM emission, native runtime, and linking
+  asmgen/              x86 and x86-64 NASM backends, native runtime, and linking
   jsbuild/             Source-to-JavaScript build orchestration
   jsgen/               JS emission, reachability, runtime linking, source maps, and CSS
   jshost/              Host-neutral JavaScript adapters
@@ -251,6 +272,7 @@ internal/
   fmath/               Floating-point math shared by the Go and JS targets
   diagnostics/         Error and warning codes, positions, and formatting
   term/                Terminal detection and color support
+libc/                  Embedded memory, decimal and platform I/O helpers
 stdlib/                Go-native standard library, graphics, and widgets
 examples/              CLI programs, web templates, multi-page site, and games
 editors/               VS Code, Vim and Neovim, and Emacs integrations

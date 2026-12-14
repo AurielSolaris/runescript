@@ -271,6 +271,26 @@ protected int main() {
     trace(keys[0], keys[51], keys[99]);
     return 0;
 }`},
+		{"locale independent float parsing and shortest formatting", `use "std:json";
+protected int main() {
+    string pi = "3.141592653589793";
+    float64 x = (float64) pi;
+    trace(x, (float32) pi, (string) x, (float64) "1.20e-7");
+    trace((float64) "5e-324", (float64) "1.7976931348623157e+308", (float64) "1e999", (float64) "NaN");
+    trace(json.asFloat(json.parse("6.02e23")));
+    try { trace((float32) "1,5"); } catch (TypeError e) {trace(e.message);}
+    return 0;
+}
+`},
+		{"argument formatting preserves embedded NUL and integer limits", `protected int main() {
+    trace();
+    int64 min = -9223372036854775808;
+    int64 max = 9223372036854775807;
+    trace("x\0y", min, true, false, max);
+    trace((string) min, (string) max);
+    try { trace((float64) "a\0b"); } catch (TypeError e) {trace(e.message);}
+    return 0;
+}`},
 		{"call depth", `public int recurse(int n) { return recurse(n + 1); }
 protected int main() { return recurse(0); }`},
 	} {

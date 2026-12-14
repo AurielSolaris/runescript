@@ -44,7 +44,8 @@ protected int main() {
 NASM backends and an embedded [Rune libc](libc/README.md). The library
 has Linux, Windows and BSD adapters across six CPU profiles. Native
 RuneScript executables currently target Linux. See the [new memory
-benchmark](#rune-libc-memory-benchmark).
+benchmark](#rune-libc-memory-benchmark) and the [allocator and number
+conversion benchmarks](#rune-libc-allocation-and-number-conversion).
 
 **Works now**, and is covered by tests:
 
@@ -238,8 +239,10 @@ fallbacks for larger buffers. The compiler embeds the runtime sources.
 See the [native compilation guide](docs/guide/26-native-compilation.md)
 for manual linking and current limitations.
 
-On the Linux x86-64 benchmark machine, `nm -u` on the runtime object
-showed 30 undefined symbols, down from 40 before the port. This counts
+The runtime now uses Rune libc for pooled allocation, integer and
+floating-point output, and locale-independent decimal input. On the Linux
+x86-64 test machine, `nm -u` on the runtime object showed 16 undefined
+symbols, down from 30 in the first port and 40 before it. This counts
 runtime object references only. The executable still links glibc.
 
 The native backend covers the existing benchmark suite and `rcat.rsc`.
@@ -264,10 +267,10 @@ million operations per case, rotating the order.
 
 | Bytes | Copy | Compare | Search |
 |---:|---:|---:|---:|
-| 8 | 0.95 / 1.41 | 2.16 / 1.64 | 1.59 / 1.48 |
-| 32 | 1.37 / 2.02 | 1.48 / 2.40 | 1.03 / 1.76 |
-| 128 | 2.66 / 2.44 | 3.34 / 3.15 | 2.35 / 4.14 |
-| 512 | 6.82 / 6.55 | 9.93 / 9.42 | 8.66 / 8.62 |
+| 8 | 1.11 / 1.43 | 2.30 / 1.69 | 1.67 / 1.53 |
+| 32 | 0.95 / 1.55 | 1.19 / 1.95 | 0.85 / 1.34 |
+| 128 | 2.13 / 1.94 | 3.17 / 2.84 | 1.91 / 3.50 |
+| 512 | 5.63 / 5.36 | 9.13 / 8.81 | 7.71 / 8.01 |
 
 Measured on Linux x86-64, Intel Core Ultra 7 155H, GCC 16.2.1 and glibc
 2.44. Rune libc was faster across all three 32-byte cases here. The
@@ -278,6 +281,33 @@ on the workload.
 ```sh
 cc -O2 -march=native -I. bench/libc/memory.c -o /tmp/rs-bench-libc
 taskset -c 2 /tmp/rs-bench-libc 8 32 128 512
+```
+
+### Rune libc allocation and number conversion
+
+The [runtime benchmark](bench/libc/runtime.cpp) compares Rune libc with
+C++ and Rust through the same C ABI. Each lane sees the same 1,024 inputs.
+The harness verifies formatted integers and floating-point round trips,
+then rotates the order after each sample. Lower is faster.
+
+| Operation, ns/op | Rune libc | C++ | Rust |
+|---|---:|---:|---:|
+| Allocate and free 16–512 bytes | **7.49** | 8.01 | 8.43 |
+| Format int64 | **11.70** | 16.45 | 21.13 |
+| Format short decimals | **20.23** | 44.36 | 78.98 |
+| Parse short decimals | **8.64** | 16.08 | 19.01 |
+| Format mixed float64 values | **22.27** | 35.52 | 91.78 |
+| Parse mixed float64 values | **13.59** | 20.20 | 17.06 |
+| Parse scientific notation across the float64 range | 35.02 | **19.47** | 21.34 |
+
+These are medians across three processes on the same Linux x86-64
+machine, using GCC/G++ 16.2.1 and rustc 1.100.1. Rune libc's pool is
+single-threaded. Allocation timings exclude garbage collection.
+C++ and Rust both led on full-range parsing. See the [inputs, methods
+and raw results](bench/libc/README.md). To reproduce one run, use
+
+```sh
+taskset -c 2 sh bench/libc/run.sh
 ```
 
 ## Tests

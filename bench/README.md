@@ -104,6 +104,10 @@ prints its expected output on the VM, JavaScript, and NASM targets at the
 `test` size when the corresponding toolchain is installed, and
 every diagnostics case is rejected on the right line.
 
+## Rune libc benchmarks
+
+The [native runtime benchmarks](libc/README.md) compare memory operations with system libc and allocation, formatting and parsing with C++ and Rust.
+
 ## rcat benchmark
 
 `go run ./bench/rsbench rcat` compares the [RuneScript utility](../examples/rcat.rsc) with GNU `cat`.

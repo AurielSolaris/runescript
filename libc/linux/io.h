@@ -8,6 +8,7 @@ typedef int rune_file;
 #define RUNE_INVALID (-1)
 #define RUNE_STDIN STDIN_FILENO
 #define RUNE_STDOUT STDOUT_FILENO
+#define RUNE_STDERR STDERR_FILENO
 
 // Kernel returns -errno. Keep interruption and short I/O visible to callers.
 static inline long rune_syscall3(long nr, long a, long b, long c) {

@@ -2,8 +2,8 @@
 
 Include `rune.h` to use the compiler's embedded C helpers. The C target
 selects one OS adapter at compile time. Each adapter uses the same memory
-and checked decimal routines. Rune libc still relies on the system for
-allocation, formatted streams, floating-point parsing and other services.
+and checked decimal routines. The native runtime still uses system
+services for diagnostics, sorting, file metadata and other operations.
 
 | Target | I/O and sleep | Verification |
 |---|---|---|
@@ -36,3 +36,45 @@ accepts the entire signed 64-bit range.
 
 See the [matrix test instructions](testdata/README.md) and the
 [memory benchmark](../bench/libc/memory.c).
+
+## Allocation
+
+The single-threaded native runtime calls `rune_malloc`, `rune_calloc`,
+`rune_realloc` and `rune_free`. A 16-byte allocation header records its
+slab and requested length. Nine size classes cover total sizes from 32
+through 8,192 bytes. The allocator keeps at most one empty 64 KiB slab
+per class. Larger allocations have dedicated mappings. Allocation failure
+returns NULL and preserves any original allocation passed to realloc.
+Reallocating an existing allocation to zero releases it. The runtime's
+garbage collector still determines object liveness. Never mix these
+pointers with the system allocator.
+
+Linux uses anonymous read/write mappings through the kernel ABI.
+BSD uses [mmap](https://man.netbsd.org/mmap.2) and munmap. Windows uses
+[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)
+and [VirtualFree](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree).
+A CRT-free Windows build could still import Win32 system libraries.
+This adapter still uses CRT error reporting and may depend on compiler
+or system memory helpers. No freestanding Windows executable is shipped.
+
+## Numeric conversions
+
+Integer formatting emits pairs of decimal digits. Short binary64 formatting
+uses a fixed-width interval calculation when it can prove the shortest
+round trip. The general path uses exact integer distances to adjacent
+rounding boundaries. Float32 formatting accounts for parsing through
+binary64 before narrowing. Strings and JSON output use length-delimited
+buffers and preserve embedded zero bytes.
+
+`rune_parse_f64` takes an explicit byte span and accepts the VM's ASCII
+grammar without consulting a locale. The short path uses exactly
+representable operands. On x86-64 a wider path brackets decimal powers
+with two exact bounds and accepts a result only if both bounds round
+identically. Regenerate the table with `python3 libc/testdata/powers.py`.
+The exact fallback retains 800 significant digits and tracks any remaining
+nonzero tail for ties. The JSON parser separately rejects nonfinite results.
+
+The implementation was informed by [Rust's number conversion code](https://github.com/rust-lang/rust/tree/main/library/core/src/num/imp),
+[libc++ pool resources](https://github.com/llvm/llvm-project/blob/main/libcxx/src/memory_resource.cpp)
+and [C++ integer conversion](https://github.com/llvm/llvm-project/blob/main/libcxx/include/__charconv/to_chars_integral.h).
+See the [allocation and conversion benchmarks](../bench/libc/README.md).

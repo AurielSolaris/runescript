@@ -54,22 +54,19 @@ Slot rs_integer(const Slot *stack, int op, int width, const Site *site) {
     if (op) {
         if (!overflow && fits(value,width)) return value;
         if (!overflow)
-            snprintf(exact, sizeof(exact), "%lld", value);
+            rune_format_i64(exact, value);
         else if (op == '*')
             exact_product(exact, a, b);
         else if (op == '/')
-            strcpy(exact, "9223372036854775808");
+            rune_format_text(exact, "9223372036854775808");
         else if ((uint64_t)value == 0)
-            strcpy(exact, "-18446744073709551616");
-        else
-            snprintf(exact, sizeof(exact), "%s%llu", a < 0 ? "-" : "",
-                     a < 0 ? 0ULL - (unsigned long long)value : (unsigned long long)value);
+            rune_format_text(exact, "-18446744073709551616");
+        else {
+            if (a < 0) exact[0] = '-';
+            rune_format_u64(exact + (a < 0), a < 0 ? 0 - (uint64_t)value : (uint64_t)value);
+        }
     }
-    char *report;
-    int n = op ? asprintf(&report, site->format, a, b, exact) : asprintf(&report, site->format, b);
-    if (n < 0) no_memory();
-    rs_pending = error_from_report(site, report, n);
-    free(report);
+    rs_pending = render_fault(site, op ? a : b, b, "", op ? exact : "", SIZE_MAX, "");
     return 0;
 }
 
@@ -96,13 +93,7 @@ Slot rs_float(const Slot *stack, int op, int width, int unused) {
 
 void rs_print(const Slot *slot, int kind, int separator, int unused) {
     (void)unused;
-    if (kind == -1) printf("%lld", (long long)*slot);
-    else if (kind == -2) fputs(*slot == (Slot)INT64_MIN ? "null" : *slot ? "true" : "false", stdout);
-    else if (kind != -3) {
-        rs_trace_value(kind, *slot, separator);
-        return;
-    }
-    fputc(separator, stdout);
+    rs_trace_value(kind, kind == -3 ? 0 : *slot, separator);
 }
 
 void rs_fail32(const Site *site, const char *message, int fatal, int unused) {

@@ -258,25 +258,31 @@ static JSON *json_value(JSONParser *p) {
 }
 
 static JSON *json_parse(const Site *site, Bytes *input) {
-    JSONParser *parser = calloc(1, sizeof(*parser));
+    JSONParser *parser = rune_calloc(1, sizeof(*parser));
     if (!parser)
         no_memory();
     parser->input = input;
     parser->site = site;
     if (setjmp(parser->failure)) {
-        free(parser);
+        rune_free(parser);
         return NULL;
     }
     JSON *value = json_value(parser);
     json_space(parser);
     if (parser->pos != input->size)
         json_unexpected(parser);
-    free(parser);
+    rune_free(parser);
     return value;
 }
 
-static void json_quote(FILE *out, Bytes *text) {
-    fputc('"', out);
+static void json_bytes(rune_buffer *out, const void *src, size_t n) {
+    if (!rune_append(out, src, n)) no_memory();
+}
+static void json_byte(rune_buffer *out, char value) { json_bytes(out, &value, 1); }
+static void json_text(rune_buffer *out, const char *s) { json_bytes(out, s, rune_strlen(s)); }
+
+static void json_quote(rune_buffer *out, Bytes *text) {
+    json_byte(out, '"');
     for (size_t i = 0; i < text->size;) {
         int c = text->data[i];
         const char *escape = NULL;
@@ -290,44 +296,46 @@ static void json_quote(FILE *out, Bytes *text) {
         case '\t': escape = "\\t"; break;
         }
         if (escape) {
-            fputs(escape, out);
+            json_text(out, escape);
             i++;
         } else if (c < 0x20) {
-            fprintf(out, "\\u%04x", c);
+            static const char hex[] = "0123456789abcdef";
+            char escape_code[] = {'\\','u','0','0',hex[c >> 4],hex[c & 15]};
+            json_bytes(out, escape_code, sizeof(escape_code));
             i++;
         } else {
             unsigned rune;
             size_t width = utf8_width(text->data + i, text->size - i, &rune);
             if (rune == 0xfffd && width == 1)
-                fputs("\xef\xbf\xbd", out);
+                json_text(out, "\xef\xbf\xbd");
             else
-                fwrite(text->data + i, 1, width, out);
+                json_bytes(out, text->data + i, width);
             i += width;
         }
     }
-    fputc('"', out);
+    json_byte(out, '"');
 }
 
-static void json_write(FILE *out, JSON *value) {
+static void json_write(rune_buffer *out, JSON *value) {
     switch (value->kind) {
-    case J_NULL: fputs("null", out); return;
-    case J_BOOL: fputs(value->boolean ? "true" : "false", out); return;
+    case J_NULL: json_text(out, "null"); return;
+    case J_BOOL: json_text(out, value->boolean ? "true" : "false"); return;
     case J_STRING: json_quote(out, value->text); return;
-    case J_NUMBER: fwrite(value->text->data, 1, value->text->size, out); return;
+    case J_NUMBER: json_bytes(out, value->text->data, value->text->size); return;
     case J_ARRAY: case J_OBJECT: break;
     }
     bool object = value->kind == J_OBJECT;
-    fputc(object ? '{' : '[', out);
+    json_byte(out, object ? '{' : '[');
     for (size_t i = 0; i < value->values->size; i++) {
         if (i)
-            fputc(',', out);
+            json_byte(out, ',');
         if (object) {
             json_quote(out, (Bytes *)(uintptr_t)value->keys->items[i]);
-            fputc(':', out);
+            json_byte(out, ':');
         }
         json_write(out, (JSON *)(uintptr_t)value->values->items[i]);
     }
-    fputc(object ? '}' : ']', out);
+    json_byte(out, object ? '}' : ']');
 }
 
 static bool json_want(const Site *site, JSON *value, int wanted) {
@@ -359,8 +367,9 @@ static Slot json_number(const Site *site, JSON *value, bool integer) {
             return (Slot)n;
         fail_bytes(site, "", text, " does not fit in 'int'");
     } else {
-        double number = strtod((const char *)text->data, NULL);
-        if (number <= __DBL_MAX__ && number >= -__DBL_MAX__) {
+        double number;
+        if (rune_parse_f64(text->data, text->size, &number) == RUNE_OK &&
+            number <= __DBL_MAX__ && number >= -__DBL_MAX__) {
             Slot raw;
             rune_memcpy(&raw, &number, sizeof(raw));
             return raw;
@@ -372,21 +381,15 @@ static Slot json_number(const Site *site, JSON *value, bool integer) {
 }
 
 static uintptr_t json_format(const Site *site, JSON *value, Bytes *missing_key) {
-    char *text = NULL;
-    size_t length = 0;
-    FILE *out = open_memstream(&text, &length);
-    if (!out)
-        no_memory();
+    rune_buffer out = {0};
     if (missing_key) {
-        fputs("no key ", out);
-        json_quote(out, missing_key);
+        json_text(&out, "no key ");
+        json_quote(&out, missing_key);
     } else {
-        json_write(out, value);
+        json_write(&out, value);
     }
-    if (fclose(out))
-        no_memory();
-    uintptr_t result = missing_key ? fail(site, text) : (uintptr_t)copy_bytes(text, length);
-    free(text);
+    uintptr_t result = missing_key ? fail(site, out.data) : (uintptr_t)copy_bytes(out.data, out.length);
+    rune_free(out.data);
     return result;
 }
 

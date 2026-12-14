@@ -17,7 +17,7 @@ import (
 func Emit(p *ir.Program) ([]byte, error) {
 	g := generator{functions: make(map[*ir.Func]int)}
 	g.functionID(p.Entry)
-	g.line("bits 64\ndefault rel\nglobal main\nextern printf, dprintf, exit")
+	g.line("bits 64\ndefault rel\nglobal main\nextern dprintf, exit")
 	// A bounded private stack makes the RuneScript depth limit independent
 	// of the stack size inherited from the shell.
 	g.line("section .bss\nalign 16\nrs_stack: resb 8388608\nrs_stack_top:\nrs_depth: resd 1")
@@ -79,16 +79,6 @@ func (g *generator) label() int {
 func (g *generator) mark(id int) { g.line("rs_L%d:", id) }
 
 func (g *generator) jump(op string, id int) { g.line("    %s rs_L%d", op, id) }
-
-func (g *generator) literal(s string) int {
-	id := g.label()
-	fmt.Fprintf(&g.data, "rs_data_%d: db ", id)
-	for i := 0; i < len(s); i++ {
-		fmt.Fprintf(&g.data, "%d,", s[i])
-	}
-	g.data.WriteString("0\n")
-	return id
-}
 
 func (g *generator) unsupported(format string, args ...any) {
 	if g.err == nil {
@@ -497,53 +487,29 @@ func (g *generator) trace(e *ir.Trace) {
 		g.expr(arg)
 		g.push()
 	}
-	for i, arg := range e.Args {
-		t := arg.Type()
-		if t.Kind == types.String || t.Kind == types.Float {
-			g.host = true
-			g.line("    mov edi, %d", t.Bits)
-			if t.Kind == types.Float && t.Bits == 0 {
-				g.line("    mov edi, 64")
-			}
-			g.line("    mov rsi, [rsp+%d]", 8*(len(e.Args)-1-i))
-			separator := ' '
-			if i == len(e.Args)-1 {
-				separator = '\n'
-			}
-			g.line("    mov edx, %d", separator)
-			g.line("    mov rbx, rsp\n    and rsp, -16\n    call rs_trace_value wrt ..plt\n    mov rsp, rbx")
-			continue
-		}
-		format := "%ld"
-		g.line("    mov rsi, [rsp+%d]", 8*(len(e.Args)-1-i))
-		if arg.Type().Kind == types.Bool {
-			format = "%s"
-			g.line("    test rsi, rsi")
-			g.line("%%ifdef RS_RUNTIME\n    mov r8, rsi\n%%endif")
-			g.line("    lea rsi, [rs_data_%d]", g.literal("false"))
-			g.line("    lea rdx, [rs_data_%d]", g.literal("true"))
-			g.line("    cmovnz rsi, rdx")
-			g.line("%%ifdef RS_RUNTIME\n    mov rdx, 0x8000000000000000\n    cmp r8, rdx")
-			g.line("    lea rdx, [rs_data_%d]\n    cmove rsi, rdx\n%%endif", g.literal("null"))
-		}
-		if i == len(e.Args)-1 {
-			format += "\n"
-		} else {
-			format += " "
-		}
-		g.print(format)
-	}
+	g.host = true
 	if len(e.Args) == 0 {
-		g.print("\n")
-	} else {
-		g.line("    add rsp, %d", 8*len(e.Args))
-		g.words -= len(e.Args)
+		g.traceValue(-3, 0, '\n')
 	}
+	for i, arg := range e.Args {
+		sep := ' '
+		if i == len(e.Args)-1 {
+			sep = '\n'
+		}
+		g.traceValue(abi.TraceKind(arg.Type()), 8*(len(e.Args)-1-i), sep)
+	}
+	g.dropArguments(len(e.Args))
 }
 
-func (g *generator) print(format string) {
-	g.line("    lea rdi, [rs_data_%d]", g.literal(format))
-	g.line("    mov rbx, rsp\n    and rsp, -16\n    xor eax, eax\n    call printf wrt ..plt\n    mov rsp, rbx")
+func (g *generator) traceValue(kind, offset int, separator rune) {
+	g.line("    mov edi, %d", kind)
+	if kind != -3 {
+		g.line("    mov rsi, [rsp+%d]", offset)
+	} else {
+		g.line("    xor esi, esi")
+	}
+	g.line("    mov edx, %d", separator)
+	g.line("    mov rbx, rsp\n    and rsp, -16\n    call rs_trace_value wrt ..plt\n    mov rsp, rbx")
 }
 
 func (g *generator) fault(code diagnostics.Code, site ir.Span, message string) int {

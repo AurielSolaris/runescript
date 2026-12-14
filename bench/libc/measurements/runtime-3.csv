@@ -1,0 +1,8 @@
+ns/op,rune,cpp,rust
+alloc+free,7.49,8.01,8.43
+int64 format,11.70,16.45,21.13
+short float64 format,20.23,44.36,78.98
+short float64 parse,9.67,15.44,19.72
+mixed float64 format,24.83,39.67,98.81
+mixed float64 parse,15.43,24.01,18.65
+full-range parse,40.62,22.34,26.28
