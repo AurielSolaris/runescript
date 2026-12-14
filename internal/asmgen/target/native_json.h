@@ -30,7 +30,7 @@ static void array_append(Array *array, uintptr_t value) {
 
 static size_t json_key(JSON *object, Bytes *key) {
     for (size_t i = 0; i < object->keys->size; i++)
-        if (compare((Bytes *)object->keys->items[i], key) == 0)
+        if (compare((Bytes *)(uintptr_t)object->keys->items[i], key) == 0)
             return i;
     return object->keys->size;
 }
@@ -322,10 +322,10 @@ static void json_write(FILE *out, JSON *value) {
         if (i)
             fputc(',', out);
         if (object) {
-            json_quote(out, (Bytes *)value->keys->items[i]);
+            json_quote(out, (Bytes *)(uintptr_t)value->keys->items[i]);
             fputc(':', out);
         }
-        json_write(out, (JSON *)value->values->items[i]);
+        json_write(out, (JSON *)(uintptr_t)value->values->items[i]);
     }
     fputc(object ? '}' : ']', out);
 }
@@ -343,26 +343,26 @@ static bool json_want(const Site *site, JSON *value, int wanted) {
     return false;
 }
 
-static uintptr_t json_number(const Site *site, JSON *value, bool integer) {
+static Slot json_number(const Site *site, JSON *value, bool integer) {
     if (!json_want(site, value, J_NUMBER))
         return 0;
     Bytes *text = value->text;
     errno = 0;
     if (integer) {
-        if (strpbrk((const char *)text->data, ".eE")) {
+        if (rune_strpbrk((const char *)text->data, ".eE")) {
             fail_bytes(site, "", text, " is not an integer");
             rs_pending->kind = 2;
             return 0;
         }
-        long n = strtol((const char *)text->data, NULL, 10);
-        if (errno != ERANGE && n >= INT32_MIN && n <= INT32_MAX)
-            return (uintptr_t)n;
+        int64_t n;
+        if (rune_parse_i64(text->data, text->size, &n) == RUNE_OK && n >= INT32_MIN && n <= INT32_MAX)
+            return (Slot)n;
         fail_bytes(site, "", text, " does not fit in 'int'");
     } else {
         double number = strtod((const char *)text->data, NULL);
         if (number <= __DBL_MAX__ && number >= -__DBL_MAX__) {
-            uintptr_t raw;
-            memcpy(&raw, &number, sizeof(raw));
+            Slot raw;
+            rune_memcpy(&raw, &number, sizeof(raw));
             return raw;
         }
         fail_bytes(site, "", text, " is out of range for float64");
@@ -390,11 +390,11 @@ static uintptr_t json_format(const Site *site, JSON *value, Bytes *missing_key) 
     return result;
 }
 
-static uintptr_t json_host(int operation, uintptr_t first, uintptr_t second, const Site *site) {
-    JSON *value = (JSON *)first;
+static Slot json_host(int operation, uintptr_t first, uintptr_t second, const Site *site) {
+    JSON *value = (JSON *)(uintptr_t)first;
     switch (operation) {
     case JSON_PARSE:
-        return (uintptr_t)json_parse(site, (Bytes *)first);
+        return (uintptr_t)json_parse(site, (Bytes *)(uintptr_t)first);
     case JSON_STRINGIFY:
         return json_format(site, value, NULL);
     case JSON_LENGTH:
@@ -404,13 +404,13 @@ static uintptr_t json_host(int operation, uintptr_t first, uintptr_t second, con
             return 0;
         Array *array = array_new(value->values->size, SLOT_REF);
         if (array->size)
-            memcpy(array->items, value->values->items, array->size * sizeof(*array->items));
+            rune_memcpy(array->items, value->values->items, array->size * sizeof(*array->items));
         return (uintptr_t)array;
     }
     case JSON_GET: {
         if (!json_want(site, value, J_OBJECT))
             return 0;
-        Bytes *key = (Bytes *)second;
+        Bytes *key = (Bytes *)(uintptr_t)second;
         size_t at = json_key(value, key);
         return at < value->keys->size ? value->values->items[at] : json_format(site, value, key);
     }

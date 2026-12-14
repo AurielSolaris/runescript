@@ -1,4 +1,4 @@
-package asmgen
+package x64
 
 import "github.com/AurielSolaris/runescript/internal/ir"
 

@@ -19,7 +19,7 @@ signed and unsigned integers never mix silently.
 
 RuneScript runs from a standalone CLI with a Go VM. It can emit JavaScript
 modules, build static multi-page websites, or compile supported programs
-to native Linux x86-64 executables. Its raylib graphics packages work
+to native Linux x86 and x86-64 executables. Its raylib graphics packages work
 on desktop and target browsers through WebAssembly. The language uses
 its own syntax and type rules.
 
@@ -39,6 +39,12 @@ protected int main() {
 ```
 
 ## Status: v0.7 in progress (early development)
+
+**New in native builds** — RuneScript now has separate 32-bit and 64-bit
+NASM backends and an embedded [Rune libc](libc/README.md). The library
+has Linux, Windows and BSD adapters across six CPU profiles. Native
+RuneScript executables currently target Linux. See the [new memory
+benchmark](#rune-libc-memory-benchmark).
 
 **Works now**, and is covered by tests:
 
@@ -207,23 +213,34 @@ the JavaScript and NASM emitters, dev server, and language server. In a
 Linux x86-64 build, `app.wasm` decreased from 29.56 MB to 7.22 MB raw
 and from 6.77 MB to 1.89 MB gzipped. [Graphics guide](docs/guide/25-native-graphics.md)
 
-### Experimental x86-64 backend
+### Experimental Linux x86 and x86-64 backends
 
-`--target asm` emits NASM source for Linux x86-64 with GNU libc (glibc).
-`--target native` assembles and links it on Linux x86-64 using `nasm`
-and a glibc-targeting `cc`. Musl libc and freestanding output may be
-added in the future. See the [native compilation guide](docs/guide/26-native-compilation.md)
-for supported features and the manual link command.
+`--target asm` emits NASM source. `--target native` assembles and links it
+with NASM and a glibc-targeting C compiler. The default remains x86-64.
 
-Build and link in one step with
-`runescript build --target native -o scalar scalar.rsc`, then run `./scalar`.
-To inspect the assembly, use `runescript build --target asm -o scalar.asm scalar.rsc`.
-Assemble it with `nasm -f elf64 -o scalar.o scalar.asm` and link it with
-`cc -o scalar scalar.o`. Programs using the native runtime, including
-`rcat.rsc`, include a marker in the emitted assembly. When linking these
-manually, add `-O2 -fno-strict-aliasing internal/asmgen/target/native_runtime.c`
-from the same RuneScript revision to the `cc` command. The `native` target
-links the runtime automatically.
+```sh
+runescript build --target native --arch x86 -o rcat32 examples/rcat.rsc
+runescript build --target native --arch x86-64 -o rcat64 examples/rcat.rsc
+runescript build --target asm --arch x86 -o rcat32.asm examples/rcat.rsc
+```
+
+| `--arch` | Output and requirements |
+|---|---|
+| `x86` | ELF32, i686 with SSE2, 32-bit headers and libraries, ELF32 execution support |
+| `x86-64` | Baseline ELF64 |
+| `x86-64-v2`, `x86-64-v3`, `x86-64-v4` | ELF64 with the selected minimum CPU features for the C runtime and Rune libc |
+| `native` | Tune the C runtime for the build CPU |
+
+Choose a profile the destination CPU supports. The 64-bit profiles share
+one NASM emitter. Rune libc uses bounded packed byte comparisons and
+searches, checked decimal parsing and platform I/O. It retains system
+fallbacks for larger buffers. The compiler embeds the runtime sources.
+See the [native compilation guide](docs/guide/26-native-compilation.md)
+for manual linking and current limitations.
+
+On the Linux x86-64 benchmark machine, `nm -u` on the runtime object
+showed 30 undefined symbols, down from 40 before the port. This counts
+runtime object references only. The executable still links glibc.
 
 The native backend covers the existing benchmark suite and `rcat.rsc`.
 It supports checked arithmetic, floats, arrays, function values, struct field
@@ -233,9 +250,35 @@ lists current limits. The compiler verifies typed IR and retains source-located
 runtime diagnostics.
 
 Native structs store fields inline in a single allocation, and field reads
-use fixed offsets. The compiler can skip copies for unobserved field writes
+use fixed offsets. The x86-64 compiler can skip copies for unobserved field writes
 while preserving evaluation and faults. It can also reuse a fresh private
 struct for an immediately following update.
+
+### Rune libc memory benchmark
+
+Median nanoseconds per operation, lower is better. Each cell gives
+**Rune libc / system libc**. The [benchmark](bench/libc/memory.c)
+rotates through 32 starting offsets, compares equal buffers and searches
+for an absent byte. It runs one warmup and nine timed batches of one
+million operations per case, rotating the order.
+
+| Bytes | Copy | Compare | Search |
+|---:|---:|---:|---:|
+| 8 | 0.95 / 1.41 | 2.16 / 1.64 | 1.59 / 1.48 |
+| 32 | 1.37 / 2.02 | 1.48 / 2.40 | 1.03 / 1.76 |
+| 128 | 2.66 / 2.44 | 3.34 / 3.15 | 2.35 / 4.14 |
+| 512 | 6.82 / 6.55 | 9.93 / 9.42 | 8.66 / 8.62 |
+
+Measured on Linux x86-64, Intel Core Ultra 7 155H, GCC 16.2.1 and glibc
+2.44. Rune libc was faster across all three 32-byte cases here. The
+512-byte paths use system fallbacks and include wrapper overhead. These
+microbenchmarks measure hot buffers. Whole-program performance depends
+on the workload.
+
+```sh
+cc -O2 -march=native -I. bench/libc/memory.c -o /tmp/rs-bench-libc
+taskset -c 2 /tmp/rs-bench-libc 8 32 128 512
+```
 
 ## Tests
 
@@ -581,7 +624,7 @@ internal/
   ir/                  Typed IR, lowering, verification, and shared traversal
   driver/              Source loading, checking, and Go VM execution
   runtime/             Go closure engine, register VM, and reference evaluator
-  asmgen/              NASM emission, native runtime, and linking
+  asmgen/              x86 and x86-64 NASM backends, native runtime, and linking
   jsbuild/             Source-to-JavaScript build orchestration
   jsgen/               JS emission, reachability, runtime linking, source maps, and CSS
   jshost/              Host-neutral JavaScript adapters
@@ -595,6 +638,7 @@ internal/
   fmath/               Floating-point math shared by the Go and JS targets
   diagnostics/         Error and warning codes, positions, and formatting
   term/                Terminal detection and color support
+libc/                  Embedded memory, decimal and platform I/O helpers
 stdlib/                Go-native standard library, graphics, and widgets
 examples/              CLI programs, web templates, multi-page site, and games
 editors/               VS Code, Vim and Neovim, and Emacs integrations

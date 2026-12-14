@@ -199,6 +199,11 @@ func TestBenchSuiteWellFormed(t *testing.T) {
 }
 
 func TestBenchProgramsNASM(t *testing.T) {
+	t.Run("x86-64", func(t *testing.T) { testBenchProgramsNASM(t, asmgen.X86_64) })
+	t.Run("x86", func(t *testing.T) { testBenchProgramsNASM(t, asmgen.X86) })
+}
+
+func testBenchProgramsNASM(t *testing.T, arch string) {
 	if goruntime.GOOS != "linux" || goruntime.GOARCH != "amd64" {
 		t.Skip("native linking requires Linux amd64")
 	}
@@ -207,10 +212,21 @@ func TestBenchProgramsNASM(t *testing.T) {
 			t.Skipf("%s is unavailable", tool)
 		}
 	}
+	if arch == asmgen.X86 {
+		exe := filepath.Join(t.TempDir(), "probe")
+		cc := exec.Command("cc", "-m32", "-x", "c", "-", "-o", exe)
+		cc.Stdin = strings.NewReader("int main(void) { return 0; }")
+		if out, err := cc.CombinedOutput(); err != nil {
+			t.Skipf("32-bit C toolchain unavailable: %s", out)
+		}
+		if err := exec.Command(exe).Run(); err != nil {
+			t.Skipf("cannot execute ELF32: %v", err)
+		}
+	}
 	for _, dir := range benchDirs(t) {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()
-			asm, err := asmgen.Emit(benchProgram(t, dir))
+			asm, err := asmgen.EmitFor(benchProgram(t, dir), arch)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -294,7 +310,7 @@ protected int main() {
 		if err := ir.Verify(p); err != nil {
 			t.Fatal(err)
 		}
-		asm, err := asmgen.Emit(p)
+		asm, err := asmgen.EmitFor(p, arch)
 		if err != nil {
 			t.Fatal(err)
 		}

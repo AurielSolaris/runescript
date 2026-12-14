@@ -1,9 +1,10 @@
-package asmgen
+package x64
 
 import (
 	"fmt"
 	"strings"
 
+	"github.com/AurielSolaris/runescript/internal/asmgen/abi"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
@@ -96,7 +97,7 @@ func (g *generator) rangeCheck(t *types.Type, fault int) {
 }
 
 func (g *generator) convert(e *ir.Convert) {
-	if e.To.Kind == types.String && (scalar(e.X.Type()) || e.X.Type().Kind == types.String) {
+	if e.To.Kind == types.String && (abi.Scalar(e.X.Type()) || e.X.Type().Kind == types.String) {
 		t := e.X.Type()
 		if t.Kind == types.String {
 			g.expr(e.X)
@@ -112,7 +113,7 @@ func (g *generator) convert(e *ir.Convert) {
 				kind = 32
 			}
 		}
-		g.hostCall(hostFormatValue, []ir.Expr{e.X, &ir.IntConst{T: types.Int, Value: int64(kind)}}, nil)
+		g.hostCall(abi.HostFormatValue, []ir.Expr{e.X, &ir.IntConst{T: types.Int, Value: int64(kind)}}, nil)
 		return
 	}
 	if e.To.Kind == types.Float && (e.X.Type().Kind == types.Float || e.X.Type().Kind == types.Signed) {
@@ -127,7 +128,7 @@ func (g *generator) convert(e *ir.Convert) {
 	}
 	if e.To.Kind == types.Signed && e.X.Type().Kind == types.String {
 		site := g.faultFormat(diagnostics.RunConversion, e.Site, "%s")
-		g.hostCall(hostParseSigned, []ir.Expr{e.X,
+		g.hostCall(abi.HostParseSigned, []ir.Expr{e.X,
 			&ir.IntConst{T: types.Int, Value: int64(types.IntBits(e.To))},
 			&ir.StringConst{Value: e.To.Name},
 		}, &site)
@@ -188,7 +189,7 @@ func (g *generator) overflow(e *ir.Arith, label int) {
 // faultFormat escapes the source excerpt separately from the message's
 // printf directives.
 func (g *generator) faultFormat(code diagnostics.Code, site ir.Span, format string) int {
-	return g.faultFormatKind(code, site, format, errorKind(code))
+	return g.faultFormatKind(code, site, format, abi.ErrorKind(code))
 }
 
 func (g *generator) faultFormatKind(code diagnostics.Code, site ir.Span, format string, kind int) int {

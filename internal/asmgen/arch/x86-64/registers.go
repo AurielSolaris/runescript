@@ -1,4 +1,4 @@
-package asmgen
+package x64
 
 import (
 	"sort"

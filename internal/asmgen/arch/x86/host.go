@@ -1,0 +1,124 @@
+package x86
+
+import (
+	"strconv"
+
+	"github.com/AurielSolaris/runescript/internal/asmgen/abi"
+	"github.com/AurielSolaris/runescript/internal/diagnostics"
+	"github.com/AurielSolaris/runescript/internal/ir"
+	"github.com/AurielSolaris/runescript/internal/types"
+)
+
+func (g *generator) host(op, count int, site string) {
+	g.address("ecx", site)
+	g.helper("rs_host", strconv.Itoa(op), "ebx", strconv.Itoa(count), "ecx")
+	g.checkPending()
+	g.drop(count)
+}
+
+func (g *generator) indexSet(s *ir.IndexSet) {
+	if !abi.SlotArray(s.X.Type()) {
+		g.unsupported("assignment into %s", s.X.Type())
+		return
+	}
+	site := g.site(diagnostics.RunIndex, s.Site, "%s")
+	g.args([]ir.Expr{s.X, s.I})
+	if s.Compound {
+		// Keep the receiver, never a backing pointer, live across calls in the RHS.
+		g.load("esp", 8)
+		g.push()
+		g.load("esp", 8)
+		g.push()
+		g.host(abi.HostIndex, 2, site)
+		g.push()
+		old := g.old
+		g.old = g.words
+		g.expr(s.Value)
+		g.old = old
+		g.drop(1)
+	} else {
+		g.expr(s.Value)
+	}
+	g.push()
+	g.host(abi.HostArraySet, 3, site)
+}
+
+func (g *generator) trace(e *ir.Trace) {
+	g.args(e.Args)
+	if len(e.Args) == 0 {
+		g.helper("rs_print", "ebx", "-3", "10", "0")
+	}
+	for i, arg := range e.Args {
+		t := arg.Type()
+		kind := -1
+		switch t.Kind {
+		case types.Bool:
+			kind = -2
+		case types.String:
+			kind = 0
+		case types.Float:
+			kind = 64
+			if t.Bits == 32 {
+				kind = 32
+			}
+		default:
+			if !abi.Scalar(t) {
+				g.unsupported("trace argument type %s", t)
+				return
+			}
+		}
+		sep := 32
+		if i == len(e.Args)-1 {
+			sep = 10
+		}
+		g.line("    lea ecx, [esp+%d]", 8*(len(e.Args)-1-i))
+		g.helper("rs_print", "ecx", strconv.Itoa(kind), strconv.Itoa(sep), "0")
+	}
+	g.drop(len(e.Args))
+}
+
+func (g *generator) native(e *ir.CallNative) {
+	f := e.Func
+	g.args(e.Args)
+	if f.Package == "math" && (f.Name == "sqrt" || f.Name == "signbit") {
+		g.line("    movsd xmm0, [esp]")
+		if f.Name == "sqrt" {
+			g.line("    sqrtsd xmm0, xmm0")
+			if f.Result.Bits == 32 {
+				g.line("    cvtsd2ss xmm0, xmm0\n    cvtss2sd xmm0, xmm0")
+			}
+			g.line("    movsd [esp], xmm0")
+			g.load("esp", 0)
+		} else {
+			g.line("    mov eax, [esp+4]\n    shr eax, 31\n    ucomisd xmm0, xmm0\n    setnp cl\n    and al, cl\n    xor edx, edx")
+		}
+		g.drop(1)
+		return
+	}
+	op, ok := abi.HostFunctions[f.Package+"."+f.JSName]
+	if !ok {
+		g.unsupported("native function %s.%s", f.Package, f.Name)
+		return
+	}
+	kind := 0
+	if op == abi.HostStringSlice {
+		kind = 1
+	}
+	if op == abi.HostStringJoin {
+		next, done := g.label(), g.label()
+		g.line("    mov eax, [esp+8]\n    mov ecx, [eax]\n    mov eax, [eax+4]")
+		g.mark(next)
+		g.line("    test ecx, ecx")
+		g.jump("jz", done)
+		g.line("    cmp dword [eax], 0")
+		g.guard("jne", diagnostics.RunNullValue, e.Site, "operation requires a non-null value")
+		g.line("    add eax, 8\n    dec ecx")
+		g.jump("jmp", next)
+		g.mark(done)
+	}
+	g.host(op, len(e.Args), g.siteKind(diagnostics.RunNativeFailed, e.Site, e.Pkg+"."+f.Name+": %s", kind))
+	if f.Result.Kind == types.Signed && types.IntBits(f.Result) < 64 {
+		g.push()
+		g.integer(0, types.IntBits(f.Result), g.site(diagnostics.RunOverflow, e.Site, e.Pkg+"."+f.Name+" returned %lld, which does not fit in '"+f.Result.Name+"'"), 1)
+	}
+}

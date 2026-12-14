@@ -2,26 +2,60 @@ package asmgen
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+
+	"github.com/AurielSolaris/runescript/internal/asmgen/abi"
+	"github.com/AurielSolaris/runescript/internal/asmgen/arch/x86"
+	"github.com/AurielSolaris/runescript/libc"
 )
 
-//go:embed target/native_runtime.c
-var nativeRuntime []byte
+//go:embed target/*
+var support embed.FS
 
-//go:embed target/native_json.h
-var nativeJSON []byte
+func extract(dir string, files fs.FS) error {
+	return fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(dir, name)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0755)
+		}
+		data, err := fs.ReadFile(files, name)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, data, 0644)
+	})
+}
 
-// Link assembles NASM source and links a Linux x86-64 executable.
+// Link assembles and links the selected Linux ELF ABI.
 func Link(asm []byte, output string) error {
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		return fmt.Errorf("native linking requires Linux x86-64; use --target asm to emit NASM source")
+	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "386") {
+		return fmt.Errorf("native linking requires Linux x86 or x86-64; use --target asm to emit NASM source")
 	}
-	output, err := filepath.Abs(output)
+	profile, format := X86_64, "elf64"
+	if bytes.HasPrefix(asm, []byte(profilePrefix)) {
+		name, body, ok := bytes.Cut(asm[len(profilePrefix):], []byte("\n"))
+		if !ok {
+			return fmt.Errorf("missing CPU profile")
+		}
+		profile, asm = string(name), body
+	}
+	if bytes.HasPrefix(asm, []byte(x86.Header)) {
+		profile, format = X86, "elf32"
+	}
+	flags, err := libc.Flags(profile)
+	if err != nil {
+		return err
+	}
+	output, err = filepath.Abs(output)
 	if err != nil {
 		return err
 	}
@@ -34,19 +68,18 @@ func Link(asm []byte, output string) error {
 	if err := os.WriteFile(source, asm, 0o644); err != nil {
 		return err
 	}
-	if err := runTool("nasm", "-f", "elf64", "-o", object, source); err != nil {
+	if err := runTool("nasm", "-f", format, "-o", object, source); err != nil {
 		return err
 	}
-	args := []string{"-o", exe, object}
-	if bytes.HasPrefix(asm, []byte(hostMarker)) {
-		rt := filepath.Join(dir, "native_runtime.c")
-		if err := os.WriteFile(rt, nativeRuntime, 0o644); err != nil {
+	args := append(flags, "-o", exe, object)
+	if bytes.HasPrefix(asm, []byte(abi.HostMarker)) {
+		if err := extract(dir, support); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, "native_json.h"), nativeJSON, 0o644); err != nil {
+		if err := extract(filepath.Join(dir, "libc"), libc.Sources); err != nil {
 			return err
 		}
-		args = append(args, "-O2", "-fno-strict-aliasing", rt)
+		args = append(args, "-O2", "-ffp-contract=off", "-fno-strict-aliasing", "-I", dir, filepath.Join(dir, "target", "native_runtime.c"))
 	}
 	if err := runTool("cc", args...); err != nil {
 		return err

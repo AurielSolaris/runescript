@@ -25,6 +25,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/term"
 	"github.com/AurielSolaris/runescript/internal/wasmbuild"
 	"github.com/AurielSolaris/runescript/internal/webbuild"
+	"github.com/AurielSolaris/runescript/libc"
 )
 
 // Version is the language/implementation version.
@@ -41,10 +42,12 @@ const usage = `usage:
                              emit JavaScript (the default target)
   runescript build [flags] --target wasm [-o <directory>] [--asset <file>] <file>
   runescript build [flags] --target web [-o <directory>] [--source-map] [--extract-css] <project>
-  runescript build [flags] --target asm [-o <out.asm>] <file>
-                             emit NASM for Linux x86-64 with GNU libc
-  runescript build [flags] --target native [-o <executable>] <file>
+  runescript build [flags] --target asm [--arch <cpu>] [-o <out.asm>] <file>
+                             emit Linux x86 or x86-64 NASM
+  runescript build [flags] --target native [--arch <cpu>] [-o <executable>] <file>
                              assemble and link using NASM and cc
+                             CPUs: x86, x86-64 (default), x86-64-v2,
+                             x86-64-v3, x86-64-v4, native
   runescript dev [flags] [--port <n>] [--open] <file>
                              serve the program on localhost and reload the
                              browser whenever one of its files changes
@@ -281,6 +284,7 @@ func formatBuildDetails(info *debug.BuildInfo) string {
 func build(args []string, stdout, stderr io.Writer) int {
 	fs, policy := flags("build", stderr)
 	target := fs.String("target", "js", "")
+	arch := fs.String("arch", "", "")
 	out := fs.String("o", "", "")
 	sourceMap := fs.Bool("source-map", false, "")
 	extractCSS := fs.Bool("extract-css", false, "")
@@ -296,6 +300,17 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	nativeTarget := *target == "asm" || *target == "native"
+	if *arch != "" && !nativeTarget {
+		fmt.Fprintln(stderr, "runescript: --arch requires --target asm or native")
+		return exitUsage
+	}
+	if *arch == "" {
+		*arch = asmgen.X86_64
+	}
+	if _, err := libc.Flags(*arch); err != nil {
+		fmt.Fprintf(stderr, "runescript: %v\n", err)
+		return exitUsage
+	}
 	if *target != "js" && *target != "wasm" && *target != "web" && !nativeTarget {
 		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web, asm, native)\n", *target)
 		return exitUsage
@@ -370,7 +385,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if nativeTarget {
-		return buildNative(in, *out, *target == "native", stderr)
+		return buildNative(in, *arch, *out, *target == "native", stderr)
 	}
 	opts := jsgen.Options{Version: Version}
 	if *sourceMap {
@@ -406,7 +421,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func buildNative(in driver.Input, output string, link bool, stderr io.Writer) int {
+func buildNative(in driver.Input, arch, output string, link bool, stderr io.Writer) int {
 	info, ds, err := driver.CheckInput(in)
 	if len(ds) > 0 {
 		report(stderr, ds)
@@ -416,7 +431,7 @@ func buildNative(in driver.Input, output string, link bool, stderr io.Writer) in
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitUsage
 	}
-	asm, err := asmgen.Emit(ir.LowerWithoutStatementSpans(info))
+	asm, err := asmgen.EmitFor(ir.LowerWithoutStatementSpans(info), arch)
 	if err != nil {
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitCompileError

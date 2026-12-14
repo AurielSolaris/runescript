@@ -1,4 +1,4 @@
-package asmgen
+package x64
 
 import (
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
@@ -98,18 +98,6 @@ func (g *generator) loopBranch(target int) {
 	}
 	g.unwind(g.loop.handlers)
 	g.jump("jmp", target)
-}
-
-// errorKind is stored with source diagnostics for typed native catches.
-func errorKind(code diagnostics.Code) int {
-	switch code {
-	case diagnostics.RunOverflow, diagnostics.RunDivideByZero, diagnostics.RunIndex, diagnostics.RunConversion:
-		return 1
-	case diagnostics.RunNullValue:
-		return 2
-	default:
-		return 0
-	}
 }
 
 // RAX is the pending error. Restore the stack and depth of the closest

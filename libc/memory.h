@@ -1,0 +1,95 @@
+#pragma once
+#include <stddef.h>
+#include "packed.h"
+
+// Inline fixed sizes and copy small dynamic buffers using overlapping
+// first/last chunks within the buffer. As for memcpy, src and dst must
+// not overlap. Leave large transfers to the platform implementation.
+static inline void *rune_memcpy(void *dst, const void *src, size_t n) {
+    if (!n)
+        return dst;
+    if (__builtin_constant_p(n) || n > 32)
+        return __builtin_memcpy(dst, src, n);
+    unsigned char *d = dst;
+    const unsigned char *s = src;
+    if (n >= 16) {
+        __builtin_memcpy(d, s, 16);
+        __builtin_memcpy(d + n - 16, s + n - 16, 16);
+    } else if (n >= 8) {
+        __builtin_memcpy(d, s, 8);
+        __builtin_memcpy(d + n - 8, s + n - 8, 8);
+    } else if (n >= 4) {
+        __builtin_memcpy(d, s, 4);
+        __builtin_memcpy(d + n - 4, s + n - 4, 4);
+    } else {
+        d[0] = s[0];
+        d[n/2] = s[n/2];
+        d[n-1] = s[n-1];
+    }
+    return dst;
+}
+
+static inline void *rune_memset(void *dst, int value, size_t n) {
+    void *result = dst;
+    __asm__ volatile("rep stosb" : "+D"(dst), "+c"(n) : "a"((unsigned char)value) : "memory");
+    return result;
+}
+
+static inline int rune_memcmp(const void *left, const void *right, size_t n) {
+    if (n > 128 || (n && n < sizeof(rune_pack)))
+        return __builtin_memcmp(left, right, n);
+    const unsigned char *a = left, *b = right;
+    while (n >= sizeof(rune_pack)) {
+        rune_mask diff = RUNE_ALL ^ rune_equal(rune_load(a), rune_load(b));
+        if (diff) {
+            unsigned i = __builtin_ctzll(diff);
+            return a[i] - b[i];
+        }
+        a += sizeof(rune_pack);
+        b += sizeof(rune_pack);
+        n -= sizeof(rune_pack);
+    }
+    for (size_t i = 0; i < n; i++)
+        if (a[i] != b[i])
+            return a[i] - b[i];
+    return 0;
+}
+
+static inline void *rune_memchr(const void *src, int value, size_t n) {
+    if (n > 128 || (n && n < sizeof(rune_pack)))
+        return __builtin_memchr(src, value, n);
+    const unsigned char *p = src;
+    while (n >= sizeof(rune_pack)) {
+        rune_mask found = rune_equal(rune_load(p), rune_splat(value));
+        if (found)
+            return (void *)(p + __builtin_ctzll(found));
+        p += sizeof(rune_pack);
+        n -= sizeof(rune_pack);
+    }
+    for (size_t i = 0; i < n; i++)
+        if (p[i] == (unsigned char)value)
+            return (void *)(p + i);
+    return NULL;
+}
+
+static inline size_t rune_strlen(const char *s) {
+    const char *end = s;
+    while (*end)
+        end++;
+    return (size_t)(end - s);
+}
+
+static inline char *rune_strchr(const char *s, int value) {
+    do {
+        if ((unsigned char)*s == (unsigned char)value)
+            return (char *)s;
+    } while (*s++);
+    return NULL;
+}
+
+static inline char *rune_strpbrk(const char *s, const char *set) {
+    for (; *s; s++)
+        if (rune_strchr(set, *s))
+            return (char *)s;
+    return NULL;
+}

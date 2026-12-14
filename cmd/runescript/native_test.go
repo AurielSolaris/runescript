@@ -33,12 +33,28 @@ func TestNASMBuild(t *testing.T) {
 }
 
 func TestNativeMatchesVM(t *testing.T) {
+	for _, arch := range []string{"x86-64", "x86"} {
+		t.Run(arch, func(t *testing.T) { nativeMatchesVM(t, arch) })
+	}
+}
+func nativeMatchesVM(t *testing.T, arch string) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("native linking requires Linux amd64")
 	}
 	for _, tool := range []string{"nasm", "cc"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is unavailable", tool)
+		}
+	}
+	if arch == "x86" {
+		exe := filepath.Join(t.TempDir(), "probe")
+		cc := exec.Command("cc", "-m32", "-x", "c", "-", "-o", exe)
+		cc.Stdin = strings.NewReader("int main(void) { return 0; }")
+		if out, err := cc.CombinedOutput(); err != nil {
+			t.Skipf("32-bit C toolchain unavailable: %s", out)
+		}
+		if err := exec.Command(exe).Run(); err != nil {
+			t.Skipf("cannot execute ELF32: %v", err)
 		}
 	}
 	for _, tc := range []struct{ name, src string }{
@@ -239,6 +255,22 @@ protected int main() {
     catch (Error error) { trace(error.message); }
     return 0;
 }`},
+		{"wide numeric slots and comparisons", `protected int main() {
+    int64 a = -9223372036854775808;
+    try { trace(a + a); } catch (RangeError e) { trace(e.message); }
+    int64 b = 4294967296;
+    trace(a < b, b > b - 1, a < a + 1, b >= b, a != b);
+    Array<float64> values = [1.25, -2.5];
+    trace(values[0] * values[1], (float64) b, (float32) values[0]);
+    return 0;
+}`},
+		{"collector keeps reference slots alive", `protected int main() {
+    Array<string> keys = [];
+    for (int i = 0; i < 100; i++) { keys.push((string) i); }
+    for (int i = 0; i < 100000; i++) { string temp = (string) i + "!"; if (temp == "") { return 1; } }
+    trace(keys[0], keys[51], keys[99]);
+    return 0;
+}`},
 		{"call depth", `public int recurse(int n) { return recurse(n + 1); }
 protected int main() { return recurse(0); }`},
 	} {
@@ -247,7 +279,7 @@ protected int main() { return recurse(0); }`},
 			var wantOut, wantErr, buildErr strings.Builder
 			wantCode := cli([]string{"run", "--color=never", src}, &wantOut, &wantErr)
 			out := filepath.Join(filepath.Dir(src), "native")
-			if code := cli([]string{"build", "--target", "native", "-o", out, src}, io.Discard, &buildErr); code != 0 {
+			if code := cli([]string{"build", "--target", "native", "--arch", arch, "-o", out, src}, io.Discard, &buildErr); code != 0 {
 				t.Fatalf("native build exit %d: %s", code, &buildErr)
 			}
 			cmd := exec.Command(out)
@@ -266,5 +298,34 @@ protected int main() { return recurse(0); }`},
 				t.Fatalf("native exit %d, stdout %q, stderr %q\nVM exit %d, stdout %q, stderr %q", code, &stdout, &stderr, wantCode, &wantOut, &wantErr)
 			}
 		})
+	}
+}
+
+func TestAssemblyArchitecture(t *testing.T) {
+	src := write(t, "package p; protected int main() { return 0; }")
+	for _, arch := range []string{"x86", "x86-64", "x86-64-v2", "x86-64-v3", "x86-64-v4", "native"} {
+		t.Run(arch, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "out.asm")
+			var stderr strings.Builder
+			if code := cli([]string{"build", "--target", "asm", "--arch", arch, "-o", out, src}, io.Discard, &stderr); code != 0 {
+				t.Fatalf("%d: %s", code, &stderr)
+			}
+			data, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bits := "bits 64"
+			if arch == "x86" || (arch == "native" && runtime.GOARCH == "386") {
+				bits = "bits 32"
+			}
+			if !strings.Contains(string(data), bits+"\n") {
+				t.Fatalf("missing %q", bits)
+			}
+		})
+	}
+	for _, args := range [][]string{{"--target", "asm", "--arch", "x86-64-v5"}, {"--target", "js", "--arch", "x86"}} {
+		if code := cli(append(append([]string{"build"}, args...), src), io.Discard, io.Discard); code != exitUsage {
+			t.Fatalf("%v returned %d", args, code)
+		}
 	}
 }

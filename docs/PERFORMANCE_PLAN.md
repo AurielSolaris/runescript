@@ -29,6 +29,37 @@ The language rules are in [LANGUAGE_SPEC.md](LANGUAGE_SPEC.md#5-types). The back
 
 Sources: [driver](../internal/driver/driver.go#L70), [closure compiler](../internal/runtime/compile.go#L15), [LSP analysis](../internal/lsp/analyze.go#L31), [IR lowering](../internal/ir/lower.go#L17), [JS generator](../internal/jsgen/jsgen.go#L91), [web page builder](../internal/webbuild/build.go#L142), [WASM bundler](../internal/wasmbuild/bundle.go#L25).
 
+## Native ASM roadmap
+
+The performance target is to beat Java on recursive Fibonacci and Levenshtein while preserving the semantic requirements above. Measure the portable x86-64 build separately from any CPU-specific build. The NASM backends now support Linux ELF32 and ELF64 with glibc and [Rune libc](../libc/README.md).
+
+| Location under `internal/asmgen/` | Responsibility |
+|---|---|
+| Package root | Keep `Emit` and `Link` compatible. Verify IR, select the target and reject unsupported configurations. |
+| `analysis/` (planned) | Share control flow, liveness, range and alias proofs across native targets. |
+| `arch/x86-64/` | Own baseline instruction selection, register allocation, frames and calling conventions. |
+| `arch/x86-64/extensions/` (planned) | Select optional instruction sequences by CPU feature. Share the baseline ABI, diagnostics and fallback code. |
+| `arch/x86/` | 32-bit backend with its own ABI, register constraints and wide arithmetic. |
+| `target/` | Keep runtime sources and define platform-specific layout and linking requirements. |
+
+### Stage 1. Isolate the baseline and reduce call overhead
+
+1. The existing emitter has moved behind the shared API. Keep target architecture, OS, ABI, object format and optional CPU features explicit. Preserve cross-host assembly emission and the current native linking restrictions. Compare generated assembly before and after the move on the benchmark suite.
+2. Document stack alignment, reserved registers, argument passing, saved registers, GC roots and exception unwinding. Keep live managed references visible to the collector across allocating calls.
+3. Benchmark register arguments, smaller frames, immediate operands and bounded inlining individually. Preserve each logical call-depth check and its fault site, including inlined recursion and handler restoration. Track code size alongside Fibonacci timings.
+
+### Stage 2. Optimize checked loops across targets
+
+1. Build control flow and prove ranges, non-nullness and alias stability. Reuse array loads and lengths only while writes, resizing and calls cannot invalidate them.
+2. Hoist checks into side-effect-free guards when possible. On a guard miss, run the original checked loop from the same state. Preserve zero-trip behavior and the first observable fault.
+3. Use conditional moves for minima only when both inputs are safe to evaluate. Measure Levenshtein, sorting and sieve alongside negative tests for overflow, invalid indices, nulls and aliasing.
+
+### Stage 3. Expand CPU specialization and 32-bit coverage
+
+1. Extend the compile-time packed comparisons in Rune libc to other measured hot paths. For portable binaries, dispatch only after verifying CPU and OS support for the required register state. Test forced baseline and accelerated paths, including short inputs and tails. Never read past a valid buffer or change floating-point rounding.
+2. Keep checking both pointer widths against the same native tests. The ELF32 backend preserves eight-byte value slots and uses pointer-sized GC words. Profile the cost of its checked wide arithmetic helpers before adding specialized instruction sequences.
+3. Run differential tests against the reference interpreter for every supported configuration. Compare results, output, faults and source locations. Benchmark identical inputs against Java with matched warmups, alternating run order and repeated processes. Report medians and spread. Count a win only if it persists beyond measurement noise.
+
 ## Baseline measurements
 
 `go test ./...` passed. These are local measurements on an Intel Core Ultra 7 155H, with short samples and some overlapping audit activity. Use them to select work and remeasure each change in isolation.

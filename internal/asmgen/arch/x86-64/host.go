@@ -1,135 +1,23 @@
-package asmgen
+package x64
 
 import (
 	"fmt"
 
+	"github.com/AurielSolaris/runescript/internal/asmgen/abi"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
 
-const hostMarker = "; RuneScript requires native_runtime.c\n"
-
-const hostHeader = hostMarker + `%define RS_RUNTIME 1
+const hostHeader = abi.HostMarker + `%define RS_RUNTIME 1
 extern rs_init, rs_host, rs_pending, rs_make_fault, rs_uncaught, rs_trace_value
 extern rs_alloc_struct
 `
 
-// Keep these IDs in sync with the native runtime's operation enum.
-const (
-	hostConcat = iota
-	hostCompare
-	hostArgs
-	hostPrefix
-	hostError
-	hostOpen
-	hostReadInput
-	hostReadFile
-	hostWrite
-	hostClose
-	hostIndex
-	hostParseSigned
-	hostArrayNew
-	hostArrayPush
-	hostArraySet
-	hostStringLen
-	hostRuneCount
-	hostStringIndex
-	hostStringLastIndex
-	hostStringCount
-	hostStringSuffix
-	hostStringFields
-	hostStringJoin
-	hostStringReplace
-	hostStringSlice
-	hostFormatValue
-	hostJSONParse
-	hostJSONStringify
-	hostJSONLength
-	hostJSONItems
-	hostJSONGet
-	hostJSONInt
-	hostJSONFloat
-	hostJSONBool
-	hostTimeNow
-	hostTimeNano
-	hostTimeMilli
-	hostTimeSleep
-	hostTimeLast
-)
-
-var hostFunctions = map[string]int{
-	"time.now": hostTimeNow, "time.nowNanoSec": hostTimeNano, "time.nowMilliSec": hostTimeMilli,
-	"time.sleep": hostTimeSleep, "time.last": hostTimeLast,
-	"process.args": hostArgs, "string.hasPrefix": hostPrefix, "io.error": hostError,
-	"io.streamOpen": hostOpen, "io.streamReadInput": hostReadInput, "io.streamReadFile": hostReadFile,
-	"io.streamWrite": hostWrite, "io.streamClose": hostClose,
-	"string.len": hostStringLen, "string.runeCount": hostRuneCount,
-	"string.index": hostStringIndex, "string.lastIndex": hostStringLastIndex,
-	"string.count": hostStringCount, "string.hasSuffix": hostStringSuffix,
-	"string.fields": hostStringFields, "string.join": hostStringJoin,
-	"string.replaceAll": hostStringReplace, "string.slice": hostStringSlice,
-	"json.parse": hostJSONParse, "json.stringify": hostJSONStringify,
-	"json.length": hostJSONLength, "json.items": hostJSONItems,
-	"json.get": hostJSONGet, "json.asInt": hostJSONInt,
-	"json.asFloat": hostJSONFloat, "json.asBool": hostJSONBool,
-}
-
-func reference(t *types.Type) bool {
-	switch t.Kind {
-	case types.String, types.Error, types.Func, types.Struct:
-		return true
-	case types.Opaque:
-		return t.Name == "io.Reader" || t.Name == "json.Value"
-	case types.Array:
-		return slotArray(t) || (t.Elem.Kind == types.Unsigned && t.Elem.Bits == 8)
-	}
-	return false
-}
-
-// Must match the array layouts in native_runtime.c.
-const (
-	arrayWord = iota
-	arrayReference
-	arraySigned32
-	arrayUnsigned32
-	arrayAdaptive64
-)
-
-func arrayLayout(elem *types.Type) int {
-	switch elem.Kind {
-	case types.Signed:
-		if types.IntBits(elem) == 64 {
-			return arrayAdaptive64
-		}
-		return arraySigned32
-	case types.Unsigned:
-		return arrayUnsigned32
-	}
-	if reference(elem) {
-		return arrayReference
-	}
-	return arrayWord
-}
-
-func slotArray(t *types.Type) bool {
-	if t.Kind != types.Array {
-		return false
-	}
-	elem := t.Elem
-	if elem.Kind == types.Unsigned && elem.Bits == 8 {
-		return false // binary streams use packed byte arrays
-	}
-	return scalar(elem) || elem.Kind == types.String ||
-		(elem.Kind == types.Opaque && elem.Name == "json.Value")
-}
-
-func supported(t *types.Type) bool { return scalar(t) || reference(t) }
-
 func (g *generator) emitNull(t *types.Type) {
 	g.host = true
 	switch {
-	case reference(t):
+	case abi.Reference(t):
 		g.line("    xor eax, eax")
 	case t.Kind == types.Bool:
 		g.line("    mov rax, 0x8000000000000000")
@@ -143,7 +31,7 @@ func (g *generator) emitNull(t *types.Type) {
 // rejects nullable signed values and reserves an unused payload for bool.
 func (g *generator) testNull(t *types.Type) bool {
 	switch {
-	case reference(t):
+	case abi.Reference(t):
 		g.line("    test rax, rax")
 	case t.Kind == types.Bool:
 		g.line("    mov rdx, 0x8000000000000000\n    cmp rax, rdx")
@@ -176,38 +64,38 @@ func (g *generator) compare(e *ir.Compare) {
 }
 
 func (g *generator) index(e *ir.Index) {
-	if !slotArray(e.X.Type()) {
+	if !abi.SlotArray(e.X.Type()) {
 		g.unsupported("indexing %s", e.X.Type())
 		return
 	}
 	site := g.faultFormat(diagnostics.RunIndex, e.Site, "%s")
 	g.operands(e.X, e.I)
 	g.line("    mov rdx, rax")
-	g.access(hostIndex, arrayLayout(e.X.Type().Elem), site)
+	g.access(abi.HostIndex, abi.ArrayLayout(e.X.Type().Elem), site)
 }
 
 func (g *generator) arrayLiteral(e *ir.ArrayLit) {
-	if !slotArray(e.T) {
+	if !abi.SlotArray(e.T) {
 		g.unsupported("literal of type %s", e.T)
 		return
 	}
 	args := make([]ir.Expr, 1, 1+len(e.Elems))
-	args[0] = &ir.IntConst{T: types.Int, Value: int64(arrayLayout(e.T.Elem))}
+	args[0] = &ir.IntConst{T: types.Int, Value: int64(abi.ArrayLayout(e.T.Elem))}
 	args = append(args, e.Elems...)
-	g.hostCall(hostArrayNew, args, nil)
+	g.hostCall(abi.HostArrayNew, args, nil)
 }
 
 func (g *generator) indexSet(s *ir.IndexSet) {
-	if !slotArray(s.X.Type()) {
+	if !abi.SlotArray(s.X.Type()) {
 		g.unsupported("assignment into %s", s.X.Type())
 		return
 	}
 	site := g.faultFormat(diagnostics.RunIndex, s.Site, "%s")
-	layout := arrayLayout(s.X.Type().Elem)
+	layout := abi.ArrayLayout(s.X.Type().Elem)
 	g.operands(s.X, s.I)
 	if !s.Compound && g.direct(s.Value, "r8") {
 		g.line("    mov rdx, rax\n    mov rax, r8")
-		g.access(hostArraySet, layout, site)
+		g.access(abi.HostArraySet, layout, site)
 		return
 	}
 	// A value expression may call, allocate or resize the array. Preserve
@@ -216,7 +104,7 @@ func (g *generator) indexSet(s *ir.IndexSet) {
 	g.pushReg("rcx")
 	if s.Compound {
 		g.line("    mov rdx, rax")
-		g.access(hostIndex, layout, site)
+		g.access(abi.HostIndex, layout, site)
 		g.push()
 		old := g.oldIndexWord
 		g.oldIndexWord = g.words
@@ -228,7 +116,7 @@ func (g *generator) indexSet(s *ir.IndexSet) {
 	}
 	g.pop("rcx")
 	g.pop("rdx")
-	g.access(hostArraySet, layout, site)
+	g.access(abi.HostArraySet, layout, site)
 }
 
 func (g *generator) structLiteral(e *ir.StructLit) {
@@ -290,17 +178,17 @@ func (g *generator) native(e *ir.CallNative) {
 		}
 		return
 	}
-	op, ok := hostFunctions[f.Package+"."+f.JSName]
+	op, ok := abi.HostFunctions[f.Package+"."+f.JSName]
 	if !ok {
 		g.unsupported("native function %s.%s", f.Package, f.Name)
 		return
 	}
 	kind := 0
-	if op == hostStringSlice {
+	if op == abi.HostStringSlice {
 		kind = 1 // std:string slice faults are RangeError.
 	}
 	site := g.faultFormatKind(diagnostics.RunNativeFailed, e.Site, e.Pkg+"."+f.Name+": %s", kind)
-	if op == hostStringJoin {
+	if op == abi.HostStringJoin {
 		g.concatArray(e, site)
 		return
 	}
@@ -332,7 +220,7 @@ func (g *generator) concatArray(e *ir.CallNative, site int) {
 	g.line("    add rax, 8\n    dec rcx")
 	g.jump("jmp", next)
 	g.mark(done)
-	g.invokeHost(hostStringJoin, len(e.Args), &site)
+	g.invokeHost(abi.HostStringJoin, len(e.Args), &site)
 }
 
 func (g *generator) hostCall(op int, args []ir.Expr, site *int) {
@@ -346,18 +234,18 @@ func (g *generator) hostCall(op int, args []ir.Expr, site *int) {
 
 func (g *generator) slotAccess(op, layout int) {
 	g.line("    mov rdx, [rdx+8]")
-	if op == hostIndex {
+	if op == abi.HostIndex {
 		switch layout {
-		case arraySigned32:
+		case abi.ArraySigned32:
 			g.line("    movsxd rax, dword [rdx+rcx*4]")
-		case arrayUnsigned32:
+		case abi.ArrayUnsigned32:
 			g.line("    mov eax, [rdx+rcx*4]")
 		default:
 			g.line("    mov rax, [rdx+rcx*8]")
 		}
 		return
 	}
-	if layout == arraySigned32 || layout == arrayUnsigned32 {
+	if layout == abi.ArraySigned32 || layout == abi.ArrayUnsigned32 {
 		g.line("    mov [rdx+rcx*4], eax")
 	} else {
 		g.line("    mov [rdx+rcx*8], rax")
@@ -372,18 +260,18 @@ func (g *generator) access(op, layout, site int) {
 	slow, done := g.label(), g.label()
 	g.line("    cmp rcx, [rdx]")
 	g.jump("jae", slow) // unsigned comparison rejects negative indices too
-	if layout == arrayAdaptive64 {
+	if layout == abi.ArrayAdaptive64 {
 		wide := g.label()
-		g.line("    cmp byte [rdx+24], %d", arrayAdaptive64)
+		g.line("    cmp byte [rdx+24], %d", abi.ArrayAdaptive64)
 		g.jump("jne", wide)
-		if op == hostArraySet {
+		if op == abi.HostArraySet {
 			g.line("    movsxd r8, eax\n    cmp r8, rax")
 			g.jump("jne", slow)
 		}
-		g.slotAccess(op, arraySigned32)
+		g.slotAccess(op, abi.ArraySigned32)
 		g.jump("jmp", done)
 		g.mark(wide)
-		layout = arrayWord
+		layout = abi.ArrayWord
 	}
 	g.slotAccess(op, layout)
 	g.mark(done)
@@ -392,7 +280,7 @@ func (g *generator) access(op, layout, site int) {
 	g.pushReg("rdx")
 	g.pushReg("rcx")
 	count := 2
-	if op == hostArraySet {
+	if op == abi.HostArraySet {
 		g.push()
 		count++
 	}
@@ -417,7 +305,7 @@ func (g *generator) stringCompare(x, y ir.Expr) {
 	g.mark(slow)
 	g.push()
 	g.pushReg("rcx")
-	g.invokeHost(hostCompare, 2, nil)
+	g.invokeHost(abi.HostCompare, 2, nil)
 	g.jump("jmp", done)
 	g.emitCold = false
 }

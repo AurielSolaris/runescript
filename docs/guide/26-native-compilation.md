@@ -1,11 +1,25 @@
-# 26. Compiling to x86-64
+# 26. Compiling to x86 and x86-64
 
 RuneScript can compile a subset of the language to NASM assembly for
-**Linux x86-64 with GNU libc (glibc)**. Use `--target asm` to inspect the
+**Linux x86 and x86-64 with GNU libc (glibc)**. Use `--target asm` to inspect the
 assembly or `--target native` to build an ELF executable. The native build
-requires `nasm` and a glibc-targeting `cc` on Linux x86-64. The assembly
+requires `nasm` and a glibc-targeting `cc` on Linux x86 or x86-64. The assembly
 target only needs the RuneScript compiler. Musl libc and freestanding
 output may be added in the future.
+
+## Choose an architecture
+
+The baseline is `--arch x86-64`. Use `--arch x86` for an ELF32 executable
+on i686 with SSE2. On a 64-bit host this needs a multilib compiler, a
+32-bit glibc development environment and a kernel with i386 compatibility.
+The 32-bit backend preserves eight-byte RuneScript slots and uses four-byte
+pointers for object headers and garbage collection.
+
+The `x86-64-v2`, `x86-64-v3`, `x86-64-v4` and `native` options select
+compiler flags for the embedded C runtime and [Rune libc](../../libc/README.md).
+The CLI does not probe the destination CPU. Use the baseline for portable
+64-bit builds. Executables require Linux even though Rune libc also has
+Windows and BSD I/O adapters.
 
 ## Build rcat
 
@@ -27,9 +41,19 @@ memory management, and runtime error reporting.
 ```sh
 runescript build --target asm -o rcat-generated.asm examples/rcat.rsc
 nasm -f elf64 -o rcat-generated.o rcat-generated.asm
-cc -o rcat-asm rcat-generated.o -O2 -fno-strict-aliasing internal/asmgen/target/native_runtime.c
+cc -I. -o rcat-asm rcat-generated.o -O2 -ffp-contract=off -fno-strict-aliasing internal/asmgen/target/native_runtime.c
 ```
 
+To link a 32-bit build manually, use the same source revision for both steps.
+
+```sh
+runescript build --target asm --arch x86 -o rcat32.asm examples/rcat.rsc
+nasm -f elf32 -o rcat32.o rcat32.asm
+cc -I. -m32 -march=i686 -msse2 -mfpmath=sse -ffp-contract=off -O2 -fno-strict-aliasing -o rcat32 rcat32.o internal/asmgen/target/native_runtime.c
+```
+
+All 32-bit programs use the C runtime. For a non-default 64-bit profile,
+add the matching `-march=` option to the manual C command.
 Generated files that require the C runtime carry a comment naming
 `native_runtime.c`. Assembly without that marker can be linked with just
 the generated object. Without `-o`, the compiler replaces the source
