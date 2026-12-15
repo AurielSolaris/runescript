@@ -14,14 +14,14 @@ func TestBuildStaticDocs(t *testing.T) {
 		t.Fatalf("build: %v %v", ds, err)
 	}
 	for name, fragments := range map[string][]string{
-		"docs.html":                 {`<html lang="en">`, `href="/docs/getting-started"`},
-		"docs/getting-started.html": {`href="#your-first-program"`, `id="your-first-program"`, `class="language-runescript"`, `Hello, RuneScript!`},
+		"docs.html":                 {`<html lang="en">`, `href="docs/getting-started.html"`, `href="docs.css"`},
+		"docs/getting-started.html": {`href="../docs.css"`, `href="../docs.html"`, `href="program-structure.html"`, `href="#your-first-program"`, `id="your-first-program"`, `class="language-runescript"`, `Hello, RuneScript!`},
 	} {
 		b, err := os.ReadFile(filepath.Join(dist, filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, fragment := range append(fragments, `href="/docs.css"`) {
+		for _, fragment := range fragments {
 			if !strings.Contains(string(b), fragment) {
 				t.Errorf("%s: missing %s", name, fragment)
 			}

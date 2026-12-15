@@ -141,7 +141,7 @@ It needs Go and Node.js on PATH.
 ## Static Markdown benchmark
 
 `go run ./bench/rsbench web-docs` compares the
-[English docs example](../examples/static-docs/) with an Astro fixture
+[two-page docs fixture](fixtures/runescript-docs/) with an Astro fixture
 using the same Markdown, typed front matter, routes, heading links,
 and shared stylesheet. Both builds emit HTML and CSS without JavaScript.
 Syntax highlighting is disabled in this comparison.

@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 const [runescript, scratch, astroProject, runsArg, scssArg] = process.argv.slice(2);
 const useSCSS = scssArg === "true";
 const runs = Number(runsArg);
-const example = resolve("examples/static-docs");
+const example = resolve("bench/fixtures/runescript-docs");
 const astro = join(scratch, "astro");
 const modules = join(astroProject, "node_modules");
 const astroPackage = join(modules, "astro");

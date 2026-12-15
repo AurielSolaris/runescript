@@ -1,0 +1,47 @@
+---
+section: "Guide"
+title: "Guide overview"
+summary: "Browse the complete guide in reading order."
+order: 0
+source: "docs/guide/README.md"
+description: "Guide overview — Browse the complete guide in reading order."
+---
+
+A practical tour of the RuneScript features that exist **today**. Every
+complete program in these pages is compiled by the test suite
+(`tests/docs_test.go`). If one stops compiling, the build fails.
+
+1. [Getting started](getting-started.html): build the CLI, run a program, `run --watch`
+2. [Program structure](program-structure.html): packages, comments, `main`
+3. [Types and variables](types-and-variables.html): `int`, `uint`, `bool`, `string`, assignment
+4. [Operators](operators.html): arithmetic, comparison, logic
+5. [Control flow](control-flow.html): `if`, `while`, `for`, `break`, `continue`
+6. [Functions](functions.html): parameters, return values, recursion
+7. [Output with `trace`](trace.html)
+8. [Diagnostics reference](diagnostics.html): every error and warning code, `-Werror`, `--allow`
+9. [Coming from ActionScript 3](coming-from-actionscript.html)
+10. [Standard library: `std:string`](std-string.html): Go's `strings`, in RuneScript
+11. [Compiling to JavaScript](javascript.html): `runescript build`, how strict typing is kept, calling JavaScript with `extern`, and live reload with `runescript dev`
+12. [Packages and files](packages-and-files.html): `use`, multi-file programs, visibility
+13. [Floats and conversions](floats-and-conversions.html): `float`, `float32`, `float64`, `(int) x`
+14. [Errors](errors.html): `throw`, `try`, `catch`, `finally`, and catching runtime errors
+15. [Web pages with `rune:dom`](web-pages.html): components, checked HTML and SVG templates, runes, events, `$if`, `renderApp`
+16. [Text and lists](text-and-arrays.html): joining strings with `+`, interpolated strings `$"…"`, `char`, and `Array<T>`
+17. [Typed nulls, concrete types, and generics](typed-nulls.html): how each type represents absence and how to check it
+18. [Numbers in depth](numbers.html): `int8` … `uint64`, hex and binary literals, bit operations, `std:math`
+19. [Structs](structs.html): declaring, building, and copying value types
+20. [Files, input, and output](files-and-input.html): `std:io`, `std:process`, `std:fs`, `std:path`, and a Brainfuck interpreter
+21. [JSON](json.html): `std:json`: parsing, reading with checked functions, building, and writing JSON
+22. [CSV, matrices, and versions](csv-matrix-semver.html): `std:csv`, `std:matrix`, and `std:semver`
+23. [Editors](editors.html): VS Code, Vim, Neovim, and Emacs, and the language server `runescript lsp`
+24. [Classes](classes.html): fields, methods, constructors, `this`, and objects as references
+25. [Native graphics](native-graphics.html): windows, drawing, input, textures, and widgets
+26. [Compiling to x86 and x86-64](native-compilation.html): NASM, GNU libc, and building `rcat`
+27. [Measuring time with `std:time`](std-time.html) covers timestamps, elapsed time, and sleep.
+
+For the precise rules, see the [language specification](language-spec.html).
+For what's coming next, see the [roadmap](roadmap.html).
+
+> **Not yet available:** inheritance, interfaces, and `static` members of
+> classes. Objects, arrays, structs, and callbacks can't cross the
+> JavaScript boundary yet either.

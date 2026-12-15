@@ -547,7 +547,7 @@ go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
 
 ### Multi-page websites
 
-The [static docs example](examples/static-docs/) builds an English docs index
+The [static docs fixture](bench/fixtures/runescript-docs/) builds an English docs index
 and chapter. Both RuneScript and Astro used the same Markdown and shared
 stylesheet, with syntax highlighting disabled and no browser JavaScript.
 
@@ -637,6 +637,42 @@ graphics bindings.
 - [Diagnostics reference](docs/guide/08-diagnostics.md)
 - [Coming from ActionScript 3](docs/guide/09-coming-from-actionscript.md)
 - [Roadmap](docs/ROADMAP.md)
+
+### Build the documentation site
+
+RuneScript builds its own [documentation site](examples/static-docs/).
+The web builder renders the checked-in Markdown with a shared HTML layout
+and copies the stylesheet into the output. The 32 pages work offline
+without a server or browser JavaScript.
+
+With Git and Go 1.25 or newer, start from a fresh checkout.
+
+```sh
+git clone https://github.com/AurielSolaris/runescript.git
+cd runescript
+go run ./cmd/runescript build --target web examples/static-docs
+```
+
+Open `examples/static-docs/dist/docs.html` directly in a browser.
+For a clean rebuild from the repository root, remove only the generated
+output directory first. The builder requires a new destination.
+
+```sh
+rm -rf -- examples/static-docs/dist
+go run ./cmd/runescript build --target web examples/static-docs
+go test ./internal/webbuild -run TestBuildStaticDocs
+```
+
+If you edit [docs/](docs/), regenerate the chapter files with Node.js
+before rebuilding. The second command checks that the copies match.
+
+```sh
+node examples/static-docs/tooling/sync.mjs
+node examples/static-docs/tooling/sync.mjs --check
+```
+
+See the [site README](examples/static-docs/README.md) for the optional
+build with syntax highlighting and copy buttons.
 
 ## Repository layout
 

@@ -1,17 +1,33 @@
-# Static English documentation
+# RuneScript documentation
 
-From the RuneScript checkout, build the example into a new directory.
+Build the guide, language specification, roadmap and performance plan from
+the repository root with Go alone.
 
 ```sh
 go run ./cmd/runescript build --target web examples/static-docs
 ```
 
-The build writes `dist/docs.html` for `/docs` and
-`dist/docs/getting-started.html` for `/docs/getting-started`. Configure
-your static host to serve extensionless HTML URLs. Both pages share the
-stylesheet from `public/` and work without JavaScript.
-The [Astro comparison](../../bench/README.md#static-markdown-benchmark)
-builds the same example with both tools.
+Open `examples/static-docs/dist/docs.html` directly in a browser or serve the
+output directory over HTTP. All internal links and styles use relative paths.
+
+For a [clean rebuild](../../README.md#build-the-documentation-site), remove the generated
+`examples/static-docs/dist/` directory first or use `-o` to choose a fresh destination.
+
+## Updating the content
+
+Edit the Markdown in [docs](../../docs/). The [guide index](../../docs/guide/README.md)
+supplies chapter order, titles and summaries. Run these commands from the
+repository root with Node or Bun and commit the updated `content/` files.
+
+```sh
+node examples/static-docs/tooling/sync.mjs
+node examples/static-docs/tooling/sync.mjs --check
+```
+
+The script converts documentation links to site routes and repository links
+to GitHub. It explicitly selects public project documents. The
+[benchmark fixture](../../bench/fixtures/runescript-docs/) preserves the
+original two-page workload for the Astro comparison.
 
 The optional `docs` section of `runescript.web.json` names the project-relative
 Markdown directory and the shared HTML layout, and supplies the index title
@@ -38,12 +54,6 @@ bun run build
 
 The script runs the RuneScript web build and publishes the result to
 `dist-enhanced/`. RuneScript compiles SCSS natively to one shared stylesheet.
-Shiki highlights the chapter's examples during the build and uses the sibling site's RuneScript
-grammar when available. Set `RUNESCRIPT_SITE` to point to that checkout.
-Without it, the example uses Shiki's ActionScript grammar.
-
-Bun resolves and bundles the TypeScript modules for the chapter's Alpine
-copy buttons. The index uses the shared CSS and loads no JavaScript.
-The chapter bundle measured about 20 KiB gzipped in the example build.
-Use `bun run build --source-map` to opt into linked CSS and browser source maps.
-The plain RuneScript build above needs no JavaScript tooling.
+Shiki highlights code blocks using the repository's VS Code grammar for
+RuneScript. Bun bundles the Alpine copy buttons for pages with code.
+Use `bun run build --source-map` to include CSS and browser source maps.

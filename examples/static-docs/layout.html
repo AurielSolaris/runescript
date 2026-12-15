@@ -3,26 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{.Title}}</title>
+  <title>{{.Title}}{{if not .IsIndex}} · RuneScript docs{{end}}</title>
   <meta name="description" content="{{.Description}}">
-  <link rel="stylesheet" href="/docs.css">
+  <link rel="stylesheet" href="{{if not .IsIndex}}../{{end}}docs.css">
 </head>
 <body>
-  <a href="#main">Skip to content</a>
-  <nav aria-label="Documentation"><a href="/docs">RuneScript docs</a></nav>
-  <main id="main">
-    <h1>{{.Title}}</h1>
-    {{if .IsIndex}}
-      <p>{{.Description}}</p>
-      <ol>{{range .Chapters}}
-        <li><a href="{{.URL}}">{{.Title}}</a> — {{.Summary}}</li>
-      {{end}}</ol>
-    {{else}}
-      {{if .Headings}}<nav aria-label="On this page"><ul>{{range .Headings}}
-        <li><a href="#{{.ID}}">{{.Text}}</a></li>
-      {{end}}</ul></nav>{{end}}
-      <article>{{.Content}}</article>
+  <a class="skip" href="#main">Skip to content</a>
+  <header><a href="{{if not .IsIndex}}../{{end}}docs.html"><strong>RuneScript</strong> / Docs</a>
+    <a href="https://github.com/AurielSolaris/runescript">GitHub ↗</a>
+  </header>
+  <div class="shell">
+    {{if not .IsIndex}}
+    <nav class="chapters" aria-label="Documentation">
+        {{$section := ""}}
+        {{range .Chapters}}
+          {{if ne $section .Section}}{{$section = .Section}}<h2>{{.Section}}</h2>{{end}}
+          <a href="{{slice .URL 6}}.html" {{if eq .URL $.URL}}aria-current="page"{{end}}>{{.Title}}</a>
+        {{end}}
+    </nav>
     {{end}}
-  </main>
+    <main id="main" {{if .IsIndex}}class="index"{{end}}>
+      {{if not .IsIndex}}<a class="all" href="{{if not .IsIndex}}../{{end}}docs.html">← All docs</a>{{end}}
+      {{if .IsIndex}}
+        <section class="intro">
+          <div>
+          <h1>{{.Title}}</h1>
+        <p>{{.Description}}</p>
+        <a class="start" href="docs/getting-started.html">Get started →</a>
+          </div>
+          <pre><span>hello.rsc</span><code><i>package</i> main;
+
+<i>protected int</i> main() {
+    trace(<em>"Hello, RuneScript!"</em>);
+    <i>return</i> 0;
+}</code></pre>
+        </section>
+        {{$section := ""}}
+        {{range .Chapters}}
+          {{if ne $section .Section}}{{$section = .Section}}<h2>{{.Section}}</h2>{{end}}
+          <a class="entry" href="docs/{{slice .URL 6}}.html"><strong>{{if and (eq .Section "Guide") .Order}}<b>{{printf "%02d" .Order}}</b>{{end}}{{.Title}}</strong><span>{{.Summary}}</span></a>
+        {{end}}
+      {{else}}
+        <small>{{.Section}}{{if and (eq .Section "Guide") .Order}} / {{.Order}}{{end}}</small>
+        <h1>{{.Title}}</h1>
+        {{if .Headings}}<details class="toc">
+          <summary>On this page</summary>
+          {{range .Headings}}<a class="level{{.Level}}" href="#{{.ID}}">{{.Text}}</a>{{end}}
+        </details>{{end}}
+        <article>{{.Content}}</article>
+        <nav class="pager" aria-label="Reading order">
+          {{$last := .}}{{$next := false}}
+          {{range .Chapters}}
+            {{if $next}}<a href="{{slice .URL 6}}.html">Next → {{.Title}}</a>{{break}}{{end}}
+            {{if eq $.URL .URL}}
+              {{if ne $last.URL .URL}}<a href="{{slice $last.URL 6}}.html">← {{$last.Title}}</a>{{end}}
+              {{$next = true}}
+            {{end}}
+            {{$last = .}}
+          {{end}}
+        </nav>
+      {{end}}
+      <footer>
+        <span>Built with <strong>RuneScript</strong></span>
+        {{if .Source}}<a href="https://github.com/AurielSolaris/runescript/blob/main/{{.Source}}">View source ↗</a>{{end}}
+      </footer>
+    </main>
+  </div>
 </body>
 </html>

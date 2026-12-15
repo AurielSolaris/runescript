@@ -81,7 +81,7 @@ with `tests/testdata/web/<name>.out`.
 RuneScript entry points. They share a runtime module and can share
 extracted CSS. [Web build guide](../docs/guide/11-javascript.md#build-a-multi-page-site)
 
-[`static-docs/`](static-docs/) builds an English docs index and chapter from
+[`static-docs/`](static-docs/) builds the RuneScript guide, specification and project docs from
 Markdown, with a shared HTML layout and stylesheet.
 
 [`scss-web/`](scss-web/) demonstrates a shared SCSS entry, a partial with
