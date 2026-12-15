@@ -7,6 +7,7 @@ docs/OPEN_QUESTIONS.md
 # Build output
 /runescript
 /runescript.exe
+/snake-linux-amd64
 *.test
 
 # Internal map of the codebase, kept local by the project owner.

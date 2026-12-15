@@ -96,7 +96,7 @@ The graphics-enabled CLI runs these examples in a desktop window.
 | --- | --- |
 | [Click the circle](native/click-circle.rsc) | Click the circle to score. The Reset score button restarts the counter. |
 | [Keep up](native/keep-up.rsc) | Move the paddle with Left and Right to keep the ball in play. |
-| [Snake](native/snake.rsc) | Eat apples and avoid the walls and your tail. Turn with the arrows or WASD. Press Space to start, pause, resume or play again. |
+| [Snake](native/snake.rsc) | Eat apples, wrap around edges and avoid your tail. Press F to toggle the 60 FPS cap. Turn with the arrows or WASD. Press Space to start, pause, resume or play again. |
 
 ## Tests
 

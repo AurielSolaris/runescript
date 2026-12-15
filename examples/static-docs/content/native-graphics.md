@@ -93,6 +93,7 @@ an uncaught error. Drawing requires an active frame.
 | `circle(center, radius, color)` | Draws a filled circle. The center is a `Vector2` and radius is `float32`. |
 | `line(start, end, color)` | Draws between two `Vector2` values. |
 | `text(text, x, y, fontSize, color)` | Draws text with raylib's default font. |
+| `setFPS(fps)` | Set a positive frame rate limit or pass zero to remove it. The browser may still limit rendering to the display refresh rate. |
 | `deltaTime()` | Returns seconds elapsed during the previous frame as a `float32`. |
 | `keyDown(key)` | Tests a held key. Names are case-insensitive. Supported keys are letters, digits, arrows, Space, Enter, Escape, and Tab. |
 | `mousePosition()` | Returns the pointer position as a `Vector2` in window coordinates. |

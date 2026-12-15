@@ -11,12 +11,14 @@ type fakeGraphics struct {
 	graphicsBackend
 	events     []string
 	clearColor color.RGBA
+	fps        int32
 }
 
 func (b *fakeGraphics) open(_, _ int32, _ string) bool {
 	b.events = append(b.events, "open")
 	return true
 }
+func (b *fakeGraphics) setFPS(fps int32)                { b.fps = fps }
 func (b *fakeGraphics) close()                          { b.events = append(b.events, "close") }
 func (b *fakeGraphics) begin()                          { b.events = append(b.events, "begin") }
 func (b *fakeGraphics) end()                            { b.events = append(b.events, "end") }
@@ -47,6 +49,13 @@ func TestGraphicsBindingLifecycle(t *testing.T) {
 		}()
 		fn()
 	}
+	for _, fps := range []int64{60, 0} {
+		call("setFPS", fps)
+		if b.fps != int32(fps) {
+			t.Fatalf("setFPS(%d) passed %d to backend", fps, b.fps)
+		}
+	}
+	fault(func() { call("setFPS", int64(-1)) })
 	fault(func() { call("endFrame") })
 	tex := call("loadTexture", "example.png")
 	call("unloadTexture", tex)

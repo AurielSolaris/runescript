@@ -2,6 +2,7 @@ package game;
 
 use "rune.gfx";
 use "rune.gui";
+use "std:time";
 
 // Cells run left to right across a 20 by 16 board, tail first.
 protected bool occupied(Array<int> body, int cell, int start) {
@@ -18,6 +19,12 @@ protected int placeFood(Array<int> body, int seed) {
         cell = (cell + 73) % 320;
     }
     return cell;
+}
+
+protected int advance(int head, int direction) {
+    if (direction == 1 && head % 20 == 19) { return head - 19; }
+    if (direction == -1 && head % 20 == 0) { return head + 19; }
+    return (head + direction + 320) % 320;
 }
 
 protected int main() {
@@ -38,12 +45,35 @@ protected int main() {
     int turn = 1;
     int best = 0;
     int seed = 0;
-    float32 elapsed = 0.0;
+    float64 elapsed = 0.0;
+    float64 previous = time.now();
+    float64 sample = previous;
+    int frames = 0;
+    int fps = 0;
+    bool uncapped = false;
+    bool fHeld = false;
     bool running = false;
     bool ready = true;
     bool finished = false;
     bool held = false;
     while (!gfx.shouldClose()) {
+        float64 now = time.now();
+        float64 dt = now - previous;
+        previous = now;
+        if (now - sample >= 0.5) {
+            fps = (int) ((float64) frames / (now - sample) + 0.5);
+            frames = 0;
+            sample = now;
+        }
+        bool f = gfx.keyDown("F");
+        if (f && !fHeld) {
+            uncapped = !uncapped;
+            if (uncapped) { gfx.setFPS(0); }
+            else { gfx.setFPS(60); }
+            sample = now;
+            frames = 0;
+        }
+        fHeld = f;
         seed = (seed + 37) % 320;
         bool space = gfx.keyDown("Space");
         bool toggle = space && !held;
@@ -59,17 +89,15 @@ protected int main() {
                     else if (gfx.keyDown("Right") || gfx.keyDown("D")) { turn = 1; }
                 }
             }
-            elapsed += gfx.deltaTime();
-            if (elapsed >= (float32) 0.15) {
-                elapsed = 0.0;
+            // Ignore long stalls when returning to a backgrounded tab.
+            if (dt < 0.5) { elapsed += dt; }
+            while (running && elapsed >= 0.15) {
+                elapsed -= 0.15;
                 direction = turn;
                 int head = body[body.length - 1];
-                int next = head + direction;
-                bool wall = next < 0 || next >= 320 ||
-                    (direction == 1 && head % 20 == 19) ||
-                    (direction == -1 && head % 20 == 0);
+                int next = advance(head, direction);
                 // The tail vacates its cell on a normal step.
-                if (wall || occupied(body, next, 1)) {
+                if (occupied(body, next, 1)) {
                     finished = true;
                 } else if (next == food) {
                     body.push(next);
@@ -141,6 +169,10 @@ protected int main() {
         }
         gfx.text("Arrows / WASD to turn", 24, 473, 16, white);
         gfx.text($"Space to {action}", 24, 493, 14, muted);
+        gfx.text($"{fps} FPS", 242, 473, 16, lime);
+        string limit = "F: 60 cap";
+        if (uncapped) { limit = "F: Uncapped"; }
+        gfx.text(limit, 242, 493, 14, muted);
         if (gui.button(368, 470, 136, 36, action) || toggle) {
             if (finished) {
                 body = [164, 165, 166, 167];
@@ -154,6 +186,7 @@ protected int main() {
             ready = false;
         }
         gfx.endFrame();
+        frames++;
     }
     gfx.closeWindow();
     return 0;

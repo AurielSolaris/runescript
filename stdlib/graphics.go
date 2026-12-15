@@ -192,7 +192,11 @@ func init() {
 		}),
 		envFn("shouldClose", B, func(e *Env, _ []any) any { return e.window().backend.shouldClose() }),
 		envFn("setFPS", V, func(e *Env, a []any) any {
-			e.window().backend.setFPS(gfxPositive(a[0], "frames per second"))
+			fps := gfxInt(a[0])
+			if fps < 0 {
+				argFault("frames per second must be non-negative")
+			}
+			e.window().backend.setFPS(fps)
 			return nil
 		}, I),
 		envFn("deltaTime", F, func(e *Env, _ []any) any { return float64(e.window().backend.deltaTime()) }),

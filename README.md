@@ -628,9 +628,19 @@ python3 -m http.server --bind 127.0.0.1 --directory snake-web 8000
 ```
 
 Open [the game](http://127.0.0.1:8000/) and press **Space** to start.
-Steer with the **arrow keys** or **WASD**. Eat apples to grow and avoid
-the walls and your tail. Press **Space** to pause, resume, or play again.
-The same source also runs [on desktop](docs/guide/25-native-graphics.md#desktop).
+Steer with the **arrow keys** or **WASD**. Eat apples to grow and avoid your tail.
+Cross any edge to reappear on the opposite side. The FPS counter uses
+`std:time`. Press **F** to switch between 60 FPS and uncapped rendering. Press **Space** to pause, resume, or play again.
+
+On x86-64 Linux, build a standalone game with Go, a C compiler and the
+[desktop graphics dependencies](docs/guide/25-native-graphics.md#desktop).
+The [launcher](examples/native/snake_linux.go) embeds the RuneScript source
+and runtime. Rebuild after editing `snake.rsc`.
+
+```sh
+CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/native
+./snake-linux-amd64
+```
 
 ## Documentation
 
