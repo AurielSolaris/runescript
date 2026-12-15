@@ -616,6 +616,22 @@ SVG dial, and a multi-file app). There are also a
 output, DOM behavior under Node.js, multi-page build artifacts, and
 graphics bindings.
 
+### Play Snake
+
+[Snake](examples/native/snake.rsc) uses `rune.gfx` to draw the board and
+`rune.gui` for the game controls. From the repository root, build it into
+a new directory and start a local web server with Python 3.
+
+```sh
+go run ./cmd/runescript build --target wasm -o snake-web examples/native/snake.rsc
+python3 -m http.server --bind 127.0.0.1 --directory snake-web 8000
+```
+
+Open [the game](http://127.0.0.1:8000/) and press **Space** to start.
+Steer with the **arrow keys** or **WASD**. Eat apples to grow and avoid
+the walls and your tail. Press **Space** to pause, resume, or play again.
+The same source also runs [on desktop](docs/guide/25-native-graphics.md#desktop).
+
 ## Documentation
 
 - [Guide](docs/guide/README.md): tour of every feature, with examples (all compiled by the tests)
