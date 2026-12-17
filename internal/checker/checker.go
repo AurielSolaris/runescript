@@ -435,7 +435,7 @@ func (c *checker) conflict(id *ast.Ident) bool {
 	}
 	prev, crossed := c.lookup(id.Name)
 	switch {
-	case prev == nil, crossed && prev.fn == nil && prev.ext == nil && !isRune(prev):
+	case prev == nil, crossed && prev.fn == nil && prev.ext == nil && !capturableCell(prev):
 		return false
 	case prev.ext != nil:
 		c.errorf(diagnostics.NameRedeclared, id.Span, "'%s' is already declared as an extern function", id.Name).
@@ -518,7 +518,7 @@ func (c *checker) resolveTypeRef(ref *ast.TypeRef) *types.Type {
 		}
 		return types.NewFunc(params, c.resolveType(ref.Func.Result))
 	}
-	if ref.Name == "Element" || ref.Name == "Signal" {
+	if ref.Name == "Element" || ref.Name == "Signal" || (ref.Name == "Computed" && len(ref.Args) > 0) {
 		return c.domType(ref)
 	}
 	if ref.Name == "Array" {
@@ -532,6 +532,14 @@ func (c *checker) resolveTypeRef(ref *ast.TypeRef) *types.Type {
 	if t == nil {
 		if st := c.structType(ref); st != nil {
 			return st
+		}
+		if ref.Name == "ElementRef" {
+			return c.domType(ref)
+		}
+		if dom.Events[ref.Name] != nil {
+			if event := c.eventType(ref); event != nil {
+				return event
+			}
 		}
 		d := c.errorf(diagnostics.TypeUnknown, ref.Span, "unknown type '%s'", ref.Name)
 		switch ref.Name {

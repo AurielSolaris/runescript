@@ -43,7 +43,7 @@ var globals = mustAttrs("accesskey:tokens; autocapitalize(off|none|on|sentences|
 	"spellcheck(|true|false); style; tabindex:int; title; translate(|yes|no); writingsuggestions(|true|false)")
 
 // events are the global event handlers.
-var events = eventAttrs(`onabort onauxclick onbeforeinput onbeforetoggle onblur oncancel oncanplay
+var events = eventAttrs(`onanimationstart onanimationiteration onanimationend onanimationcancel ontransitionstart ontransitionrun ontransitionend ontransitioncancel onabort onauxclick onbeforeinput onbeforetoggle onblur oncancel oncanplay
 	oncanplaythrough onchange onclick onclose oncontextmenu oncopy oncuechange oncut ondblclick ondrag
 	ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended
 	onerror onfocus onfocusin onfocusout onformdata oninput oninvalid onkeydown onkeypress onkeyup onload

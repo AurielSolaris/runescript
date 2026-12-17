@@ -173,7 +173,7 @@ func needsJS(info *checker.Info) []*diagnostics.Diagnostic {
 			}
 		}
 		return []*diagnostics.Diagnostic{diagnostics.New(diagnostics.TargetNeedsJS, d.Span,
-			"this program uses rune:dom, which needs a browser: the interpreter cannot run it").
+			"this program uses %s, which needs a browser: the interpreter cannot run it", d.Path).
 			WithHelp("serve it with `runescript dev`, or compile it with `runescript build`")}
 	}
 	if len(info.ExternDecls) == 0 {

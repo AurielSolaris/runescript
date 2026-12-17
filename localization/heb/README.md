@@ -111,8 +111,7 @@ protected int main() {
 - תמיכה בעורכים: שרת שפה, `runescript lsp`, עם שגיאות תוך כדי הקלדה, ריחוף, מעבר להגדרה,
   השלמה ומתאר, וחבילות ל-VS Code, ל-Vim ו-Neovim ול-Emacs ([מדריך](docs/guide/23-editors.md),
   [editors/](editors/README.md))
-- טעינה מחדש חיה בזמן העבודה: `runescript dev app.rsc` מגישה תוכנית רשת וטוענת מחדש
-  את הדפדפן בכל שמירה; `runescript run --watch` מריצה שוב תוכנית שורת פקודה
+- הפקודה `runescript dev --devtools` מציגה רכיבים ואותות ושומרת על ערכי אותות תואמים בזמן עדכון הקוד.
 
 **על תאימות ל-JavaScript:** RuneScript עדיין אינה מבטיחה תאימות מלאה ל-JavaScript.
 מה שהיא מבטיחה הוא קוד קפדני: TypeScript סומכת על ההצהרות שלה ומוחקת אותן, אבל
@@ -253,6 +252,56 @@ go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
 [מפרש Brainfuck](../../examples/brainfuck.rsc) עם 32,768 תאים, ושתי
 תוכניות שהמהדר דוחה בכוונה. הפלט של כל דוגמה נבדק בחבילת הבדיקות.
 
+### יצירת יישום רשת
+
+צרו מונה לפי [מדריך שורת הפקודה ליישומי רשת](../../docs/guide/47-web-cli.md).
+
+</div>
+
+```sh
+runescript init web --template minimal counter
+cd counter
+runescript dev --devtools
+```
+
+<div dir="rtl">
+
+לאחר עצירת שרת הפיתוח, בדקו את היישום באמצעות Chromium, בנו אותו והציגו תצוגה מקדימה.
+
+</div>
+
+```sh
+runescript test --browser
+runescript build --target web --analyze
+runescript preview
+```
+
+<div dir="rtl">
+
+### משחק סנייק
+
+בנו את גרסת הדפדפן מתיקיית השורש של המאגר.
+
+</div>
+
+```sh
+go run ./cmd/runescript build --target wasm -o snake-web examples/native/snake.rsc
+python3 -m http.server --bind 127.0.0.1 --directory snake-web 8000
+```
+
+<div dir="rtl">
+
+לבנייה ולהרצה של גרסת שולחן העבודה בלינוקס x86-64 השתמשו בפקודות הבאות.
+
+</div>
+
+```sh
+CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/native
+./snake-linux-amd64
+```
+
+<div dir="rtl">
+
 ## תיעוד
 
 - [מדריך](docs/guide/README.md): סיור בכל התכונות, עם דוגמאות (כולן מתקמפלות בבדיקות)
@@ -270,6 +319,43 @@ go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
 - [מדריך הודעות האבחון](docs/guide/08-diagnostics.md)
 - [למי שמגיע מ-ActionScript 3](docs/guide/09-coming-from-actionscript.md)
 - [מפת הדרכים](../../docs/ROADMAP.md) (באנגלית)
+
+### בניית אתר התיעוד
+
+בנו את האתר מעותק חדש של המאגר.
+
+</div>
+
+```sh
+git clone https://github.com/AurielSolaris/runescript.git
+cd runescript
+go run ./cmd/runescript build --target web examples/static-docs
+```
+
+<div dir="rtl">
+
+לפני בנייה חוזרת מחקו רק את תיקיית הפלט שנוצרה.
+
+</div>
+
+```sh
+rm -rf -- examples/static-docs/dist
+go run ./cmd/runescript build --target web examples/static-docs
+go test ./internal/webbuild -run TestBuildStaticDocs
+```
+
+<div dir="rtl">
+
+לאחר עריכת התיעוד עדכנו את העותקים ובדקו אותם.
+
+</div>
+
+```sh
+node examples/static-docs/tooling/sync.mjs
+node examples/static-docs/tooling/sync.mjs --check
+```
+
+<div dir="rtl">
 
 ## מבנה המאגר
 

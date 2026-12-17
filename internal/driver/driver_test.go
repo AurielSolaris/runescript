@@ -60,3 +60,14 @@ func TestInterpreterRejectsDOM(t *testing.T) {
 		t.Errorf("diags=%v err=%v", diags, err)
 	}
 }
+
+func TestInterpreterRejectsBrowserModules(t *testing.T) {
+	for _, module := range []string{"rune:events", "rune:router"} {
+		src := []byte("package main;\nuse \"" + module + "\";\nprotected int main(){ return 0; }")
+		var out strings.Builder
+		_, ds, err := driver.Run(src, &out)
+		if err != nil || len(ds) != 1 || ds[0].Code.String() != "ASX-TARGET-002" || !strings.Contains(ds[0].Message, module) {
+			t.Errorf("%s: %v %v", module, ds, err)
+		}
+	}
+}

@@ -90,10 +90,11 @@ func (c *checker) markupElement(e *ast.MElement, svg bool) {
 	}
 	seen := map[string]*ast.MAttr{}
 	for _, a := range e.Attrs {
-		if prev := seen[a.Name]; prev != nil {
+		key := strings.TrimPrefix(a.Name, "bind:")
+		if prev := seen[key]; prev != nil {
 			c.errorf(diagnostics.TmplDuplicateAttr, a.NameSpan, "attribute '%s' is already set at %s", a.Name, prev.NameSpan.Start)
 		}
-		seen[a.Name] = a
+		seen[key] = a
 		if el != nil {
 			c.markupAttr(el, a)
 		} else if a.Expr != nil {
@@ -101,6 +102,11 @@ func (c *checker) markupElement(e *ast.MElement, svg bool) {
 		}
 	}
 	inner := svg && !(e.Name == "foreignObject")
+	for _, a := range e.Attrs {
+		if base, _, ok := strings.Cut(a.Name, ":"); ok && (base == "class" || base == "style") && seen[base] != nil && seen[base].Expr != nil {
+			c.errorf(diagnostics.TmplDuplicateAttr, a.NameSpan, "cannot mix a reactive %s attribute and %s", base, a.Name)
+		}
+	}
 	c.markupNodes(e.Children, inner)
 }
 
@@ -132,7 +138,82 @@ func (c *checker) unknownElement(e *ast.MElement, svg bool) {
 	}
 }
 
+var cssName = regexp.MustCompile(`^[-_a-zA-Z][-_a-zA-Z0-9]*$`)
+
 func (c *checker) markupAttr(el *dom.Element, a *ast.MAttr) {
+	if a.Name == "css:scope" {
+		if a.Value == nil || el.Void || el.Namespace != dom.HTML {
+			c.errorf(diagnostics.TmplBadValue, a.NameSpan, "css:scope requires literal CSS on a non-void HTML element")
+			return
+		}
+		c.info.TemplateAttrs[a] = &dom.Attr{Name: a.Name, Kind: dom.ScopedCSS}
+		return
+	}
+	if group, key, ok := strings.Cut(a.Name, ":"); ok && (group == "class" || group == "style") {
+		if a.Expr == nil || !cssName.MatchString(key) {
+			c.errorf(diagnostics.TmplBadValue, a.NameSpan, "%s requires a CSS name and an expression", a.Name)
+			return
+		}
+		kind, t := dom.ClassToggle, types.BoolT
+		if group == "style" {
+			kind, t = dom.StyleProperty, types.StringT
+		}
+		c.assign(t, a.Expr, "pass")
+		c.info.TemplateAttrs[a] = &dom.Attr{Name: a.Name, Kind: kind}
+		return
+	}
+	if name, ok := strings.CutPrefix(a.Name, "on:"); ok {
+		if !cssName.MatchString(name) || a.Expr == nil {
+			c.errorf(diagnostics.TmplBadValue, a.NameSpan, "custom event needs a name and a handler")
+			return
+		}
+		at := &dom.Attr{Name: a.Name, Kind: dom.Event}
+		c.info.TemplateAttrs[a] = at
+		c.attrValue(at, a)
+		return
+	}
+	if base, options, ok := strings.Cut(a.Name, "."); ok && strings.HasPrefix(base, "on") {
+		if at := el.Attr(base); at != nil && at.Kind == dom.Event {
+			seen := map[string]bool{}
+			for _, opt := range strings.Split(options, ".") {
+				if seen[opt] || (opt != "capture" && opt != "once" && opt != "passive") {
+					c.errorf(diagnostics.TmplBadValue, a.NameSpan, "invalid listener modifier '%s' (use capture, once or passive)", opt)
+					return
+				}
+				seen[opt] = true
+			}
+			c.info.TemplateAttrs[a] = at
+			if a.Expr == nil {
+				c.staticAttr(at, a)
+			} else {
+				c.attrValue(at, a)
+			}
+			return
+		}
+	}
+
+	if a.Name == "ref" {
+		if a.Expr == nil {
+			c.errorf(diagnostics.TmplBadValue, a.NameSpan, "ref needs an ElementRef expression")
+			return
+		}
+		c.assign(dom.ElementRef, a.Expr, "bind")
+		c.info.TemplateAttrs[a] = &dom.Attr{Name: a.Name, Kind: dom.Reference}
+		return
+	}
+	if (a.Name == "bind:value" && (el.Name == "input" || el.Name == "textarea")) || (a.Name == "bind:checked" && el.Name == "input") {
+		if a.Expr == nil {
+			c.errorf(diagnostics.TmplBadValue, a.NameSpan, "%s needs a signal expression", a.Name)
+			return
+		}
+		elem := types.StringT
+		if a.Name == "bind:checked" {
+			elem = types.BoolT
+		}
+		c.assign(types.NewSignal(elem), a.Expr, "bind")
+		c.info.TemplateAttrs[a] = &dom.Attr{Name: a.Name, Kind: dom.Binding}
+		return
+	}
 	at := el.Attr(a.Name)
 	if at == nil {
 		d := c.errorf(diagnostics.TmplUnknownAttr, a.NameSpan, "<%s> has no attribute '%s'", el.Name, a.Name)
@@ -162,7 +243,16 @@ func (c *checker) markupAttr(el *dom.Element, a *ast.MAttr) {
 func (c *checker) attrValue(at *dom.Attr, a *ast.MAttr) {
 	switch at.Kind {
 	case dom.Event:
-		c.assign(types.NewFunc(nil, types.VoidT), a.Expr, "pass")
+		var t *types.Type
+		if lam, ok := unparen(a.Expr).(*ast.LambdaExpr); ok {
+			t = c.checkLambda(lam, nil, true)
+			c.info.Types[a.Expr] = t
+		} else {
+			t = c.expr(a.Expr).typ
+		}
+		if t.Kind != types.Invalid && !dom.Handler(a.Name, t) {
+			c.errorf(diagnostics.TypeMismatch, a.Expr.NodeSpan(), "%s expects void() or a compatible void(%s) handler, found %s", a.Name, dom.EventType(a.Name), t)
+		}
 	case dom.Bool:
 		c.assign(types.BoolT, a.Expr, "pass")
 	case dom.Int:
@@ -274,7 +364,7 @@ func (c *checker) textValue(e ast.Expr) {
 	x := c.defaulted(e)
 	switch x.typ.Kind {
 	case types.String, types.Signed, types.Unsigned, types.Float, types.Bool, types.Element, types.Invalid:
-	case types.Signal:
+	case types.Signal, types.Computed:
 		c.errorf(diagnostics.TmplBadInterp, e.NodeSpan(), "a rune is not text: read it").
 			WithHelp("write {{ name() }} to show its value; the text then follows it")
 	case types.Void:

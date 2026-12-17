@@ -74,7 +74,7 @@ function createRuntime() {
     return e;
   };
   // FAULTS are the error types of runtime errors that can be caught.
-  const FAULTS = { [CODES.overflow]: "RangeError", [CODES.divideByZero]: "RangeError", [CODES.nativeFailed]: "Error", [CODES.externThrew]: "Error", [CODES.noMountTarget]: "Error", [CODES.index]: "RangeError", [CODES.shift]: "RangeError", [CODES.nullValue]: "TypeError" };
+  const FAULTS = { [CODES.overflow]: "RangeError", [CODES.divideByZero]: "RangeError", [CODES.nativeFailed]: "Error", [CODES.externThrew]: "Error", [CODES.noMountTarget]: "Error", [CODES.index]: "RangeError", [CODES.shift]: "RangeError", [CODES.domValue]: "TypeError", [CODES.nullValue]: "TypeError" };
 
   // at returns the file, line, and column of a call site.
   const at = (site) => {
@@ -621,18 +621,26 @@ function createRuntime() {
   let owner = null; // the binding or scope being built or run
 
   function scope(parent) {
-    const s = { deps: new Set(), kids: [], dead: false };
+    const s = { parent, deps: new Set(), kids: [], cleanup: [], dead: false };
     if (parent) parent.kids.push(s);
     return s;
   }
   function dispose(s) {
     for (const subs of s.deps) subs.delete(s);
     s.deps.clear();
-    for (const k of s.kids) {
-      k.dead = true;
-      dispose(k);
-    }
+    // One failing disposer must not strand the other resources.
+    const kids = s.kids;
     s.kids = [];
+    for (const k of kids) k.dead = true;
+    let failure;
+    for (const k of kids) {
+      try { dispose(k); } catch (error) { failure = failure || error; }
+    }
+    if (s.tasks) for (const cancel of s.tasks) cancel();
+    for (const cleanup of s.cleanup.splice(0).reverse()) {
+      try { within(null, cleanup); } catch (error) { failure = failure || error; }
+    }
+    if (failure) throw failure;
   }
   function within(s, fn) {
     const prev = owner;
@@ -643,22 +651,62 @@ function createRuntime() {
       owner = prev;
     }
   }
-  // bind runs fn now and again whenever a rune it read changes.
-  function bind(fn) {
+  // Derived values settle before DOM bindings, then user effects. Sets
+  // deduplicate work when several dependencies change in the same batch.
+  const queues = [new Set(), new Set(), new Set()];
+  let batching = 0;
+  let flushing = false;
+  let tracking = true;
+  function drain(derivedOnly) {
+    let steps = 0;
+    while (true) {
+      const queue = queues[0].size || derivedOnly ? queues[0] : queues[1].size ? queues[1] : queues[2];
+      if (!queue.size) return;
+      const b = queue.values().next().value;
+      queue.delete(b);
+      if (++steps > 100000) throw new Error("Reactive update cycle");
+      b.run();
+    }
+  }
+  function flush() {
+    if (flushing || batching) return;
+    flushing = true;
+    try {
+      drain(false);
+    } finally {
+      flushing = false;
+      for (const q of queues) q.clear();
+    }
+  }
+  function bind(fn, priority = 1) {
     const b = scope(owner);
+    b.priority = priority;
     b.run = () => {
       if (b.dead) return;
       dispose(b);
-      within(b, fn);
+      const prev = tracking;
+      tracking = true;
+      try {
+        within(b, fn);
+      } finally {
+        tracking = prev;
+      }
+      if (b.rendered) {
+        for (let s = b.parent; s; s = s.parent) {
+          if (s.updates) for (const notify of s.updates) notify();
+        }
+      }
+      b.rendered = true;
     };
     b.run();
+    return b;
   }
 
   function signal(value) {
     const subs = new Set();
     return {
       get() {
-        if (owner && owner.run) {
+        if (tracking && owner && owner.run) {
           subs.add(owner);
           owner.deps.add(subs);
         }
@@ -667,9 +715,63 @@ function createRuntime() {
       set(v) {
         if (Object.is(v, value)) return;
         value = v;
-        for (const b of Array.from(subs)) b.run();
+        for (const b of subs) queues[b.priority].add(b);
+        flush();
       },
     };
+  }
+  function computed(fn, site) {
+    if (!owner) fail(CODES.domValue, site, "computed requires a component");
+    const cell = signal(undefined);
+    bind(() => cell.set(fn(site)), 0);
+    return {
+      get() {
+        if (batching && !flushing) drain(true);
+        return cell.get();
+      },
+    };
+  }
+  function domBatch(fn, site) {
+    batching++;
+    try { fn(site); }
+    finally {
+      batching--;
+      flush();
+    }
+  }
+  function domUntrack(fn, site) {
+    const prev = tracking;
+    tracking = false;
+    try { fn(site); }
+    finally { tracking = prev; }
+  }
+  function domEffect(fn, site) {
+    if (!owner) fail(CODES.domValue, site, "effect requires a component");
+    bind(() => fn(site), 2);
+  }
+  function domCleanup(fn, site) {
+    if (!owner || owner.priority !== 2) fail(CODES.domValue, site, "onCleanup requires an effect");
+    owner.cleanup.push(() => fn(site));
+  }
+  function domNextTick(fn, site) {
+    if (owner) domMount(fn, site);
+    else queueMicrotask(() => fn(site));
+  }
+  function domUpdate(fn, site) {
+    const s = owner;
+    if (!s) fail(CODES.domValue, site, "onUpdate requires a component");
+    if (!s.updates) s.updates = new Set();
+    let scheduled = false;
+    const notify = () => {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        if (s.updates.has(notify)) fn(site);
+      });
+    };
+    s.updates.add(notify);
+    s.cleanup.push(() => s.updates.delete(notify));
   }
 
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -733,14 +835,17 @@ function createRuntime() {
 
   // on calls the RuneScript function handler for the event. An error that
   // nothing caught is reported like run's: as a RuneScriptError.
-  function on(e, event, handler, site) {
-    e.addEventListener(event, () => {
+  function on(e, event, handler, site, typed, options) {
+    const listener = (ev) => {
       try {
-        handler(site);
+        if (typed) handler(ev, site);
+        else handler(site);
       } catch (x) {
         throw x instanceof RSError ? report(x) : x;
       }
-    });
+    };
+    e.addEventListener(event, listener, options);
+    if (owner) owner.cleanup.push(() => e.removeEventListener(event, listener, options));
   }
 
   // when is $if: test() returns the index of the branch to show (-1 for
@@ -748,15 +853,15 @@ function createRuntime() {
   // when the index changes.
   function when(parent, test, build) {
     const anchor = parent.appendChild(document.createComment(""));
-    const holder = owner;
-    let shown = -2, nodes = [], branch = null;
+    const holder = scope(owner);
+    let shown = -2, nodes = [];
     bind(() => {
       const i = test();
       if (i === shown) return;
       shown = i;
-      if (branch) dispose(branch);
+      dispose(holder);
       for (const n of nodes) n.remove();
-      branch = scope(holder);
+      const branch = scope(holder);
       const frag = document.createDocumentFragment();
       if (i >= 0) within(branch, () => build(i, frag));
       nodes = Array.from(frag.childNodes);
@@ -769,13 +874,13 @@ function createRuntime() {
   // read changes. As in for each, the length is read before every element.
   function each(parent, items, build) {
     const anchor = parent.appendChild(document.createComment(""));
-    const holder = owner;
-    let nodes = [], list = null;
+    const holder = scope(owner);
+    let nodes = [];
     bind(() => {
       const a = items();
-      if (list) dispose(list);
+      dispose(holder);
       for (const n of nodes) n.remove();
-      list = scope(holder);
+      const list = scope(holder);
       const frag = document.createDocumentFragment();
       within(list, () => {
         for (let i = 0; i < a.length; i++) build(a[i], frag);
@@ -785,6 +890,272 @@ function createRuntime() {
     });
   }
 
+  function domRef() {
+    return {
+      node: null,
+      ready() { return !!(this.node && this.node.isConnected); },
+      get(site) {
+        if (!this.ready()) fail(CODES.domValue, site, "ElementRef has no mounted element");
+        return this.node;
+      },
+    };
+  }
+  function attachRef(node, ref, site) {
+    if (ref.node) fail(CODES.domValue, site, "ElementRef already has an element");
+    ref.node = node;
+    if (owner) owner.cleanup.push(() => { ref.node = null; });
+  }
+
+  function domDispatch(node, name, detail) {
+    return node.dispatchEvent(new CustomEvent("rune:" + name, { detail, bubbles: true, cancelable: true }));
+  }
+  function eventDetail(event, field) {
+    if (field === "detail") return typeof event.detail === "string" ? event.detail : "";
+    if (field === "touchCount") return event.touches.length;
+    if (field === "changedTouchCount") return event.changedTouches.length;
+    if (field === "text") return event.clipboardData ? event.clipboardData.getData("text/plain") : "";
+    return event[field] || "";
+  }
+  function scopedCSS(root, css) {
+    const sheet = document.createElement("style");
+    sheet.textContent = "@scope { " + css + " }";
+    root.appendChild(sheet);
+  }
+  function bindClass(node, key, fn) {
+    bind(() => node.classList.toggle(key, fn()));
+  }
+  function bindStyle(node, key, fn) {
+    bind(() => node.style.setProperty(key, fn()));
+  }
+  function inputField(event, name, fallback) {
+    const value = event.target && event.target[name];
+    return value == null ? fallback : value;
+  }
+  function bindInput(node, name, cell, site) {
+    bind(() => {
+      const value = cell.get();
+      if (node[name] !== value) node[name] = value;
+    });
+    on(node, "input", () => cell.set(node[name]), site, false);
+  }
+
+  // Only linked for the development server. No state is serialized or
+  // sent over the network. Ambiguous repeated instances start fresh.
+  function devSession() {
+    const cells = new Set();
+    const roots = new Set();
+    const components = new Set();
+    const listeners = new Set();
+    const effects = new Set();
+    let saved = new Map();
+    function track(set, item) {
+      set.add(item);
+      if (owner) owner.cleanup.push(() => set.delete(item));
+      return item;
+    }
+    return {
+      component(name) { track(components, { name }); },
+      cell(name, type, value) {
+        const key = name + ":" + type;
+        if (saved.has(key) && value.set) {
+          value.set(saved.get(key));
+          saved.delete(key);
+        }
+        track(cells, { key, name, type, value });
+        return value;
+      },
+      renderApp(component, selector, site) {
+        roots.add(selector);
+        renderApp(component, selector, site);
+      },
+      on(node, event, fn, site, typed, options) {
+        const item = track(listeners, { event, tag: node.tagName });
+        on(node, event, (...args) => {
+          if (options && options.once) listeners.delete(item);
+          return fn(...args);
+        }, site, typed, options);
+      },
+      domEffect(fn, site) {
+        const item = track(effects, { runs: 0 });
+        domEffect((pos) => { item.runs++; fn(pos); }, site);
+      },
+      snapshot() {
+        const state = new Map();
+        const seen = new Set();
+        for (const item of cells) {
+          if (!item.value.set) continue;
+          if (seen.has(item.key)) state.delete(item.key);
+          else state.set(item.key, item.value.get());
+          seen.add(item.key);
+        }
+        return state;
+      },
+      restore(state) { saved = state; },
+      finish() { saved.clear(); },
+      inspect() {
+        return {
+          components: Array.from(components, item => item.name),
+          signals: Array.from(cells, item => ({ name: item.name, type: item.type, value: item.value.get() })),
+          listeners: Array.from(listeners, item => item.tag + " · " + item.event),
+          effects: Array.from(effects, item => item.runs),
+          route: routes.selector ? routes.path : "",
+        };
+      },
+      dispose() {
+        routerStop();
+        for (const selector of roots) domUnmount(selector);
+        roots.clear();
+        cells.clear();
+        effects.clear();
+        listeners.clear();
+        components.clear();
+      },
+    };
+  }
+
+  const mountedRoots = new WeakMap();
+  function domUnmount(selector) {
+    const target = document.querySelector(selector);
+    if (!target || !mountedRoots.has(target)) return false;
+    const root = mountedRoots.get(target);
+    mountedRoots.delete(target);
+    root.dead = true;
+    try { dispose(root); }
+    finally { while (target.firstChild) target.removeChild(target.firstChild); }
+    return true;
+  }
+  function domFocus(selector) {
+    const node = document.querySelector(selector);
+    if (!node || !node.focus) return false;
+    node.focus();
+    return document.activeElement === node;
+  }
+  function domScroll(selector) {
+    const node = document.querySelector(selector);
+    if (!node || !node.scrollIntoView) return false;
+    node.scrollIntoView();
+    return true;
+  }
+  function domMount(callback, site) {
+    if (!owner) fail(CODES.domValue, site, "onMount requires a component");
+    const s = owner;
+    let active = true;
+    s.cleanup.push(() => { active = false; });
+    queueMicrotask(() => {
+      if (active) within(s, () => domUntrack(callback, site));
+    });
+  }
+  // Tasks belong to the creating scope. One-shot tasks remove their
+  // cancellation handle when they fire, even inside an animation loop.
+  function ownTask(schedule, clear, repeat, callback, site) {
+    const s = owner;
+    if (!s || s.dead) fail(CODES.domValue, site, "scheduler requires a live component or effect");
+    if (!s.tasks) s.tasks = new Set();
+    const cancel = () => {
+      if (s.tasks.delete(cancel)) clear(id);
+    };
+    const id = schedule((...args) => {
+      if (!s.tasks.has(cancel)) return;
+      if (!repeat) s.tasks.delete(cancel);
+      within(s, () => domUntrack(() => callback(...args, site), site));
+    });
+    s.tasks.add(cancel);
+    return cancel;
+  }
+  function domTimeout(ms, callback, site) {
+    return ownTask(fn => setTimeout(fn, ms), clearTimeout, false, callback, site);
+  }
+  function domInterval(ms, callback, site) {
+    return ownTask(fn => setInterval(fn, ms), clearInterval, true, callback, site);
+  }
+  function domFrame(callback, site) {
+    return ownTask(requestAnimationFrame, cancelAnimationFrame, false, callback, site);
+  }
+  function domDestroy(callback, site) {
+    if (!owner) fail(CODES.domValue, site, "onDestroy requires a component");
+    owner.cleanup.push(() => callback(site));
+  }
+
+  // One route table per runtime instance. No browser access until mount.
+  const routes = { entries: [], params: new Map(), query: new URLSearchParams(), path: "/" };
+  function routerRoute(pattern, component, site) {
+    if (!pattern.startsWith("/") || /[?#]/.test(pattern)) fail(CODES.domValue, site, "expected a route beginning with /");
+    routes.entries.push([pattern.split("/"), component]);
+  }
+  function routerFallback(component) {
+    routes.fallback = component;
+  }
+  function routerParam(name) {
+    return routes.params.get(name) || "";
+  }
+  function routerQuery(name) {
+    return routes.query.get(name) || "";
+  }
+  function routerPath() {
+    return routes.path;
+  }
+  function routeRender() {
+    const raw = routes.mode === "hash" ? location.hash.slice(1) || "/" : location.pathname + location.search;
+    const split = raw.indexOf("?");
+    routes.path = split < 0 ? raw : raw.slice(0, split);
+    routes.query = new URLSearchParams(split < 0 ? "" : raw.slice(split + 1));
+    routes.params.clear();
+    const parts = routes.path.split("/");
+    let selected = routes.fallback;
+    for (const [pattern, component] of routes.entries) {
+      if (parts.length !== pattern.length) continue;
+      const params = new Map();
+      const matches = pattern.every((key, i) => {
+        if (!key.startsWith(":")) return key === parts[i];
+        if (!parts[i]) return false;
+        try { params.set(key.slice(1), decodeURIComponent(parts[i])); }
+        catch (error) { return false; }
+        return true;
+      });
+      if (matches) {
+        routes.params = params;
+        selected = component;
+        break;
+      }
+    }
+    if (selected) renderApp(selected, routes.selector, routes.site);
+    else domUnmount(routes.selector);
+  }
+  function routerStop() {
+    if (!routes.selector) return;
+    window.removeEventListener(routes.event, routeRender);
+    domUnmount(routes.selector);
+    routes.selector = null;
+  }
+  function routerMount(selector, mode, site) {
+    if (!["hash", "history", "page"].includes(mode)) fail(CODES.domValue, site, "expected hash, history or page");
+    if (!document.querySelector(selector)) fail(CODES.noMountTarget, site, "router mount target missing");
+    routerStop();
+    Object.assign(routes, {selector, mode, site, event: mode === "hash" ? "hashchange" : "popstate"});
+    routeRender();
+    window.addEventListener(routes.event, routeRender);
+  }
+  function routeGo(path, replace, site) {
+    if (!routes.selector || !path.startsWith("/") || path.startsWith("//") || /[\\#\u0000-\u001f]/.test(path)) {
+      fail(CODES.domValue, site, "navigation needs a mounted router and a local absolute path");
+    }
+    if (routes.mode === "page") {
+      if (replace) location.replace(path);
+      else location.assign(path);
+      return;
+    }
+    const href = routes.mode === "hash" ? "#" + path : path;
+    if (replace) history.replaceState(null, "", href);
+    else history.pushState(null, "", href);
+    routeRender();
+  }
+  function routerNavigate(path, site) {
+    routeGo(path, false, site);
+  }
+  function routerReplace(path, site) {
+    routeGo(path, true, site);
+  }
+
   // renderApp calls the component and puts its element into the first
   // element selector matches, replacing what was there.
   function renderApp(component, selector, site) {
@@ -792,10 +1163,18 @@ function createRuntime() {
     if (target === null) {
       fail(CODES.noMountTarget, site, `renderApp: no element matches ${JSON.stringify(selector)}`);
     }
+    domUnmount(selector);
     const root = scope(null);
-    const node = within(root, () => component(site));
+    let node;
+    try {
+      node = within(root, () => component(site));
+    } catch (error) {
+      dispose(root);
+      throw error;
+    }
     while (target.firstChild) target.removeChild(target.firstChild);
     target.appendChild(node);
+    mountedRoots.set(target, root);
   }
 
   //@end
@@ -3711,6 +4090,22 @@ function createRuntime() {
     std,
     //@section dom
     signal,
+    domDispatch,
+    domTimeout,
+    domInterval,
+    domFrame,
+    devSession,
+    eventDetail,
+    bindClass,
+    bindStyle,
+    scopedCSS,
+    computed,
+    domEffect,
+    domBatch,
+    domUntrack,
+    domCleanup,
+    domNextTick,
+    domUpdate,
     el,
     text,
     attr,
@@ -3721,6 +4116,24 @@ function createRuntime() {
     when,
     each,
     renderApp,
+    domUnmount,
+    domRef,
+    attachRef,
+    inputField,
+    bindInput,
+    domFocus,
+    domScroll,
+    domMount,
+    domDestroy,
+    routerRoute,
+    routerFallback,
+    routerParam,
+    routerQuery,
+    routerPath,
+    routerStop,
+    routerMount,
+    routerNavigate,
+    routerReplace,
     //@end
   };
 }

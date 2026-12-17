@@ -59,6 +59,8 @@ const (
 	// named Fields. Each declaration is its own type; assigning or passing
 	// an object shares it, and == compares identity.
 	Class
+	// Computed is a read-only reactive value with a scalar Elem.
+	Computed
 )
 
 // NewClass returns a new class type named name. Its fields are set once
@@ -144,6 +146,10 @@ func Traceable(t *Type) bool {
 		return true
 	}
 	return false
+}
+
+func NewComputed(elem *Type) *Type {
+	return &Type{Kind: Computed, Name: "Computed<" + elem.Name + ">", Elem: elem}
 }
 
 // NewSignal returns the type Signal<elem>.
@@ -294,7 +300,7 @@ func Identical(a, b *Type) bool {
 		return a.Bits == b.Bits
 	case Error, Struct, Opaque, Class:
 		return a == b
-	case Signal, Array:
+	case Signal, Computed, Array:
 		return Identical(a.Elem, b.Elem)
 	case Func:
 	default:

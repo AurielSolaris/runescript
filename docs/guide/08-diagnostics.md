@@ -97,7 +97,7 @@ The parser stops at the first syntax error.
 | `ASX-TYPE-022` | A catch clause that can never run, because an earlier clause already catches its type |
 | `ASX-TYPE-023` | An extern function's parameter or result has a type that can't cross the JavaScript boundary, e.g. a function type |
 | `ASX-TYPE-024` | An extern declaration of a `rune:` function doesn't match that function's type |
-| `ASX-TYPE-025` | Wrong type arguments: `Array` takes one element type (`Array<string>`), `Signal` takes one number, `bool`, or `string` type (`Signal<int>`); other types take none |
+| `ASX-TYPE-025` | Wrong type arguments: `Array` takes one element type (`Array<string>`), `Signal` and `Computed` take one number, `bool`, or `string` type (`Signal<int>`); other types take none |
 | `ASX-TYPE-026` | A struct literal that misses a field, names one twice, or names one the struct doesn't have: `Point{x: 1}` |
 | `ASX-TYPE-027` | A struct that contains itself by value, directly or through other structs; hold it in an `Array` instead |
 
@@ -112,7 +112,7 @@ Templates belong to `rune:dom` ([chapter 15](15-web-pages.md)).
 | `ASX-TMPL-003` | An attribute the element doesn't have |
 | `ASX-TMPL-004` | A static attribute value the attribute can't take: a value on a boolean attribute, a keyword not in its list, a bad number or length, a URL that would run script, or text for an event handler |
 | `ASX-TMPL-005` | A `{{ }}` value of the wrong type, such as a rune that isn't read (`{{ count }}`), or an `int` for a text attribute |
-| `ASX-TMPL-006` | The same attribute twice on one element |
+| `ASX-TMPL-006` | The same attribute twice on one element, including `value` with `bind:value` |
 | `ASX-TMPL-007` | A template in a file without `use "rune:dom";` |
 
 ## Other compile-time errors
@@ -123,7 +123,7 @@ Templates belong to `rune:dom` ([chapter 15](15-web-pages.md)).
 | `ASX-ENTRY-001` | No `main` function |
 | `ASX-ENTRY-002` | `main` isn't declared exactly `protected int main()`: it has parameters, isn't `protected`, or doesn't return `int` |
 | `ASX-ENTRY-003` | More than one file defines `main`; a program has exactly one |
-| `ASX-TARGET-002` | `runescript run` was given a program that only the JavaScript target can run: it has extern functions, or uses `rune:dom` |
+| `ASX-TARGET-002` | `runescript run` was given a program that only the JavaScript target can run: it has extern functions, or uses `rune:dom`, `rune:events`, `rune:scheduler` or `rune:router` |
 
 ## Warnings
 
@@ -175,8 +175,8 @@ error has already been printed.
 | `ASX-RUN-006` | A conversion failed, e.g. `(int) "12x"` or `(uint) -1` at run time | `TypeError` or `RangeError` |
 | `ASX-RUN-007` | A JavaScript function returned a value that doesn't match its extern declaration, e.g. `1.5` for an `int` | `TypeError` |
 | `ASX-RUN-008` | A JavaScript function threw an exception, or its module has no such function | `Error` |
-| `ASX-RUN-009` | `dom.renderApp` found no element matching its selector | `Error` |
-| `ASX-RUN-010` | A bound attribute got a value it can't take: a keyword not in its list, or a URL that would run script | `TypeError` |
+| `ASX-RUN-009` | `dom.renderApp` or `router.mount` found no matching container | `Error` |
+| `ASX-RUN-010` | Invalid bound value or unsafe URL, unavailable or duplicate element reference, hook outside a render scope, invalid router mode, pattern or destination | `TypeError` |
 | `ASX-RUN-011` | An array index out of range (`a[i]` with `i < 0` or `i >= a.length`), or `pop()` on an empty array | `RangeError` |
 | `ASX-RUN-012` | A shift count outside 0 to the width minus 1, e.g. `x << 40` with `x` an `int` | `RangeError` |
 | `ASX-RUN-013` | An operation requires a non-null value | `TypeError` |

@@ -327,7 +327,7 @@ export const halveEven = (n) => {
 
 `runescript dev` serves a program on your machine while you work on it.
 Every time you save one of its files, it compiles the program again and
-reloads the browser. When the program doesn't compile, the page keeps
+updates the browser. When the program doesn't compile, the page keeps
 running the last good build and shows the errors in an overlay until you
 fix them. Warnings go to the browser console and the terminal.
 
@@ -350,9 +350,10 @@ runescript run --watch tool.rsc    # for command-line programs: runs again on ev
   free port is used if it's taken. An explicit `--port` must be free.
 - `-Werror` and `--allow` work as for `build`.
 
-This is live reload: the page starts over after each change. Hot module
-replacement, which swaps changed components and keeps their runes'
-values, is planned for `rune:dom` components.
+With no file argument, `dev` uses `main.rsc`. A project shell at
+`public/index.html` with the web build marker also works. Compatible DOM
+programs use [hot replacement](browser-tools.html) by default. To force
+a page reload on each change, pass `--hmr=false`.
 
 For programs that don't use a browser, `runescript run --watch` runs the
 program again whenever one of its files changes. A run that is still going

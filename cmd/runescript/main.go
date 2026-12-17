@@ -41,16 +41,19 @@ const usage = `usage:
   runescript build [flags] [--target js] [-o <out.js>] [--source-map] <file>
                              emit JavaScript (the default target)
   runescript build [flags] --target wasm [-o <directory>] [--asset <file>] <file>
-  runescript build [flags] --target web [-o <directory>] [--source-map] [--extract-css] <project>
+  runescript build [flags] --target web [-o <directory>] [--source-map] [--extract-css] [project]
+                             --analyze, --report-size or --explain-deps
   runescript build [flags] --target asm [--arch <cpu>] [-o <out.asm>] <file>
                              emit Linux x86 or x86-64 NASM
   runescript build [flags] --target native [--arch <cpu>] [-o <executable>] <file>
                              assemble and link using NASM and cc
                              CPUs: x86, x86-64 (default), x86-64-v2,
                              x86-64-v3, x86-64-v4, native
-  runescript dev [flags] [--port <n>] [--open] <file>
-                             serve the program on localhost and reload the
-                             browser whenever one of its files changes
+  runescript init web [--template minimal|dashboard|docs|desktop] [directory]
+  runescript preview [--port <n>] [--open] [dist]
+  runescript test --browser [--chrome <path>] [project]
+  runescript dev [flags] [--port <n>] [--open] [--devtools] [--hmr=false] [file]
+                             serve main.rsc or a file with hot updates
                              (default port 5173)
   runescript lsp             run the language server on standard input
                              and output, for editors (see editors/)
@@ -90,6 +93,9 @@ func cli(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, usage)
 			return 0
 		}
+	}
+	if len(args) > 0 && (args[0] == "init" || args[0] == "preview" || args[0] == "test") {
+		return webCommand(args, stdout, stderr)
 	}
 	if len(args) >= 1 && args[0] == "build" {
 		return build(args[1:], stdout, stderr)
@@ -287,6 +293,9 @@ func build(args []string, stdout, stderr io.Writer) int {
 	arch := fs.String("arch", "", "")
 	out := fs.String("o", "", "")
 	sourceMap := fs.Bool("source-map", false, "")
+	analyze := fs.Bool("analyze", false, "")
+	sizes := fs.Bool("report-size", false, "")
+	explain := fs.Bool("explain-deps", false, "")
 	extractCSS := fs.Bool("extract-css", false, "")
 	var assets []string
 	fs.Func("asset", "", func(path string) error {
@@ -295,8 +304,12 @@ func build(args []string, stdout, stderr io.Writer) int {
 	})
 	if help, err := parseFlags(fs, args, stdout); help {
 		return 0
-	} else if err != nil || fs.NArg() != 1 || policy.err != nil {
+	} else if err != nil || (fs.NArg() != 1 && !(*target == "web" && fs.NArg() == 0)) || policy.err != nil {
 		usageError(stderr, policy.err)
+		return exitUsage
+	}
+	if (*analyze || *sizes || *explain) && *target != "web" {
+		fmt.Fprintln(stderr, "runescript: bundle reports require --target web")
 		return exitUsage
 	}
 	nativeTarget := *target == "asm" || *target == "native"
@@ -329,11 +342,16 @@ func build(args []string, stdout, stderr io.Writer) int {
 	}
 	path := fs.Arg(0)
 	if *target == "web" {
+		if path == "" {
+			path = "."
+		}
+		var pages []webbuild.PageReport
 		if *out == "" {
 			*out = filepath.Join(path, "dist")
 		}
 		ds, err := webbuild.Build(path, *out, webbuild.Options{
-			Version: Version, Warnings: policy.WarningPolicy, Notes: stderr,
+			PageReport: func(page webbuild.PageReport) { pages = append(pages, page) },
+			Version:    Version, Warnings: policy.WarningPolicy, Notes: stderr,
 			SourceMap: *sourceMap, ExtractCSS: *extractCSS,
 		})
 		if len(ds) > 0 {
@@ -343,6 +361,17 @@ func build(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			fmt.Fprintf(stderr, "runescript: %v\n", err)
 			return exitUsage
+		}
+		if *analyze || *explain {
+			for _, page := range pages {
+				fmt.Fprintf(stdout, "%s (%s) -> %s -> %s\n  %s\n", page.Page, page.Entry, page.Module, page.Runtime, strings.Join(page.Helpers, ", "))
+			}
+		}
+		if *analyze || *sizes {
+			if err := reportWebSize(*out, stdout); err != nil {
+				fmt.Fprintln(stderr, err)
+				return exitUsage
+			}
 		}
 		return 0
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/AurielSolaris/runescript/internal/dom"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
 
@@ -78,7 +79,7 @@ func (v *verifier) fn(f *Func) {
 func (v *verifier) storable(t *types.Type, what string) {
 	switch t.Kind {
 	case types.Signed, types.Unsigned, types.Bool, types.String, types.Func, types.Float, types.Error,
-		types.Element, types.Signal, types.Char, types.Array, types.Struct, types.Opaque, types.Class:
+		types.Element, types.Signal, types.Computed, types.Char, types.Array, types.Struct, types.Opaque, types.Class:
 		return
 	}
 	v.fail("%s has type %s, which cannot hold a value", what, t)
@@ -246,7 +247,11 @@ func (v *verifier) expr(e Expr) *types.Type {
 		}
 	case *Field:
 		want := map[string]*types.Type{"message": types.StringT, "name": types.StringT, "errorID": types.Int}[e.Name]
-		if t := v.expr(e.X); t.Kind != types.Error || want == nil || !types.Identical(want, e.T) {
+		t := v.expr(e.X)
+		if t.Kind != types.Error {
+			want = dom.EventField(t, e.Name)
+		}
+		if want == nil || !types.Identical(want, e.T) {
 			v.fail("field %s of %s", e.Name, t)
 		}
 	case *StructLit:
@@ -395,12 +400,16 @@ func (v *verifier) expr(e Expr) *types.Type {
 		v.boundary(e.Extern.Type.Result, true, e.Extern.Name)
 		v.args(e.Extern.Type, e.Args, "call of extern "+e.Extern.Name)
 	case *NewSignal:
+		if e.T.Kind == types.Computed && types.IsScalar(e.T.Elem) {
+			v.same(types.NewFunc(nil, e.T.Elem), e.Init, "computed callback")
+			break
+		}
 		if e.T.Kind != types.Signal || !types.IsScalar(e.T.Elem) {
 			v.fail("rune of type %s", e.T)
 		}
 		v.same(e.T.Elem, e.Init, "initial value of a rune")
 	case *SignalGet:
-		if t := v.expr(e.X); t.Kind != types.Signal {
+		if t := v.expr(e.X); t.Kind != types.Signal && t.Kind != types.Computed {
 			v.fail("reading a %s as a rune", t)
 		}
 	case *SignalSet:
@@ -411,6 +420,12 @@ func (v *verifier) expr(e Expr) *types.Type {
 		v.same(t.Elem, e.Value, "value of a rune")
 	case *Template:
 		v.telement(e.Root)
+	case *BrowserCall:
+		sig := dom.BrowserSignature(e.Name, e.Receiver)
+		if sig == nil || !types.Identical(sig.Result, e.Result) {
+			v.fail("invalid browser call %s", e.Name)
+		}
+		v.args(sig, e.Args, e.Name)
 	case *RenderApp:
 		v.same(types.NewFunc(nil, types.ElementT), e.Component, "component passed to renderApp")
 		v.same(types.StringT, e.Selector, "selector passed to renderApp")
@@ -519,8 +534,18 @@ func (v *verifier) telement(e *TElement) {
 		t := v.expr(a.Value)
 		ok := false
 		switch a.Mode {
+		case AttrClassToggle:
+			ok = t.Kind == types.Bool
+		case AttrStyleProperty:
+			ok = t.Kind == types.String
+		case AttrScopedCSS:
+			ok = false
+		case AttrReference:
+			ok = t == dom.ElementRef
+		case AttrBinding:
+			ok = t.Kind == types.Signal && (a.Name == "bind:value" && t.Elem == types.StringT || a.Name == "bind:checked" && t.Elem == types.BoolT)
 		case AttrEvent:
-			ok = types.Identical(t, types.NewFunc(nil, types.VoidT))
+			ok = dom.Handler(a.Name, t)
 		case AttrBool:
 			ok = t.Kind == types.Bool
 		case AttrURL:

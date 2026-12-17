@@ -14,6 +14,17 @@ func TestBuildStaticDocs(t *testing.T) {
 		t.Fatalf("build: %v %v", ds, err)
 	}
 	for name, fragments := range map[string][]string{
+		"docs/reactivity.html":      {`dom.batch`, `dom.onCleanup`},
+		"docs/scheduling.html":      {`scheduler.interval`},
+		"docs/styling.html":         {`style:--accent`, `css:scope`},
+		"docs/web-cli.html":         {`--report-size`, `runescript preview`},
+		"docs/browser-tools.html":   {`Alt+Shift+R`, `RUNE_CHROME`},
+		"docs/web-pages.html":       {`href="routing.html"`, `dom.unmount(selector)`, `dom.ref()`},
+		"docs/browser-events.html":  {`KeyboardEvent`, `setPointerCapture`},
+		"docs/element-refs.html":    {`ref.ready()`, `ASX-RUN-010`},
+		"docs/lifecycle.html":       {`dom.onDestroy`},
+		"docs/bindings.html":        {`bind:checked`, `bind:value`},
+		"docs/routing.html":         {`router.navigate(path)`, `router.stop()`, `about.html`},
 		"docs.html":                 {`<html lang="en">`, `href="docs/getting-started.html"`, `href="docs.css"`},
 		"docs/getting-started.html": {`href="../docs.css"`, `href="../docs.html"`, `href="program-structure.html"`, `href="#your-first-program"`, `id="your-first-program"`, `class="language-runescript"`, `Hello, RuneScript!`},
 	} {

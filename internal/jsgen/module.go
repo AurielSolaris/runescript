@@ -37,6 +37,12 @@ func (g *gen) module(p *ir.Program, opts Options, entrySite int, runtime, runtim
 		fmt.Fprintf(&m, "import { createRuntime, RuneScriptError } from %s;\n", quote(opts.RuntimePrefix+runtimeFile))
 	}
 	m.WriteString("\nconst $rt = createRuntime();\n")
+	if g.helpers["devSession"] {
+		m.WriteString("const $dev = $rt.devSession();\nexport { $dev as __dev };\n")
+		if len(g.imports) == 0 && g.hotEntry {
+			m.WriteString("export const __hot = true;\n")
+		}
+	}
 	m.WriteString("\n// ---- program ----\n\n")
 	m.WriteString("const $program = (($rt) => {\n")
 	m.WriteString("  \"use strict\";\n")

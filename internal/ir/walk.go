@@ -153,6 +153,8 @@ func (w walker) node(node any) bool {
 		return w.node(n.X)
 	case *SignalSet:
 		return w.node(n.X) && w.node(n.Value)
+	case *BrowserCall:
+		return walkEach(w, n.Args)
 	case *RenderApp:
 		return w.node(n.Component) && w.node(n.Selector)
 	case *Trace:

@@ -34,7 +34,14 @@ type manifest struct {
 	Styles []string          `json:"styles"`
 }
 
+// PageReport identifies one browser entry and the runtime selected by the linker.
+type PageReport struct {
+	Page, Entry, Module, Runtime string
+	Helpers                      []string
+}
+
 type Options struct {
+	PageReport func(PageReport)
 	Version    string
 	Warnings   driver.WarningPolicy
 	Notes      io.Writer
@@ -212,7 +219,13 @@ func buildPage(root, stage, out, page, entry string, opts Options, assets map[st
 		fmt.Fprintf(&tags, `<link rel="stylesheet" href="%s">`+"\n", relativeURL(page, css))
 	}
 	fmt.Fprintf(&tags, `<script type="module" src="%s"></script>`, relativeURL(page, module))
-	return nil, writeOutput(stage, page, bytes.Replace(html, []byte(marker), []byte(tags.String()), 1))
+	if err := writeOutput(stage, page, bytes.Replace(html, []byte(marker), []byte(tags.String()), 1)); err != nil {
+		return nil, err
+	}
+	if opts.PageReport != nil {
+		opts.PageReport(PageReport{page, entry, module, runtimePath, output.Helpers})
+	}
+	return nil, nil
 }
 
 func writeAsset(root, name string, content []byte, assets map[string]bool) error {

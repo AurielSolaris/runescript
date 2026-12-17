@@ -60,13 +60,23 @@ func dev(args []string, stdout, stderr io.Writer) int {
 	fs, policy := flags("dev", stderr)
 	port := fs.Int("port", 5173, "")
 	open := fs.Bool("open", false, "")
+	devtools := fs.Bool("devtools", false, "")
+	hmr := fs.Bool("hmr", true, "")
+
 	if help, err := parseFlags(fs, args, stdout); help {
 		return 0
-	} else if err != nil || fs.NArg() != 1 || policy.err != nil {
+	} else if err != nil || fs.NArg() > 1 || policy.err != nil {
 		usageError(stderr, policy.err)
 		return exitUsage
 	}
 	path := fs.Arg(0)
+	if path == "" {
+		if _, err := os.Stat("main.rsc"); err != nil {
+			usageError(stderr, nil)
+			return exitUsage
+		}
+		path = "main.rsc"
+	}
 	explicitPort := false
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "port" {
@@ -87,7 +97,7 @@ func dev(args []string, stdout, stderr io.Writer) int {
 		// An inline source map lets the browser's developer tools show
 		// the RuneScript source. The module is served from the entry
 		// file's folder, so the map names sources relative to it.
-		opts := jsgen.Options{Version: Version, SourceMap: true, File: strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".js",
+		opts := jsgen.Options{Development: *hmr || *devtools, Version: Version, SourceMap: true, File: strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".js",
 			SourcePath: mapSourcePath(in.Dir, filepath.Dir(path))}
 		var out jsgen.Output
 		out, b.Errors, b.Err = jsbuild.BuildMapInput(in, opts)
@@ -95,6 +105,8 @@ func dev(args []string, stdout, stderr io.Writer) int {
 		return b
 	}
 	s := devserver.New(path, build, stderr)
+	s.DevTools = *devtools
+	s.LiveReload = !*hmr
 	s.Rebuild()
 
 	ln, err := listen(*port, explicitPort)

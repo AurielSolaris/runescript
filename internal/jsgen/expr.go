@@ -150,6 +150,16 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		// Through the runtime: a user function may be called isNaN.
 		return g.use(e.Name) + "(" + g.expr(e.X, precAssign) + ")", precCall
 	case *ir.Field:
+		if e.X.Type().Kind == types.Opaque {
+			switch e.Name {
+			case "detail", "touchCount", "changedTouchCount", "text", "message", "filename":
+				return g.use("eventDetail") + "(" + g.expr(e.X, precAssign) + ", " + quote(e.Name) + ")", precCall
+			case "value", "checked", "selectionStart", "selectionEnd":
+				fallback := map[string]string{"value": `""`, "checked": "false", "selectionStart": "-1", "selectionEnd": "-1"}[e.Name]
+				return g.use("inputField") + "(" + g.expr(e.X, precAssign) + ", " + quote(e.Name) + ", " + fallback + ")", precCall
+			}
+		}
+
 		return g.expr(e.X, precCall) + "." + e.Name, precCall
 	case *ir.Load:
 		return g.vname(e.Var), precCall
@@ -299,11 +309,30 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 	case *ir.Template:
 		return g.template(e), precCall
 	case *ir.NewSignal:
+		if e.T.Kind == types.Computed {
+			return g.use("computed") + "(" + g.expr(e.Init, precAssign) + ", " + strconv.Itoa(g.site(e.Site)) + ")", precCall
+		}
 		return g.use("signal") + "(" + g.expr(e.Init, precAssign) + ")", precCall
 	case *ir.SignalGet:
 		return g.expr(e.X, precCall) + ".get()", precCall
 	case *ir.SignalSet:
 		return g.expr(e.X, precCall) + ".set(" + g.expr(e.Value, precAssign) + ")", precCall
+	case *ir.BrowserCall:
+		var args []string
+		for i, a := range e.Args {
+			if i == 0 && e.Receiver != nil {
+				continue
+			}
+			args = append(args, g.expr(a, precAssign))
+		}
+		if e.Receiver != nil {
+			if e.Name == "get" {
+				args = append(args, strconv.Itoa(g.site(e.Site)))
+			}
+			return g.expr(e.Args[0], precCall) + "." + e.Name + "(" + strings.Join(args, ", ") + ")", precCall
+		}
+		args = append(args, strconv.Itoa(g.site(e.Site)))
+		return g.use(e.Name) + "(" + strings.Join(args, ", ") + ")", precCall
 	case *ir.RenderApp:
 		return g.use("renderApp") + "(" + g.expr(e.Component, precAssign) + ", " + g.expr(e.Selector, precAssign) + ", " +
 			strconv.Itoa(g.site(e.Site)) + ")", precCall

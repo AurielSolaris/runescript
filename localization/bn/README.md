@@ -103,9 +103,7 @@ protected int main() {
 - এডিটর সাপোর্ট: একটি ল্যাঙ্গুয়েজ সার্ভার, `runescript lsp`, যা লেখার সময়েই এরর, হোভার, সংজ্ঞায়
   যাওয়া, কমপ্লিশন ও আউটলাইন দেয়, সঙ্গে VS Code, Vim ও Neovim, আর Emacs-এর প্যাকেজ
   ([গাইড](docs/guide/23-editors.md), [editors/](editors/README.md))
-- কাজের সময় লাইভ রিলোড: `runescript dev app.rsc` একটি ওয়েব প্রোগ্রাম পরিবেশন করে
-  এবং প্রতিটি সেভে ব্রাউজার রিলোড করে; `runescript run --watch` একটি কমান্ড-লাইন
-  প্রোগ্রাম আবার চালায়
+- `runescript dev --devtools` দিয়ে কম্পোনেন্ট ও সিগন্যাল দেখুন। কোড বদলালে সামঞ্জস্যপূর্ণ সিগন্যালের মান বজায় থাকে।
 
 **JavaScript সামঞ্জস্য নিয়ে:** RuneScript এখনো JavaScript-এর সঙ্গে পূর্ণ
 সামঞ্জস্যের প্রতিশ্রুতি দেয় না। এটি যার প্রতিশ্রুতি দেয় তা হলো কঠোর কোড:
@@ -224,6 +222,40 @@ go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
 যা কম্পাইলার ইচ্ছাকৃতভাবে প্রত্যাখ্যান করে। প্রতিটি উদাহরণের আউটপুট টেস্ট দিয়ে
 যাচাই করা হয়।
 
+### ওয়েব অ্যাপ তৈরি
+
+[ওয়েব CLI গাইড](../../docs/guide/47-web-cli.md) অনুসরণ করে কাউন্টার তৈরি করুন।
+
+```sh
+runescript init web --template minimal counter
+cd counter
+runescript dev --devtools
+```
+
+ডেভ সার্ভার বন্ধ করে Chromium দিয়ে পরীক্ষা করুন, তারপর বিল্ড ও প্রিভিউ চালান।
+
+```sh
+runescript test --browser
+runescript build --target web --analyze
+runescript preview
+```
+
+### স্নেক খেলুন
+
+রিপোজিটরির মূল ফোল্ডার থেকে ব্রাউজার সংস্করণ তৈরি করুন।
+
+```sh
+go run ./cmd/runescript build --target wasm -o snake-web examples/native/snake.rsc
+python3 -m http.server --bind 127.0.0.1 --directory snake-web 8000
+```
+
+Linux x86-64-এ ডেস্কটপ সংস্করণ তৈরি ও চালাতে এই কমান্ডগুলো ব্যবহার করুন।
+
+```sh
+CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/native
+./snake-linux-amd64
+```
+
 ## ডকুমেন্টেশন
 
 - [গাইড](docs/guide/README.md): উদাহরণসহ প্রতিটি বৈশিষ্ট্যের পরিচয় (সবগুলো টেস্টে কম্পাইল হয়)
@@ -241,6 +273,31 @@ go test ./tests -run '^$' -bench 'BenchmarkCompilerStages' -benchmem -count=5
 - [ডায়াগনস্টিক তালিকা](docs/guide/08-diagnostics.md)
 - [ActionScript 3 থেকে আসছেন?](docs/guide/09-coming-from-actionscript.md)
 - [রোডম্যাপ](../../docs/ROADMAP.md) (ইংরেজিতে)
+
+### ডকুমেন্টেশন সাইট তৈরি
+
+নতুন চেকআউট থেকে সাইট তৈরি করুন।
+
+```sh
+git clone https://github.com/AurielSolaris/runescript.git
+cd runescript
+go run ./cmd/runescript build --target web examples/static-docs
+```
+
+আবার বিল্ড করার আগে শুধু তৈরি করা আউটপুট ফোল্ডারটি মুছুন।
+
+```sh
+rm -rf -- examples/static-docs/dist
+go run ./cmd/runescript build --target web examples/static-docs
+go test ./internal/webbuild -run TestBuildStaticDocs
+```
+
+মূল ডকুমেন্টেশন সম্পাদনার পরে কপিগুলো হালনাগাদ ও যাচাই করুন।
+
+```sh
+node examples/static-docs/tooling/sync.mjs
+node examples/static-docs/tooling/sync.mjs --check
+```
 
 ## রিপোজিটরির গঠন
 

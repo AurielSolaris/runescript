@@ -24,14 +24,14 @@ type SignalOp struct {
 
 // runeModules are the rune: modules a use declaration can name. rune:fs
 // is reached through extern declarations instead (internal/jshost).
-var runeModules = map[string]bool{"dom": true}
+var runeModules = map[string]bool{"dom": true, "events": true, "scheduler": true, "router": true}
 
-// isRune reports whether sym is a variable or parameter holding a rune.
+// capturableCell identifies a signal or element reference held by a variable or parameter.
 // Nested functions and lambdas may use the runes of the functions around
 // them (owner decision, OQ-DOM-01); other variables stay invisible
 // (OQ-FN-03).
-func isRune(sym *symbol) bool {
-	return sym.fn == nil && sym.ext == nil && sym.typ != nil && sym.typ.Kind == types.Signal
+func capturableCell(sym *symbol) bool {
+	return sym.fn == nil && sym.ext == nil && sym.typ != nil && (sym.typ.Kind == types.Signal || sym.typ.Kind == types.Computed || sym.typ == dom.ElementRef)
 }
 
 // domType resolves Element and Signal<T>, which need `use "rune:dom";`.
@@ -42,6 +42,9 @@ func (c *checker) domType(ref *ast.TypeRef) *types.Type {
 		return types.InvalidT
 	}
 	c.domUsed[c.file] = true
+	if ref.Name == "ElementRef" {
+		return dom.ElementRef
+	}
 	if ref.Name == "Element" {
 		if len(ref.Args) > 0 {
 			c.errorf(diagnostics.TypeArgs, ref.Span, "type 'Element' takes no type arguments")
@@ -50,7 +53,7 @@ func (c *checker) domType(ref *ast.TypeRef) *types.Type {
 		return types.ElementT
 	}
 	if len(ref.Args) != 1 {
-		c.errorf(diagnostics.TypeArgs, ref.Span, "'Signal' takes one type argument, the type of its value, e.g. Signal<int>")
+		c.errorf(diagnostics.TypeArgs, ref.Span, "'%s' takes one type argument, the type of its value, e.g. %s<int>", ref.Name, ref.Name)
 		return types.InvalidT
 	}
 	elem := c.resolveType(ref.Args[0])
@@ -61,6 +64,9 @@ func (c *checker) domType(ref *ast.TypeRef) *types.Type {
 	}
 	if elem.Kind == types.Invalid {
 		return types.InvalidT
+	}
+	if ref.Name == "Computed" {
+		return types.NewComputed(elem)
 	}
 	return types.NewSignal(elem)
 }
@@ -121,6 +127,11 @@ func (c *checker) signalMethod(e *ast.CallExpr, t *types.Type) *types.Type {
 		c.info.Signals[e] = SignalOp{Op: "get", T: t}
 		return t.Elem
 	case "set":
+		if t.Kind == types.Computed {
+			c.errorf(diagnostics.TypeNoField, e.Fn.Span, "'%s' is read-only; change its source signals", t)
+			c.exprs(e.Args)
+			return types.InvalidT
+		}
 		if len(e.Args) != 1 {
 			c.errorf(diagnostics.TypeArgCount, e.Span, "set expects 1 argument, the new value, found %d", len(e.Args))
 			c.exprs(e.Args)
@@ -137,7 +148,19 @@ func (c *checker) signalMethod(e *ast.CallExpr, t *types.Type) *types.Type {
 }
 
 // domCall checks a call of a rune:dom function through its qualifier.
-func (c *checker) domCall(e *ast.CallExpr) *types.Type {
+func (c *checker) domCall(e *ast.CallExpr, module string) *types.Type {
+	if module == "dom" && e.Fn.Name == "computed" {
+		return c.computed(e)
+	}
+	if name := browserFunctions[module][e.Fn.Name]; name != "" {
+		c.info.DOMCalls[e] = name
+		return c.checkArgs(dom.BrowserSignature(name, nil), e, module+"."+e.Fn.Name)
+	}
+	if module != "dom" {
+		c.errorf(diagnostics.NameNotInPackage, e.Fn.Span, "rune:%s has no function '%s'", module, e.Fn.Name)
+		c.exprs(e.Args)
+		return types.InvalidT
+	}
 	if e.Fn.Name != "renderApp" {
 		c.errorf(diagnostics.NameNotInPackage, e.Fn.Span, "rune:dom has no function '%s'", e.Fn.Name).
 			WithHelp("rune:dom provides renderApp(component, selector); Element, Signal, and signal are used without a qualifier")
@@ -183,9 +206,73 @@ func (c *checker) packageFuncValue(e *ast.SelectorExpr, b *binding) *types.Type 
 
 // runeModuleError reports a use of an unknown rune: module.
 func (c *checker) runeModuleError(name string, d *ast.UseDecl) {
-	help := `the rune: modules are rune:dom; rune:fs is reached through extern declarations, e.g. extern "rune:fs" string readFile(string path);`
+	help := `the rune: modules are rune:dom, rune:events, rune:scheduler and rune:router; rune:fs is reached through extern declarations, e.g. extern "rune:fs" string readFile(string path);`
 	if !strings.Contains(name, "fs") {
-		help = "the rune: modules are rune:dom (and rune:fs, through extern declarations)"
+		help = "the rune: modules are rune:dom, rune:events, rune:scheduler and rune:router (and rune:fs, through extern declarations)"
 	}
 	c.errorf(diagnostics.UseUnknownPackage, d.PathSpan, "unknown module %q", d.Path).WithHelp(help)
+}
+
+var browserFunctions = map[string]map[string]string{
+	"scheduler": {"timeout": "domTimeout", "interval": "domInterval", "frame": "domFrame"},
+	"dom": {
+		"dispatch": "domDispatch",
+		"effect":   "domEffect", "onCleanup": "domCleanup", "onUpdate": "domUpdate", "batch": "domBatch", "untrack": "domUntrack", "nextTick": "domNextTick",
+		"ref": "domRef", "focus": "domFocus", "scrollIntoView": "domScroll", "unmount": "domUnmount", "onMount": "domMount", "onDestroy": "domDestroy"},
+	"router": {"route": "routerRoute", "notFound": "routerFallback", "mount": "routerMount", "navigate": "routerNavigate", "replace": "routerReplace", "param": "routerParam", "query": "routerQuery", "path": "routerPath", "stop": "routerStop"},
+}
+
+func (c *checker) browserMethod(e *ast.CallExpr, name *ast.Ident, t *types.Type) *types.Type {
+	sig := dom.BrowserSignature(name.Name, t)
+	if sig == nil {
+		c.errorf(diagnostics.TypeNoField, name.Span, "'%s' has no method '%s'", t, name.Name)
+		c.exprs(e.Args)
+		return types.InvalidT
+	}
+	c.info.DOMCalls[e] = "." + name.Name
+	return c.checkArgs(types.NewFunc(sig.Params[1:], sig.Result), e, name.Name)
+}
+
+func (c *checker) eventType(ref *ast.TypeRef) *types.Type {
+	for _, b := range c.quals {
+		if b.rune == "events" {
+			b.used = true
+			return dom.Events[ref.Name]
+		}
+	}
+	if c.dom {
+		c.domUsed[c.file] = true
+		return dom.Events[ref.Name]
+	}
+	return nil
+}
+
+func browserReceiver(t *types.Type) bool {
+	return t == types.ElementT || t == dom.ElementRef || isEvent(t)
+}
+
+func isEvent(t *types.Type) bool { return dom.Events[t.Name] == t }
+func (c *checker) eventField(e *ast.SelectorExpr, t *types.Type) *types.Type {
+	if f := dom.EventField(t, e.Name.Name); f != nil {
+		return f
+	}
+	c.errorf(diagnostics.TypeNoField, e.Name.Span, "'%s' has no field '%s'", t, e.Name.Name)
+	return types.InvalidT
+}
+
+// computed derives the scalar type from a zero-argument function or lambda.
+func (c *checker) computed(e *ast.CallExpr) *types.Type {
+	if len(e.Args) != 1 {
+		c.errorf(diagnostics.TypeArgCount, e.Span, "computed expects one callback")
+		c.exprs(e.Args)
+		return types.InvalidT
+	}
+	ft := c.expr(e.Args[0]).typ
+	if ft.Kind != types.Func || len(ft.Params) != 0 || !types.IsScalar(ft.Result) {
+		c.errorf(diagnostics.TypeMismatch, e.Span, "computed needs a zero-argument function returning a scalar, found %s", ft)
+		return types.InvalidT
+	}
+	t := types.NewComputed(ft.Result)
+	c.info.Signals[e] = SignalOp{Op: "computed", T: t}
+	return t
 }

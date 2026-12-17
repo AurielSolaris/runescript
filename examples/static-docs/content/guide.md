@@ -39,6 +39,24 @@ complete program in these pages is compiled by the test suite
 26. [Compiling to x86 and x86-64](native-compilation.html): NASM, GNU libc, and building `rcat`
 27. [Measuring time with `std:time`](std-time.html) covers timestamps, elapsed time, and sleep.
 
+28. [Typed browser events](browser-events.html) covers keyboard, mouse, pointer and form handlers.
+29. [Element references](element-refs.html) covers checked access, focus, scrolling and pointer capture.
+30. [Component lifecycle](lifecycle.html) covers mount callbacks, unmounting and cleanup.
+
+31. [Computed signals and effects](reactivity.html) covers derived values, batching and effect cleanup.
+
+The following chapters use their planned chapter numbers.
+
+34. [Form bindings](bindings.html) covers two-way text and checkbox bindings.
+
+37. [Client-side routing](routing.html) covers hash, history and multi-page navigation with `rune:router`.
+
+41. [Animation and scheduling](scheduling.html) covers timers, animation frames and automatic cancellation.
+
+46. [Component styling](styling.html) covers scoped CSS, dynamic classes, custom properties and SCSS.
+47. [Web CLI and bundle reports](web-cli.html) covers project creation, analysis and preview.
+48. [HMR, RuneScript DevTools and browser tests](browser-tools.html) covers live updates, inspection and smoke tests.
+
 For the precise rules, see the [language specification](language-spec.html).
 For what's coming next, see the [roadmap](roadmap.html).
 

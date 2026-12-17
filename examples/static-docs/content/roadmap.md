@@ -2,7 +2,7 @@
 section: "Project"
 title: "Roadmap"
 summary: "Milestones and implementation status."
-order: 29
+order: 39
 source: "docs/ROADMAP.md"
 description: "Roadmap — Milestones and implementation status."
 ---
@@ -109,14 +109,18 @@ conditionals, loops, and basic functions.
 - [x] Templates switch to SVG inside `<svg>` (and back to HTML inside `foreignObject`)
 - [x] Tests: lexer, parser, checker, and fake-DOM runs on Node.js of test programs and every web example; counter and SVG checked in Edge
 - [x] Docs: guide chapter 15 (and translations), diagnostics, spec section 13, web examples
-- [ ] Component tags with properties, event objects (input values), two-way binding
+- [x] [Typed event handlers](browser-events.html), [element references](element-refs.html), [mount and destroy hooks](lifecycle.html) and [two-way input bindings](bindings.html)
+- [x] [Basic routing](routing.html) with hash, history and page modes, parameters, query values and a fallback component
+- [x] [Computed signals, effects and batching](reactivity.html), [owned timers and frames](scheduling.html) and [reactive styles](styling.html)
+- [ ] Component tags with properties
 - [x] A built-in `Signal<T>` for scalar `T` (general generics still open); callbacks stay inside RuneScript, so no JavaScript callbacks were needed
 
 ### Live reload (owner request, 2026-10-16)
 - [x] `runescript dev`: serves the entry file's folder on 127.0.0.1 (port 5173, or the next free one), compiles in memory, rebuilds when a program file changes, reloads the browser over Server-Sent Events, and shows compile errors in an overlay; the user's `index.html` or a generated page
 - [x] `runescript run --watch`: runs a command-line program again whenever one of its files changes
 - [x] Polling file watcher (`internal/watch`), standard library only; tests for the server, the watcher, and watch mode, and a check in Edge of reload and the overlay
-- [ ] Hot module replacement for `rune:dom` components, keeping their runes' values (needs components)
+- [x] [Hot updates and DevTools](browser-tools.html) with compatible signal restoration and stylesheet swapping
+- [x] [Web CLI](web-cli.html) with project starters, browser smoke tests, production preview and per-page runtime reports
 
 ### Bundled JavaScript runtime (planned, not started)
 - [ ] A small ES2015-compatible JavaScript engine shipped with RuneScript, so compiled programs run without Node.js or Bun. It supports the extras above (`BigInt`, `??`, modules)

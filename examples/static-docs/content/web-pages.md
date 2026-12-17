@@ -51,9 +51,36 @@ protected int main() {
 }
 ```
 
-`use "rune:dom";` makes the types `Element` and `Signal<T>` and the
-function `signal` available as they are, and `renderApp` through the
-qualifier `dom`.
+## DOM API reference
+
+Import `rune:dom` in each file that uses templates, `Element`,
+`ElementRef`, `Signal<T>` or `signal`. A component passed to the renderer
+has type `Element()`. Pass the function itself so the runtime can create
+the component inside its own scope.
+
+| Call | Result | Behavior |
+| --- | --- | --- |
+| `dom.renderApp(component, selector)` | `void` | Replace the first matching container's contents and dispose its previous RuneScript root. |
+| `dom.unmount(selector)` | `bool` | Remove the root and release its resources. False means there was no mounted root. |
+| `dom.ref()` | `ElementRef` | Create a checked reference for a template's `ref` attribute. |
+| `dom.focus(selector)` | `bool` | Request focus and report whether the first matching node has focus. |
+| `dom.scrollIntoView(selector)` | `bool` | Request scrolling and report whether the method was available on the match. |
+| `dom.onMount(callback)` | `void` | Queue a `void()` callback after insertion. |
+| `dom.onDestroy(callback)` | `void` | Register a `void()` callback for scope disposal. |
+| `signal(initial)` | `Signal<T>` | Create a reactive number, boolean or string. |
+| `cell()` or `cell.get()` | `T` | Read the signal and subscribe the current binding. |
+| `cell.set(value)` | `void` | Update subscribers when the value changes. |
+
+Selectors are CSS selector strings evaluated against the document. Prefer
+[references](element-refs.html) for controls inside reusable components.
+See [lifecycle](lifecycle.html) for cleanup, [events](browser-events.html)
+for handler signatures and [bindings](bindings.html) for editable fields.
+The [router](routing.html) can mount a different component for each URL.
+
+See [computed signals](reactivity.html) for read-only derived values and
+effects, [scheduling](scheduling.html) for owned timers, and
+[component styling](styling.html) for `class:`, `style:` and `css:scope`.
+The [development guide](browser-tools.html) explains hot replacement.
 
 ## Components and templates
 
@@ -106,7 +133,7 @@ suit the attribute (`ASX-TMPL-005`):
 | Integer | `int` (or `uint` for non-negative ones such as `colspan`) |
 | Number | a float type |
 | Length (SVG) | a number, or a string such as `"10px"` |
-| Event handler | a function taking nothing and returning `void` |
+| Event handler | a `void` function with zero arguments or one compatible event |
 | Anything else | `string`. Convert other values explicitly: `title={{ (string) n }}` |
 
 A bound keyword attribute is checked when it is set: a value it doesn't
@@ -159,11 +186,11 @@ protected int main() {
 ## Events
 
 An event attribute (`onclick`, `oninput`, `onsubmit`, …) takes a
-RuneScript function that takes nothing and returns `void`: a nested
+RuneScript function returning `void`. It may accept [one typed event](browser-events.html). Existing zero-argument handlers work as either a nested
 function, `onclick={{ increment }}`, or a lambda,
 `onclick={{ () => count.set(0) }}`.
 
-Nested functions and lambdas may use the **runes** of the component they
+Nested functions and lambdas may use the **runes** and element references of the component they
 are in. Other variables stay out of reach, as everywhere in RuneScript
 ([chapter 6](functions.html#function-boundaries)), and give
 `ASX-NAME-009`. A rune is a shared cell, so handlers change the
@@ -306,7 +333,7 @@ public Element App() {
 
 ## Mounting the app
 
-There is no router. `dom.renderApp(component, selector)` calls the
+For a single view, `dom.renderApp(component, selector)` calls the
 component and puts its element into the first element the CSS selector
 matches, replacing what was there. Any selector works, but one other than
 a single id, such as `".app"`, gives warning `ASX-WARN-008`, since it may
@@ -360,11 +387,16 @@ protected int main() {
 prog.rsc:8:10: error ASX-TMPL-002: unknown element <dvi>
 ```
 
+## Serving a routed application
+
+Use [`router.mount`](routing.html) instead of mounting a second root
+on the same container. For a web project, put `<!-- runescript -->` in
+the HTML head and provide the mount container in the body. The web builder
+inserts the entry module and starts it automatically. See the
+[terminal project](https://github.com/AurielSolaris/runescript/tree/main/examples/browser/) for the HTML and configuration.
+
 ## Not yet available
 
 - Component tags with properties (`<Badge label="new"/>`): embed
   components with `{{ Badge("new") }}`.
-- Event objects, so a handler can't read an input's value yet, and
-  two-way binding.
 - Raw HTML insertion, MathML, custom elements, and server-side rendering.
-- Hot module replacement: `runescript dev` reloads the page.

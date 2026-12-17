@@ -16,7 +16,7 @@ import (
 
 // ---- assignment compatibility ----
 
-var verbs = map[string]string{"assign": "assign", "pass": "pass", "return": "return"}
+var verbs = map[string]string{"bind": "bind", "assign": "assign", "pass": "pass", "return": "return"}
 
 // assign checks that e can be stored in a destination of type dst.
 // verb is "assign", "pass", or "return" and only affects wording.
@@ -304,7 +304,7 @@ func (c *checker) ident(e *ast.Ident) *types.Type {
 			WithHelp(fmt.Sprintf("create an object with new %s(...)", e.Name))
 	case sym.ext != nil:
 		c.externValueError(e)
-	case crossed && !isRune(sym):
+	case crossed && !capturableCell(sym):
 		c.boundaryError(e)
 	default:
 		sym.read = true
@@ -659,6 +659,9 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 			}
 			// x.name(args): a method of the value x
 			t := c.defaulted(sel.X).typ
+			if browserReceiver(t) {
+				return c.browserMethod(e, sel.Name, t)
+			}
 			if t.Kind == types.Array {
 				return c.arrayMethod(e, sel.Name, t)
 			}
@@ -683,6 +686,8 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 				c.errorf(diagnostics.TypeVoidValue, a.NodeSpan(), "expression has type 'void' and cannot be traced")
 			} else if t.Kind == types.Func {
 				c.errorf(diagnostics.TypeBadOperand, a.NodeSpan(), "function values cannot be traced")
+			} else if t.Kind == types.Signal || t.Kind == types.Computed || t.Kind == types.Element {
+				c.errorf(diagnostics.TypeBadOperand, a.NodeSpan(), "cannot trace %s directly", t)
 			} else if t.Kind == types.Opaque {
 				c.errorf(diagnostics.TypeBadOperand, a.NodeSpan(), "values of type %s cannot be traced", t).
 					WithHelp("turn it into text with its package's functions, e.g. trace(json.stringify(v))")
@@ -696,6 +701,9 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 	switch {
 	case sym == nil && (name == "isNaN" || name == "isFinite"):
 		return c.floatTest(e)
+	case sym == nil && c.dom && name == "computed":
+		c.domUsed[c.file] = true
+		return c.computed(e)
 	case sym == nil && c.isSignalBuiltin(e):
 		c.domUsed[c.file] = true
 		return c.signalNew(e, nil)
@@ -715,9 +723,9 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 	case sym.ext != nil:
 		c.info.Externs[e] = sym.ext
 		return c.checkArgs(sym.ext.Type, e, "extern function '"+name+"'")
-	case crossed && !isRune(sym):
+	case crossed && !capturableCell(sym):
 		c.boundaryError(e.Fn)
-	case isRune(sym):
+	case capturableCell(sym) && (sym.typ.Kind == types.Signal || sym.typ.Kind == types.Computed):
 		sym.read = true
 		return c.signalCall(e, sym.typ)
 	case sym.typ.Kind == types.Func:
@@ -818,7 +826,10 @@ func (c *checker) qualifiedCall(e *ast.CallExpr) *types.Type {
 	case b == nil && c.isVariable(e.Pkg.Name):
 		t := c.ident(e.Pkg)
 		c.info.Types[e.Pkg] = t
-		if t.Kind == types.Signal {
+		if browserReceiver(t) {
+			return c.browserMethod(e, e.Fn, t)
+		}
+		if t.Kind == types.Signal || t.Kind == types.Computed {
 			return c.signalMethod(e, t)
 		}
 		if t.Kind == types.Array {
@@ -837,7 +848,7 @@ func (c *checker) qualifiedCall(e *ast.CallExpr) *types.Type {
 			}
 		}
 	case b.rune != "":
-		return c.domCall(e)
+		return c.domCall(e, b.rune)
 	case b.std != nil:
 		return c.nativeCall(e, b.std, e.Fn, e.Pkg.Name, "")
 	case b.pkg != nil:
@@ -1146,6 +1157,8 @@ func (c *checker) selectorOf(e *ast.SelectorExpr, t *types.Type) *types.Type {
 		return c.structField(e, t)
 	case t.Kind == types.Class:
 		return c.classField(e, t)
+	case isEvent(t):
+		return c.eventField(e, t)
 	case t.Kind != types.Error:
 		c.errorf(diagnostics.TypeNoField, e.Name.Span, "values of type '%s' have no fields", t)
 		return types.InvalidT
@@ -1164,6 +1177,10 @@ func (c *checker) selectorOf(e *ast.SelectorExpr, t *types.Type) *types.Type {
 // function type with the same parameter types, the lambda's result type is
 // expected's result type; otherwise it is inferred from the body.
 func (c *checker) lambda(e *ast.LambdaExpr, expected *types.Type) *types.Type {
+	return c.checkLambda(e, expected, false)
+}
+
+func (c *checker) checkLambda(e *ast.LambdaExpr, expected *types.Type, eventHandler bool) *types.Type {
 	params := make([]*types.Type, len(e.Params))
 	for i, p := range e.Params {
 		params[i] = c.resolveType(p.Type)
@@ -1173,7 +1190,9 @@ func (c *checker) lambda(e *ast.LambdaExpr, expected *types.Type) *types.Type {
 		}
 	}
 	var result *types.Type // nil: infer from the body
-	if expected != nil && expected.Kind == types.Func && types.Identical(types.NewFunc(params, types.VoidT), types.NewFunc(expected.Params, types.VoidT)) {
+	if eventHandler {
+		result = types.VoidT
+	} else if expected != nil && expected.Kind == types.Func && types.Identical(types.NewFunc(params, types.VoidT), types.NewFunc(expected.Params, types.VoidT)) {
 		result = expected.Result
 	}
 

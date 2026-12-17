@@ -29,10 +29,15 @@ const (
 	Float              // a number, e.g. meter's value
 	Enum               // one of Attr.Values
 	Event              // an event handler
-	IDRef              // the id of another element, e.g. label's for
-	IDRefs             // a space-separated list of ids, e.g. headers
-	Tokens             // a space-separated list of words, e.g. class, rel
-	Length             // a number, or a length or percentage, e.g. 10, 10px, 50%
+	ClassToggle
+	StyleProperty
+	ScopedCSS
+	Reference // a component-owned element reference
+	Binding   // a two-way signal binding
+	IDRef     // the id of another element, e.g. label's for
+	IDRefs    // a space-separated list of ids, e.g. headers
+	Tokens    // a space-separated list of words, e.g. class, rel
+	Length    // a number, or a length or percentage, e.g. 10, 10px, 50%
 )
 
 var kindNames = map[string]Kind{

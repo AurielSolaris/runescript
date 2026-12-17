@@ -3,6 +3,11 @@
 Standard library packages, implemented natively in Go and available to
 RuneScript programs through `use "std:<name>";`.
 
+Browser modules use the optional JavaScript target. See
+[`rune:dom`](../docs/guide/15-web-pages.md),
+[`rune:events`](../docs/guide/28-browser-events.md), [`rune:scheduler`](../docs/guide/41-scheduling.md) and
+[`rune:router`](../docs/guide/37-routing.md) for their APIs.
+
 | Package | Status | Source |
 |---|---|---|
 | `std:string` | v0.1 | [`string.go`](string.go): Go's `strings`, camelCase names, byte offsets |

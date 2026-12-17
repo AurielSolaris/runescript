@@ -340,10 +340,9 @@ different versions are compile-time errors.
   where it is declared. It cannot use the variables or parameters of
   enclosing functions (`ASX-NAME-009`). Names of enclosing variables may be
   reused inside the boundary. `break`/`continue` don't cross boundaries.
-  **[2026-10-16, decided]** One exception: runes (`Signal<T>` variables and
-  parameters, §13) of enclosing functions are visible, so event handlers can
-  change a component's state. They cannot be assigned across the boundary
-  (only `set`), and their names cannot be reused inside it.
+  Browser components allow nested handlers to use enclosing signals and
+  element references (§13). Neither can be reassigned across the boundary
+  or shadowed inside it. Use `set` to change a signal's value.
 - **[v0.2] Function values.** A function name used without a call is a value
   of its function type (§5.6). Function values are called with ordinary call
   syntax, including chained calls `f(1)(2)`. The callee is evaluated before
@@ -939,7 +938,7 @@ purpose:
 | Function | `function add(a:int, b:int):int { }` | `public int add(int a, int b) { }` (access modifier required) |
 | Function values | `var f:Function = add;` (untyped) | `int(int, int) f = add;` (typed) |
 | Anonymous functions | `function(a:int):int { … }`, Royale `=>` | `(int a) => a * 2` |
-| Closures | Capture enclosing variables | No capture: nested functions and lambdas see only their own variables, other functions, and (rune:dom) the runes of enclosing functions |
+| Closures | Capture enclosing variables | Limited capture: nested functions and lambdas see only their own variables, other functions, and (rune:dom) the runes and element references of enclosing functions |
 | Variable | `var n:int = 0;` | `int n = 0;` |
 | Semicolons | Optional | Required |
 | Untyped values | `*` and missing annotations allowed | No `any`; every declaration is explicitly typed |
@@ -1108,7 +1107,7 @@ ForEach      = "$foreach" "(" Type Ident "in" Expr ")" Content "$endforeach" ;
   (`ASX-TMPL-002`, `ASX-TMPL-003`); obsolete ones warn (`ASX-WARN-007`).
   Static values must suit the attribute's kind (`ASX-TMPL-004`); `{{ }}`
   values must have the kind's type: `bool`, `int`, `uint`, a float type, a
-  number or string for SVG lengths, `void()` for event handlers, and
+  number or string for SVG lengths, `void()` or `void(E)` for compatible event types E, and
   `string` otherwise (`ASX-TMPL-005`). Repeated attributes are
   `ASX-TMPL-006`.
 - `{{ e }}` in content shows a string, number, or `bool` as text (always
@@ -1136,7 +1135,7 @@ ForEach      = "$foreach" "(" Type Ident "in" Expr ")" Content "$endforeach" ;
 - `r()` and `r.get()` read a rune; `r.set(v)` stores `v`, which must be
   assignable to `T`, and runs the bindings that read it. Setting the same
   value does nothing.
-- Nested functions and lambdas may use the runes of enclosing functions
+- Nested functions and lambdas may use the runes and element references of enclosing functions
   (§4.3).
 
 ### 13.3 Mounting
@@ -1145,10 +1144,25 @@ ForEach      = "$foreach" "(" Type Ident "in" Expr ")" Content "$endforeach" ;
 selector. It calls the component and replaces the content of the first
 element the selector matches with the result. A literal selector that is
 not a single id selector gives `ASX-WARN-008`; no match at run time throws
-an `Error` (`ASX-RUN-009`). There is no router.
+an `Error` (`ASX-RUN-009`). Replacing or unmounting a root disposes its listeners, references and reactive subscriptions.
 
-### 13.4 Not yet specified
+### 13.4 Browser modules
 
-Keyed `$foreach` updates, component tags with properties, event objects
-and two-way binding, raw HTML, MathML, custom elements, server-side
-rendering, and hot module replacement.
+[Typed events](guide/28-browser-events.md) provide read-only fields and event
+control methods. [Element references](guide/29-element-refs.md) and signals
+may be captured by nested functions. Template attributes `bind:value` and
+`bind:checked` accept string and boolean signals respectively.
+[Lifecycle hooks](guide/30-lifecycle.md) run on insertion and disposal.
+[Routing](guide/37-routing.md) selects an `Element()` component by URL.
+Browser modules require a JavaScript target. [Computed cells](guide/31-reactivity.md)
+are read-only scalar values with tracked dependencies. Nested functions
+can capture computed cells. Effects dispose their previous resources on
+each rerun. [Scheduled work](guide/41-scheduling.md) belongs to the scope
+that creates it. Templates support [CSS bindings](guide/46-styling.md),
+listener modifiers and custom events. Development instrumentation is
+excluded from production output.
+
+### 13.5 Not yet specified
+
+Keyed `$foreach` updates, component tags with properties, raw HTML, MathML, custom elements, server-side
+rendering and hydration.

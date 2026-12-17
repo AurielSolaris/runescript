@@ -27,16 +27,17 @@ var webPackages = []string{"internal/dom", "internal/devserver"}
 //
 // The HTML/SVG metadata (internal/dom) is language tooling: the parser and
 // checker validate templates against it, and lowering translates it into
-// the IR's own target-neutral attribute modes (ir.AttrMode). The IR, its
-// verifier, and the back ends never see it, so template validation and
-// code generation can change independently. Browser behaviour lives in the
+// the IR's own target-neutral attribute modes (ir.AttrMode). The verifier uses the same browser
+// signatures to validate typed calls and event handlers. Back ends do
+// not import the metadata. Browser behaviour lives in the
 // target's runtime (jsgen's runtime.js).
 var webImporters = map[string]bool{
 	"internal/parser/markup.go":       true,
 	"internal/checker/checker.go":     true, // Info's template tables
 	"internal/checker/dom.go":         true,
 	"internal/checker/template.go":    true,
-	"internal/ir/lower.go":            true, // dom.Kind -> ir.AttrMode, nowhere else
+	"internal/ir/lower.go":            true, // dom.Kind -> ir.AttrMode
+	"internal/ir/verify.go":           true, // browser signatures only
 	"internal/devserver/devserver.go": true,
 	"cmd/runescript/watch.go":         true, // runescript dev
 }

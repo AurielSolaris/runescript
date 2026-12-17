@@ -26,9 +26,45 @@ func Runtime() string {
 // uses one of its helpers, so scripts carry no DOM or extern code: the web
 // support is a layer on top of the scripting language, not part of it.
 var helperSections = map[string]string{
+	"domDispatch": "dom",
+	"domTimeout":  "dom",
+	"domInterval": "dom",
+	"domFrame":    "dom",
+
+	"devSession": "dom",
+
+	"eventDetail": "dom",
+	"bindClass":   "dom",
+	"bindStyle":   "dom",
+	"scopedCSS":   "dom",
+
+	"computed":    "dom",
+	"domEffect":   "dom",
+	"domBatch":    "dom",
+	"domUntrack":  "dom",
+	"domCleanup":  "dom",
+	"domNextTick": "dom",
+	"domUpdate":   "dom",
+
 	"ext":    "extern",
 	"signal": "dom", "el": "dom", "text": "dom", "attr": "dom", "bindText": "dom",
 	"bindNode": "dom", "bindAttr": "dom", "on": "dom", "when": "dom", "each": "dom", "renderApp": "dom",
+	"domUnmount": "dom",
+	"domRef":     "dom", "attachRef": "dom",
+	"inputField": "dom", "bindInput": "dom",
+	"domFocus":       "dom",
+	"domScroll":      "dom",
+	"domMount":       "dom",
+	"domDestroy":     "dom",
+	"routerRoute":    "dom",
+	"routerFallback": "dom",
+	"routerParam":    "dom",
+	"routerQuery":    "dom",
+	"routerPath":     "dom",
+	"routerStop":     "dom",
+	"routerMount":    "dom",
+	"routerNavigate": "dom",
+	"routerReplace":  "dom",
 }
 
 // sections removes the optional runtime sections not in keep, and the

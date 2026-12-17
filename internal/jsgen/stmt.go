@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/AurielSolaris/runescript/internal/ir"
+	"github.com/AurielSolaris/runescript/internal/types"
 )
 
 // funcDecl emits a named function as a declaration. Function declarations
@@ -60,7 +61,16 @@ func (g *gen) funcBody(f *ir.Func) {
 	g.line("%s($site);", g.use("enter"))
 	g.line("try {")
 	g.indent++
+	prev := g.component
+	if g.development && f.Type.Result.Kind == types.Element {
+		g.component = g.funcName(f)
+		g.use("devSession")
+		g.line("$dev.component(%s);", quote(g.component))
+	} else {
+		g.component = ""
+	}
 	g.stmts(f.Body.Stmts)
+	g.component = prev
 	g.indent--
 	g.line("} catch ($e) {")
 	g.line("  throw %s($e, $site);", g.use("unwind"))
@@ -206,7 +216,12 @@ func (g *gen) ifRest(s *ir.If) {
 func (g *gen) simple(s ir.Stmt) string {
 	switch s := s.(type) {
 	case *ir.Decl:
-		return fmt.Sprintf("let %s = %s", g.vname(s.Var), g.expr(s.Init, precAssign))
+		name := g.vname(s.Var)
+		init := g.expr(s.Init, precAssign)
+		if _, ok := s.Init.(*ir.NewSignal); ok && g.component != "" {
+			init = fmt.Sprintf("$dev.cell(%s, %s, %s)", quote(g.component+"."+name), quote(s.Var.Type.Name), init)
+		}
+		return fmt.Sprintf("let %s = %s", name, init)
 	case *ir.Assign:
 		return fmt.Sprintf("%s = %s", g.vname(s.Var), g.expr(s.Value, precAssign))
 	case *ir.Eval:

@@ -116,6 +116,11 @@ conversion benchmarks](#rune-libc-allocation-and-number-conversion).
   text, `$if`/`$elseif`/`$else`, `$foreach`, events, and runes (signals) that update
   exactly what read them, with no virtual DOM
   ([guide](docs/guide/15-web-pages.md), [examples](examples/web/))
+- [Typed events](docs/guide/28-browser-events.md), [element references](docs/guide/29-element-refs.md),
+  [lifecycle hooks](docs/guide/30-lifecycle.md) and [two-way bindings](docs/guide/34-bindings.md)
+- [Routing with `rune:router`](docs/guide/37-routing.md) supports hash, history and
+  multi-page navigation. Try the [terminal](examples/browser/main.rsc) with
+  `runescript dev examples/browser/main.rsc`. Enter `help` to open a chapter.
 - Calling JavaScript through `extern` declarations, including the
   host-neutral `rune:fs`. Every value that comes back from JavaScript is
   checked against its declared type
@@ -128,9 +133,10 @@ conversion benchmarks](#rune-libc-allocation-and-number-conversion).
   [editors/](editors/README.md))
 - Graphics through `rune.gfx` and `rune.gui` on desktop and in the browser
   with `build --target wasm`. [Graphics guide](docs/guide/25-native-graphics.md)
-- Live reload while you work: `runescript dev app.rsc` serves a web program
-  and reloads the browser on every save; `runescript run --watch` re-runs a
-  command-line program
+- [Computed signals and effects](docs/guide/31-reactivity.md), [automatic timer cleanup](docs/guide/41-scheduling.md)
+  and [component styling](docs/guide/46-styling.md)
+- [Hot module replacement and RuneScript DevTools](docs/guide/48-browser-tools.md)
+  for web apps. `runescript run --watch` re-runs a command-line program
 
 **On JavaScript compatibility:** RuneScript does not yet promise full
 JavaScript compatibility. What it promises is strict code: unlike
@@ -616,6 +622,35 @@ SVG dial, and a multi-file app). There are also a
 output, DOM behavior under Node.js, multi-page build artifacts, and
 graphics bindings.
 
+### Start a web app
+
+Use a CLI built from this checkout. Create a counter with a computed
+value, scoped CSS and reactive classes, then launch the inspector.
+
+```sh
+runescript init web --template minimal counter
+cd counter
+runescript dev --devtools
+```
+
+Click the counter, edit the multiplier in `main.rsc` and save. The updated
+module restores the named counter signal and recalculates the result.
+Press **Alt+Shift+R** to toggle DevTools. Edit `public/app.css` to update
+the stylesheet in place.
+
+After stopping the dev server, run the browser smoke test with Chromium
+installed, build into a fresh directory and preview the result.
+
+```sh
+runescript test --browser
+runescript build --target web --analyze
+runescript preview
+```
+
+The [web CLI guide](docs/guide/47-web-cli.md) covers all four templates,
+browser selection, dependency reports and output sizes. The inspector and
+hot replacement code are omitted from production builds.
+
 ### Play Snake
 
 [Snake](examples/native/snake.rsc) uses `rune.gfx` to draw the board and
@@ -658,7 +693,11 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [CSV, matrices, and versions: std:csv, std:matrix, std:semver](docs/guide/22-csv-matrix-semver.md)
 - [Editors: VS Code, Vim, Neovim, Emacs, and runescript lsp](docs/guide/23-editors.md)
 - [Compiling to JavaScript](docs/guide/11-javascript.md)
-- [Web pages with rune:dom](docs/guide/15-web-pages.md)
+- [Web pages and DOM API](docs/guide/15-web-pages.md)
+- [Typed events](docs/guide/28-browser-events.md) · [Element references](docs/guide/29-element-refs.md) · [Component lifecycle](docs/guide/30-lifecycle.md)
+- [Forms and bindings](docs/guide/34-bindings.md) · [Client-side routing](docs/guide/37-routing.md)
+- [Computed signals and effects](docs/guide/31-reactivity.md) · [Scheduling](docs/guide/41-scheduling.md)
+- [Styling](docs/guide/46-styling.md) · [Web CLI](docs/guide/47-web-cli.md) · [HMR, DevTools and browser testing](docs/guide/48-browser-tools.md)
 - [Desktop and WASM graphics](docs/guide/25-native-graphics.md)
 - [Diagnostics reference](docs/guide/08-diagnostics.md)
 - [Coming from ActionScript 3](docs/guide/09-coming-from-actionscript.md)
@@ -668,7 +707,7 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 
 RuneScript builds its own [documentation site](examples/static-docs/).
 The web builder renders the checked-in Markdown with a shared HTML layout
-and copies the stylesheet into the output. The 32 pages work offline
+and copies the stylesheet into the output. The generated pages work offline
 without a server or browser JavaScript.
 
 With Git and Go 1.25 or newer, start from a fresh checkout.

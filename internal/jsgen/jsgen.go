@@ -24,6 +24,7 @@ package jsgen
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
@@ -33,6 +34,8 @@ import (
 
 // Options configures code generation.
 type Options struct {
+	// Development enables the local inspector and hot replacement protocol.
+	Development bool
 	// Version is the compiler version recorded in the output's header.
 	Version string
 	// SourceMap asks for a source map (see GenerateMap). The module then
@@ -57,6 +60,7 @@ type Options struct {
 
 // Output is a generated module and, if asked for, its source map.
 type Output struct {
+	Helpers     []string // direct runtime entry points, sorted
 	JS          []byte
 	Map         []byte
 	RuntimeFile string
@@ -80,7 +84,7 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 		return Output{}, nil, err
 	}
 	live := reachable(p.Entry)
-	g := &gen{indent: 1, liveFuncs: live.funcs, sites: map[diagnostics.Pos]int{}, files: map[*diagnostics.Source]int{},
+	g := &gen{development: opts.Development, indent: 1, liveFuncs: live.funcs, sites: map[diagnostics.Pos]int{}, files: map[*diagnostics.Source]int{},
 		helpers: map[string]bool{}, tables: map[string]bool{}, stdPkgs: map[string]bool{}, stdMethods: map[string]bool{},
 		formatters: map[*types.Type]string{}, classes: map[*types.Type]string{}, vnames: map[*ir.Var]string{}}
 	pkgs := map[string]bool{}
@@ -104,6 +108,18 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 		return Output{}, g.diags, nil
 	}
 	entrySite := g.site(p.EntrySite)
+	if g.development && g.hotEntry {
+		g.use("devSession")
+	}
+	if opts.RuntimePrefix != "" {
+		for name := range g.helpers {
+			out.Helpers = append(out.Helpers, name)
+		}
+		for name := range g.stdMethods {
+			out.Helpers = append(out.Helpers, name)
+		}
+		slices.Sort(out.Helpers)
+	}
 	runtime := g.runtimeSource()
 	if opts.RuntimePrefix != "" {
 		runtime += "\nexport { createRuntime, RuneScriptError };\n"
@@ -128,18 +144,21 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 }
 
 type gen struct {
-	b          strings.Builder
-	indent     int
-	sites      map[diagnostics.Pos]int
-	order      []diagnostics.Pos
-	files      map[*diagnostics.Source]int // index in the module's file table
-	names      []string                    // the file table
-	liveFuncs  map[*ir.Func]bool
-	fnames     map[*ir.Func]string // JavaScript names of top-level functions
-	helpers    map[string]bool     // runtime members used, e.g. "addI"
-	tables     map[string]bool     // Unicode tables used, e.g. "upper"
-	stdMethods map[string]bool     // selected standard-library JS methods
-	stdPkgs    map[string]bool     // standard library packages called, e.g. "string"
+	development bool
+	hotEntry    bool
+	component   string
+	b           strings.Builder
+	indent      int
+	sites       map[diagnostics.Pos]int
+	order       []diagnostics.Pos
+	files       map[*diagnostics.Source]int // index in the module's file table
+	names       []string                    // the file table
+	liveFuncs   map[*ir.Func]bool
+	fnames      map[*ir.Func]string // JavaScript names of top-level functions
+	helpers     map[string]bool     // runtime members used, e.g. "addI"
+	tables      map[string]bool     // Unicode tables used, e.g. "upper"
+	stdMethods  map[string]bool     // selected standard-library JS methods
+	stdPkgs     map[string]bool     // standard library packages called, e.g. "string"
 	// formatters are the trace formatters of struct types, and classes the
 	// JavaScript classes of RuneScript classes, defined in fmts.
 	formatters map[*types.Type]string
@@ -199,6 +218,16 @@ func (g *gen) site(span diagnostics.Span) int {
 }
 
 func (g *gen) use(helper string) string {
+	if g.development {
+		if helper == "renderApp" || helper == "routerMount" {
+			g.hotEntry = true
+		}
+		switch helper {
+		case "renderApp", "on", "domEffect":
+			g.helpers["devSession"] = true
+			return "$dev." + helper
+		}
+	}
 	g.helpers[helper] = true
 	return "$" + helper
 }

@@ -1,12 +1,6 @@
 // Package devserver is `runescript dev`: a local web server that compiles a
 // program to JavaScript, rebuilds it whenever one of its files changes,
-// and reloads the browser.
-//
-// This is live reload: the page reloads after every successful build, and
-// a failed build shows its errors in an overlay instead. Hot module
-// replacement that keeps component state is planned for rune:dom
-// components (OQ-DEV-01).
-//
+// and hot-replaces compatible components and linked stylesheets.
 // The server listens on the loopback interface only. It serves the entry
 // file's directory: the user's index.html (with the dev client injected)
 // or a generated page, the compiled module from memory at the path
@@ -54,6 +48,9 @@ func (b Build) ok() bool { return b.Err == nil && len(b.Errors) == 0 }
 
 // Event is what the browser receives after each build.
 type Event struct {
+	Styles   []string `json:"styles,omitempty"`
+	Reload   bool     `json:"reload,omitempty"`
+	DevTools bool     `json:"devtools,omitempty"`
 	// Server identifies this server run, so a client that reconnects to a
 	// restarted server reloads.
 	Server   string   `json:"server"`
@@ -65,6 +62,10 @@ type Event struct {
 
 // Server is a dev server for one program.
 type Server struct {
+	// Set these before starting the server.
+	DevTools   bool
+	LiveReload bool
+
 	root   string // the entry file's directory
 	module string // URL path of the compiled module, e.g. "/app.js"
 	title  string
@@ -115,12 +116,15 @@ func (s *Server) Rebuild() {
 
 // Reload tells every browser to reload without rebuilding, e.g. after a
 // style sheet changed.
-func (s *Server) Reload() {
+func (s *Server) Reload() { s.reload(nil) }
+func (s *Server) reload(styles []string) {
 	s.mu.Lock()
 	s.version++
 	ev := s.event()
 	s.mu.Unlock()
-	fmt.Fprintln(s.log, "runescript dev: reloading")
+	ev.Styles = styles
+	ev.Reload = len(styles) == 0 || s.LiveReload
+	fmt.Fprintln(s.log, "runescript dev: updating assets")
 	s.broadcast(ev)
 }
 
@@ -133,7 +137,16 @@ func (s *Server) Changed(files []string) {
 			return
 		}
 	}
-	s.Reload()
+	var styles []string
+	for _, file := range files {
+		rel, err := filepath.Rel(s.root, file)
+		if err != nil || !filepath.IsLocal(rel) || filepath.Ext(rel) != ".css" {
+			s.Reload()
+			return
+		}
+		styles = append(styles, "/"+strings.TrimPrefix(filepath.ToSlash(rel), "public/"))
+	}
+	s.reload(styles)
 }
 
 // Dirs returns the directories to watch: those of the program's files and
@@ -142,12 +155,15 @@ func (s *Server) Dirs() []string {
 	s.mu.Lock()
 	files := append([]string{filepath.Join(s.root, "index.html")}, s.last.Files...)
 	s.mu.Unlock()
+	if info, err := os.Stat(filepath.Join(s.root, "public")); err == nil && info.IsDir() {
+		files = append(files, filepath.Join(s.root, "public", "index.html"))
+	}
 	return watch.Dirs(files...)
 }
 
 // event describes the last build. s.mu is held.
 func (s *Server) event() Event {
-	ev := Event{Server: s.id, Version: s.version, OK: s.last.ok(), Errors: []string{}, Warnings: []string{}}
+	ev := Event{DevTools: s.DevTools, Reload: s.LiveReload, Server: s.id, Version: s.version, OK: s.last.ok(), Errors: []string{}, Warnings: []string{}}
 	for _, d := range s.last.Errors {
 		ev.Errors = append(ev.Errors, diagnostics.Render(d))
 	}
@@ -183,7 +199,13 @@ func (s *Server) broadcast(ev Event) {
 	for ch := range s.subs {
 		select {
 		case ch <- ev:
-		default: // a slow client gets the next event
+		default:
+			// Replace the pending notification. A gap triggers a safe full reload.
+			select {
+			case <-ch:
+			default:
+			}
+			ch <- ev
 		}
 	}
 }
@@ -192,6 +214,7 @@ func (s *Server) broadcast(ev Event) {
 // and the files of the entry file's directory.
 func (s *Server) Handler() http.Handler {
 	files := http.FileServer(http.Dir(s.root))
+	public := http.FileServer(http.Dir(filepath.Join(s.root, "public")))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		switch r.URL.Path {
@@ -213,6 +236,12 @@ func (s *Server) Handler() http.Handler {
 			}
 			files.ServeHTTP(w, r)
 		default:
+			if rel := strings.TrimPrefix(r.URL.Path, "/"); filepath.IsLocal(rel) {
+				if info, err := os.Stat(filepath.Join(s.root, "public", rel)); err == nil && info.Mode().IsRegular() {
+					public.ServeHTTP(w, r)
+					return
+				}
+			}
 			files.ServeHTTP(w, r)
 		}
 	})
@@ -243,7 +272,12 @@ func (s *Server) page(w http.ResponseWriter) {
 		return
 	}
 	module, _ := json.Marshal(s.module)
-	fmt.Fprintf(w, defaultPage, html.EscapeString(s.title), clientTag, module)
+	if text, err := os.ReadFile(filepath.Join(s.root, "public", "index.html")); err == nil && bytes.Contains(text, []byte("<!-- runescript -->")) {
+		entry := fmt.Sprintf(`<script type="module">import * as app from %s; window.__runescript.start(app,%s,{});</script>`, module, module)
+		w.Write(bytes.Replace(text, []byte("<!-- runescript -->"), []byte(clientTag+"\n"+entry), 1))
+		return
+	}
+	fmt.Fprintf(w, defaultPage, html.EscapeString(s.title), clientTag, module, module)
 }
 
 // inject adds the dev client to an HTML page, before </head> if it has
@@ -271,15 +305,10 @@ const defaultPage = `<!doctype html>
 <div id="app"></div>
 <pre id="runescript-trace"></pre>
 <script type="module">
-import { run, RuneScriptError } from %s;
+import * as app from %s;
 const out = document.getElementById("runescript-trace");
-try {
-  const code = run({ trace: (line) => { out.textContent += line + "\n"; } });
-  out.textContent += "\n(main returned " + code + ")";
-} catch (e) {
-  if (!(e instanceof RuneScriptError)) throw e;
-  window.__runescript.showError("Runtime error", e.message);
-}
+const code = window.__runescript.start(app, %s, {trace: line => { out.textContent += line + "\n"; }});
+if (code !== undefined) out.textContent += "\n(main returned " + code + ")";
 </script>
 </body>
 </html>

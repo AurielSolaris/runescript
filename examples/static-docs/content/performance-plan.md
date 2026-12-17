@@ -2,7 +2,7 @@
 section: "Project"
 title: "Performance and tree-shaking"
 summary: "Compiler optimizations, benchmarks and runtime performance."
-order: 30
+order: 40
 source: "docs/PERFORMANCE_PLAN.md"
 description: "Performance and tree-shaking — Compiler optimizations, benchmarks and runtime performance."
 ---

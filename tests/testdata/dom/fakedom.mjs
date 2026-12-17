@@ -83,6 +83,9 @@ class Element extends Node {
   addEventListener(type, fn) {
     (this.listeners[type] = this.listeners[type] || []).push(fn);
   }
+  removeEventListener(type, fn) {
+    this.listeners[type] = (this.listeners[type] || []).filter(listener => listener !== fn);
+  }
   dispatch(type) {
     for (const fn of this.listeners[type] || []) fn({ type, target: this });
   }

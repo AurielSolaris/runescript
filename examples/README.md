@@ -75,6 +75,26 @@ go run ./cmd/runescript dev examples/web/counter/app.rsc
 Node.js, clicks what its `// click:` comments name, and compares the HTML
 with `tests/testdata/web/<name>.out`.
 
+## Terminal and router
+
+The [terminal](browser/main.rsc) uses a checked element reference for focus,
+a bound input for the command line and a submit handler for navigation.
+Run these commands from the repository root.
+
+```sh
+go run ./cmd/runescript dev examples/browser/main.rsc
+```
+
+Submit `hello`, type a draft and use Up and Down to switch between them.
+Ctrl+L clears the output. Submit `help` to visit `#/docs/terminal?from=prompt`.
+The chapter reads the parameter and query, and Return replaces that entry
+with the terminal. The terminal holds one previous command in memory.
+
+For a production build with the [HTML shell](browser/public/index.html),
+run `go run ./cmd/runescript build --target web -o dist examples/browser`
+and serve `dist` over HTTP. See the [router guide](../docs/guide/37-routing.md)
+for history and multi-page configurations.
+
 ## Multi-page site
 
 [`multi-page/`](multi-page/) contains two HTML pages with independent

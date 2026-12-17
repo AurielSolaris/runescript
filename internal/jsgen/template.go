@@ -39,8 +39,29 @@ func (g *gen) telement(b *strings.Builder, e *ir.TElement, parent, pad string) s
 		}
 		site := strconv.Itoa(g.site(a.Site))
 		switch {
+		case a.Mode == ir.AttrClassToggle || a.Mode == ir.AttrStyleProperty:
+			// Apply property bindings after static class and style attributes.
+			continue
+		case a.Mode == ir.AttrScopedCSS:
+			fmt.Fprintf(b, "%s%s(%s, %s);\n", pad, g.use("scopedCSS"), v, quote(a.Static))
+		case a.Mode == ir.AttrReference:
+			fmt.Fprintf(b, "%s%s(%s, %s, %s);\n", pad, g.use("attachRef"), v, g.expr(a.Value, precAssign), site)
+		case a.Mode == ir.AttrBinding:
+			fmt.Fprintf(b, "%s%s(%s, %s, %s, %s);\n", pad, g.use("bindInput"), v, quote(strings.TrimPrefix(a.Name, "bind:")), g.expr(a.Value, precAssign), site)
 		case a.Mode == ir.AttrEvent:
-			fmt.Fprintf(b, "%s%s(%s, %s, %s, %s);\n", pad, g.use("on"), v, quote(strings.TrimPrefix(a.Name, "on")), g.expr(a.Value, precAssign), site)
+			event, opts, _ := strings.Cut(strings.TrimPrefix(a.Name, "on"), ".")
+			if strings.HasPrefix(event, ":") {
+				event = "rune" + event
+			}
+			options := ""
+			if opts != "" {
+				var flags []string
+				for _, key := range strings.Split(opts, ".") {
+					flags = append(flags, quote(key)+":true")
+				}
+				options = ", {" + strings.Join(flags, ", ") + "}"
+			}
+			fmt.Fprintf(b, "%s%s(%s, %s, %s, %s, %t%s);\n", pad, g.use("on"), v, quote(event), g.expr(a.Value, precAssign), site, len(a.Value.Type().Params) == 1, options)
 		case a.Value != nil:
 			values := "null"
 			if a.Values != nil {
@@ -56,6 +77,16 @@ func (g *gen) telement(b *strings.Builder, e *ir.TElement, parent, pad string) s
 			fmt.Fprintf(b, "%s%s(%s, %s, true);\n", pad, g.use("attr"), v, quote(a.Name))
 		default:
 			fmt.Fprintf(b, "%s%s(%s, %s, %s);\n", pad, g.use("attr"), v, quote(a.Name), quote(a.Static))
+		}
+	}
+	for _, a := range e.Attrs {
+		if a.Mode == ir.AttrClassToggle || a.Mode == ir.AttrStyleProperty {
+			_, name, _ := strings.Cut(a.Name, ":")
+			helper := "bindClass"
+			if a.Mode == ir.AttrStyleProperty {
+				helper = "bindStyle"
+			}
+			fmt.Fprintf(b, "%s%s(%s, %s, () => %s);\n", pad, g.use(helper), v, quote(name), g.expr(a.Value, precAssign))
 		}
 	}
 	g.tnodes(b, e.Children, v, pad)

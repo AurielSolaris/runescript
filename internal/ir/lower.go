@@ -327,7 +327,7 @@ func (l *lowerer) lookup(name string) *Var {
 	for j := len(l.outer) - 1; j >= 0; j-- {
 		chain := l.outer[j]
 		for i := len(chain) - 1; i >= 0; i-- {
-			if v, ok := chain[i][name]; ok && v.Type.Kind == types.Signal {
+			if v, ok := chain[i][name]; ok && (v.Type.Kind == types.Signal || v.Type.Kind == types.Computed || v.Type == dom.ElementRef) {
 				return v // a captured rune
 			}
 		}
@@ -768,7 +768,7 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 		return &CallValue{Callee: requireValue(&ObjectGet{X: args[0], Index: mc.Field}, e.Span), Args: args[1:], Site: e.Span}
 	}
 	var callee Expr
-	if e.Callee != nil && l.info.Natives[e] == nil {
+	if e.Callee != nil && l.info.Natives[e] == nil && l.info.DOMCalls[e] == "" {
 		callee = l.value(e.Callee) // evaluated before the arguments
 	}
 	args := make([]Expr, len(e.Args))
@@ -787,6 +787,8 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 	}
 	if op, ok := l.info.Signals[e]; ok {
 		switch op.Op {
+		case "computed":
+			return &NewSignal{T: op.T, Init: requireValue(args[0], e.Span), Site: e.Span}
 		case "new":
 			return &NewSignal{T: op.T, Init: args[0]}
 		case "get":
@@ -797,6 +799,24 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 	}
 	if l.info.DOMCalls[e] == "renderApp" {
 		return &RenderApp{Component: requireValue(args[0], e.Span), Selector: requireValue(args[1], e.Span), Site: e.Span}
+	}
+	if op := l.info.DOMCalls[e]; op != "" {
+		var recv *types.Type
+		if strings.HasPrefix(op, ".") {
+			var x Expr
+			if e.Pkg != nil {
+				x = l.runeOf(e)
+			} else {
+				x = l.expr(e.Callee.(*ast.SelectorExpr).X)
+			}
+			recv = x.Type()
+			args = append([]Expr{x}, args...)
+			op = op[1:]
+		}
+		for i, a := range args {
+			args[i] = requireValue(a, e.Span)
+		}
+		return &BrowserCall{Name: op, Receiver: recv, Args: args, Result: dom.BrowserSignature(op, recv).Result, Site: e.Span}
 	}
 	if x, ok := l.info.Externs[e]; ok {
 		return &CallExtern{Extern: l.extern(x), Args: args, Site: e.Span}
@@ -848,6 +868,16 @@ func attrMode(k dom.Kind) AttrMode {
 		return AttrBool
 	case dom.URL:
 		return AttrURL
+	case dom.ClassToggle:
+		return AttrClassToggle
+	case dom.StyleProperty:
+		return AttrStyleProperty
+	case dom.ScopedCSS:
+		return AttrScopedCSS
+	case dom.Reference:
+		return AttrReference
+	case dom.Binding:
+		return AttrBinding
 	case dom.Event:
 		return AttrEvent
 	}

@@ -415,6 +415,7 @@ type (
 	Trace struct{ Args []Expr }
 	// NewSignal creates a rune of type T (a Signal) holding Init.
 	NewSignal struct {
+		Site Span
 		T    *types.Type
 		Init Expr
 	}
@@ -424,6 +425,15 @@ type (
 	// SignalSet stores Value in the rune X, updating everything that
 	// read it.
 	SignalSet struct{ X, Value Expr }
+
+	// BrowserCall invokes a checked runtime helper or a method on Args[0].
+	BrowserCall struct {
+		Name     string
+		Receiver *types.Type
+		Args     []Expr
+		Result   *types.Type
+		Site     Span
+	}
 	// RenderApp is rune:dom's renderApp: it calls Component and puts the
 	// element it returns into the first element Selector matches. No match
 	// is a runtime error reported at Site.
@@ -477,32 +487,33 @@ func (e *ArrayCall) Type() *types.Type {
 	}
 	return types.VoidT
 }
-func (e *Load) Type() *types.Type       { return e.Var.Type }
-func (e *FuncRef) Type() *types.Type    { return e.Func.Type }
-func (e *Lambda) Type() *types.Type     { return e.Func.Type }
-func (e *Arith) Type() *types.Type      { return e.T }
-func (e *Compare) Type() *types.Type    { return types.BoolT }
-func (e *Concat) Type() *types.Type     { return types.StringT }
-func (e *Bits) Type() *types.Type       { return e.T }
-func (e *Complement) Type() *types.Type { return e.X.Type() }
-func (e *Shift) Type() *types.Type      { return e.X.Type() }
-func (e *Logic) Type() *types.Type      { return types.BoolT }
-func (e *Not) Type() *types.Type        { return types.BoolT }
-func (e *CallFunc) Type() *types.Type   { return e.Func.Type.Result }
-func (e *CallValue) Type() *types.Type  { return e.Callee.Type().Result }
-func (e *CallNative) Type() *types.Type { return e.Func.Result }
-func (e *Trace) Type() *types.Type      { return types.VoidT }
-func (e *CallExtern) Type() *types.Type { return e.Extern.Type.Result }
-func (e *NewSignal) Type() *types.Type  { return e.T }
-func (e *SignalGet) Type() *types.Type  { return e.X.Type().Elem }
-func (e *SignalSet) Type() *types.Type  { return types.VoidT }
-func (e *RenderApp) Type() *types.Type  { return types.VoidT }
-func (e *FloatConst) Type() *types.Type { return e.T }
-func (e *Neg) Type() *types.Type        { return e.X.Type() }
-func (e *Convert) Type() *types.Type    { return e.To }
-func (e *NewError) Type() *types.Type   { return e.T }
-func (e *Field) Type() *types.Type      { return e.T }
-func (e *FloatTest) Type() *types.Type  { return types.BoolT }
+func (e *Load) Type() *types.Type        { return e.Var.Type }
+func (e *FuncRef) Type() *types.Type     { return e.Func.Type }
+func (e *Lambda) Type() *types.Type      { return e.Func.Type }
+func (e *Arith) Type() *types.Type       { return e.T }
+func (e *Compare) Type() *types.Type     { return types.BoolT }
+func (e *Concat) Type() *types.Type      { return types.StringT }
+func (e *Bits) Type() *types.Type        { return e.T }
+func (e *Complement) Type() *types.Type  { return e.X.Type() }
+func (e *Shift) Type() *types.Type       { return e.X.Type() }
+func (e *Logic) Type() *types.Type       { return types.BoolT }
+func (e *Not) Type() *types.Type         { return types.BoolT }
+func (e *CallFunc) Type() *types.Type    { return e.Func.Type.Result }
+func (e *CallValue) Type() *types.Type   { return e.Callee.Type().Result }
+func (e *CallNative) Type() *types.Type  { return e.Func.Result }
+func (e *Trace) Type() *types.Type       { return types.VoidT }
+func (e *CallExtern) Type() *types.Type  { return e.Extern.Type.Result }
+func (e *NewSignal) Type() *types.Type   { return e.T }
+func (e *SignalGet) Type() *types.Type   { return e.X.Type().Elem }
+func (e *SignalSet) Type() *types.Type   { return types.VoidT }
+func (e *BrowserCall) Type() *types.Type { return e.Result }
+func (e *RenderApp) Type() *types.Type   { return types.VoidT }
+func (e *FloatConst) Type() *types.Type  { return e.T }
+func (e *Neg) Type() *types.Type         { return e.X.Type() }
+func (e *Convert) Type() *types.Type     { return e.To }
+func (e *NewError) Type() *types.Type    { return e.T }
+func (e *Field) Type() *types.Type       { return e.T }
+func (e *FloatTest) Type() *types.Type   { return types.BoolT }
 
 // ---- templates (rune:dom) ----
 
@@ -530,8 +541,13 @@ const (
 	// similar URLs are a runtime error).
 	AttrURL
 	// AttrEvent listens for the event named by the attribute (without its
-	// "on" prefix); the value is a void() handler.
+	// "on" prefix); the handler may take one event.
 	AttrEvent
+	AttrClassToggle
+	AttrStyleProperty
+	AttrScopedCSS
+	AttrReference
+	AttrBinding // two-way input property binding
 )
 
 // TNode is a node of a template.
@@ -547,7 +563,7 @@ type (
 		Children []TNode
 	}
 	// TAttr is an attribute: static (Value nil) or a binding to Value.
-	// For an event, Value is the handler, a void() function value.
+	// For an event, Value is the handler, a void function value.
 	TAttr struct {
 		Name string
 		Mode AttrMode
