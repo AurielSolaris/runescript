@@ -97,6 +97,10 @@ for history and multi-page configurations.
 
 ## Multi-page site
 
+[`web-platform/`](web-platform/) combines reactive collections, context,
+children, slots and browser APIs. Follow the [route splitting guide](../docs/guide/37-routing.md)
+to load About on demand. [`html.rsc`](html.rsc) shows HTML escaping.
+
 [`multi-page/`](multi-page/) contains two HTML pages with independent
 RuneScript entry points. They generate static HTML and can share
 extracted CSS without loading JavaScript. [Web build guide](../docs/guide/11-javascript.md#build-a-multi-page-site)

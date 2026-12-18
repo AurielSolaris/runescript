@@ -29,3 +29,37 @@ func TestContentLinking(t *testing.T) {
 		t.Fatal(ds, err)
 	}
 }
+
+func TestPlatformDiagnostics(t *testing.T) {
+	for _, body := range []string{
+		`SignalMap<string, int> m = dom.signalMap(); m.set("key","bad");`,
+		`SignalArray<string> a = dom.signalSet();`,
+		`SignalSet<int> s = dom.signalSet(); s.add("bad");`,
+		`SignalMap<string> m = dom.signalMap();`,
+		`dom.named("title", () => 1);`,
+		`dom.child(() => "text");`,
+		`dom.provide("theme", 42);`,
+	} {
+		src := `package p; use "rune:dom"; protected int main(){` + body + `return 0;}`
+		_, ds, err := jsbuild.Build("p.rsc", []byte(src), jsgen.Options{})
+		if err != nil || len(ds) == 0 {
+			t.Errorf("%s: %v %v", body, ds, err)
+		}
+	}
+}
+
+func TestUnusedPlatformModules(t *testing.T) {
+	compile := func(imports string) string {
+		src := `package p; ` + imports + ` protected int main(){ trace(html.escape("a & b"));return 0;}`
+		js, ds, err := jsbuild.Build("p.rsc", []byte(src), jsgen.Options{})
+		if err != nil || len(ds) != 0 {
+			t.Fatal(ds, err)
+		}
+		return string(js[strings.Index(string(js), "function createRuntime()"):strings.Index(string(js), "const $rt = createRuntime()")])
+	}
+	plain := compile(`use "std:html";`)
+	extra := compile(`use "std:html"; use "rune:window"; use "rune:document"; use "rune:clipboard"; use "rune:history"; use "rune:storage"; use "rune:dom";`)
+	if plain != extra || !strings.Contains(plain, "htmlEscape") || strings.Contains(plain, "paragraph:") {
+		t.Error("unused APIs changed the runtime")
+	}
+}

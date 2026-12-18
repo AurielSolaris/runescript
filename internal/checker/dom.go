@@ -24,14 +24,14 @@ type SignalOp struct {
 
 // runeModules are the rune: modules a use declaration can name. rune:fs
 // is reached through extern declarations instead (internal/jshost).
-var runeModules = map[string]bool{"dom": true, "events": true, "scheduler": true, "router": true}
+var runeModules = map[string]bool{"window": true, "document": true, "history": true, "storage": true, "clipboard": true, "dom": true, "events": true, "scheduler": true, "router": true}
 
 // capturableCell identifies a signal or element reference held by a variable or parameter.
 // Nested functions and lambdas may use the runes of the functions around
 // them (owner decision, OQ-DOM-01); other variables stay invisible
 // (OQ-FN-03).
 func capturableCell(sym *symbol) bool {
-	return sym.fn == nil && sym.ext == nil && sym.typ != nil && (sym.typ.Kind == types.Signal || sym.typ.Kind == types.Computed || sym.typ == dom.ElementRef)
+	return sym.fn == nil && sym.ext == nil && sym.typ != nil && (sym.typ.Kind == types.Signal || sym.typ.Kind == types.Computed || dom.Collection(sym.typ) != "" || sym.typ == dom.ElementRef)
 }
 
 // domType resolves Element and Signal<T>, which need `use "rune:dom";`.
@@ -149,6 +149,11 @@ func (c *checker) signalMethod(e *ast.CallExpr, t *types.Type) *types.Type {
 
 // domCall checks a call of a rune:dom function through its qualifier.
 func (c *checker) domCall(e *ast.CallExpr, module string) *types.Type {
+	if module == "dom" && (e.Fn.Name == "signalArray" || e.Fn.Name == "signalMap" || e.Fn.Name == "signalSet") {
+		c.errorf(diagnostics.TypeArgs, e.Span, "dom.%s needs a matching typed collection destination", e.Fn.Name)
+		c.exprs(e.Args)
+		return types.InvalidT
+	}
 	if module == "dom" && e.Fn.Name == "computed" {
 		return c.computed(e)
 	}
@@ -206,16 +211,22 @@ func (c *checker) packageFuncValue(e *ast.SelectorExpr, b *binding) *types.Type 
 
 // runeModuleError reports a use of an unknown rune: module.
 func (c *checker) runeModuleError(name string, d *ast.UseDecl) {
-	help := `the rune: modules are rune:dom, rune:events, rune:scheduler and rune:router; rune:fs is reached through extern declarations, e.g. extern "rune:fs" string readFile(string path);`
+	help := `the rune: modules are rune:dom, rune:events, rune:scheduler, rune:router, rune:document, rune:window, rune:history, rune:clipboard and rune:storage; rune:fs is reached through extern declarations, e.g. extern "rune:fs" string readFile(string path);`
 	if !strings.Contains(name, "fs") {
-		help = "the rune: modules are rune:dom, rune:events, rune:scheduler and rune:router (and rune:fs, through extern declarations)"
+		help = "the rune: modules are rune:dom, rune:events, rune:scheduler, rune:router, rune:document, rune:window, rune:history, rune:clipboard and rune:storage (and rune:fs, through extern declarations)"
 	}
 	c.errorf(diagnostics.UseUnknownPackage, d.PathSpan, "unknown module %q", d.Path).WithHelp(help)
 }
 
 var browserFunctions = map[string]map[string]string{
+	"window":    {"width": "windowWidth", "height": "windowHeight", "pixelRatio": "windowPixelRatio", "url": "windowURL", "scrollX": "windowScrollX", "scrollY": "windowScrollY", "scrollTo": "windowScrollTo", "onResize": "windowOnResize", "onScroll": "windowOnScroll"},
+	"document":  {"title": "documentTitle", "setTitle": "documentSetTitle", "hidden": "documentHidden", "onVisibility": "documentOnVisibility", "exists": "documentExists", "query": "documentQuery"},
+	"history":   {"length": "historyLength", "go": "historyGo", "push": "historyPush", "replace": "historyReplace", "back": "historyBack", "forward": "historyForward", "onPop": "historyOnPop"},
+	"storage":   {"get": "storageGet", "set": "storageSet", "has": "storageHas", "remove": "storageRemove", "sessionGet": "storageSessionGet", "sessionSet": "storageSessionSet", "sessionHas": "storageSessionHas", "sessionRemove": "storageSessionRemove"},
+	"clipboard": {"available": "clipboardAvailable", "readText": "clipboardReadText", "writeText": "clipboardWriteText"},
 	"scheduler": {"timeout": "domTimeout", "interval": "domInterval", "frame": "domFrame"},
 	"dom": {
+		"provide": "domProvide", "provideSignal": "domProvideSignal", "context": "domContext", "compose": "domCompose", "child": "domChild", "named": "domNamed", "children": "domChildren", "slot": "domSlot", "hasSlot": "domHasSlot",
 		"dispatch": "domDispatch",
 		"effect":   "domEffect", "onCleanup": "domCleanup", "onUpdate": "domUpdate", "batch": "domBatch", "untrack": "domUntrack", "nextTick": "domNextTick",
 		"ref": "domRef", "focus": "domFocus", "scrollIntoView": "domScroll", "unmount": "domUnmount", "onMount": "domMount", "onDestroy": "domDestroy"},
@@ -248,7 +259,7 @@ func (c *checker) eventType(ref *ast.TypeRef) *types.Type {
 }
 
 func browserReceiver(t *types.Type) bool {
-	return t == types.ElementT || t == dom.ElementRef || isEvent(t)
+	return dom.Collection(t) != "" || t == types.ElementT || t == dom.ElementRef || isEvent(t)
 }
 
 func isEvent(t *types.Type) bool { return dom.Events[t.Name] == t }

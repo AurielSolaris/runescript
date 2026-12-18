@@ -102,7 +102,7 @@ func fieldKey(name string) string {
 // as trace does, Point{x: 1, name: "a"}, defining it on first use.
 func (g *gen) formatter(t *types.Type) string {
 	if name, ok := g.formatters[t]; ok {
-		return name
+		return g.routeRef(name)
 	}
 	name := "$show" + strconv.Itoa(len(g.formatters)) + "_" + t.Name
 	g.formatters[t] = name
@@ -135,7 +135,7 @@ func (g *gen) formatter(t *types.Type) string {
 	}
 	body += ` + "}"`
 	fmt.Fprintf(&g.fmts, "  const %s = (v) => v === null ? \"null\" : %s;\n", name, body)
-	return name
+	return g.routeRef(name)
 }
 
 // class returns the name of the JavaScript class whose instances are the
@@ -143,7 +143,7 @@ func (g *gen) formatter(t *types.Type) string {
 // fields' values in declaration order.
 func (g *gen) class(t *types.Type) string {
 	if name, ok := g.classes[t]; ok {
-		return name
+		return g.routeRef(name)
 	}
 	name := "$class" + strconv.Itoa(len(g.classes)) + "_" + t.Name
 	g.classes[t] = name
@@ -154,7 +154,7 @@ func (g *gen) class(t *types.Type) string {
 		sets[i] = " this." + fieldKey(f.Name) + " = " + params[i] + ";"
 	}
 	fmt.Fprintf(&g.fmts, "  class %s extends %s { constructor(%s) { super();%s } }\n", name, g.use("Obj"), strings.Join(params, ", "), strings.Join(sets, ""))
-	return name
+	return g.routeRef(name)
 }
 
 // charComment renders a char constant for a comment: the character

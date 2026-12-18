@@ -35,6 +35,7 @@ var webImporters = map[string]bool{
 	"internal/parser/markup.go":       true,
 	"internal/checker/checker.go":     true, // Info's template tables
 	"internal/checker/dom.go":         true,
+	"internal/checker/collections.go": true, // typed reactive collections and snapshot iteration
 	"internal/checker/template.go":    true,
 	"internal/ir/lower.go":            true, // dom.Kind -> ir.AttrMode
 	"internal/ir/verify.go":           true, // browser signatures only

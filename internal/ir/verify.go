@@ -421,6 +421,9 @@ func (v *verifier) expr(e Expr) *types.Type {
 	case *Template:
 		v.telement(e.Root)
 	case *BrowserCall:
+		if op := dom.Collection(e.Result); op != "" && op == e.Name && e.Receiver == nil && len(e.Args) == 0 {
+			break
+		}
 		sig := dom.BrowserSignature(e.Name, e.Receiver)
 		if sig == nil || !types.Identical(sig.Result, e.Result) {
 			v.fail("invalid browser call %s", e.Name)

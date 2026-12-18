@@ -626,6 +626,7 @@ function createRuntime() {
   function dispose(s) {
     for (const subs of s.deps) subs.delete(s);
     s.deps.clear();
+    if (s.context) s.context.clear();
     // One failing disposer must not strand the other resources.
     const kids = s.kids;
     s.kids = [];
@@ -697,6 +698,7 @@ function createRuntime() {
     return b;
   }
 
+  /*@BROWSER@*/
   function signal(value) {
     const subs = new Set();
     return {
@@ -831,10 +833,10 @@ function createRuntime() {
   // on calls the RuneScript function handler for the event. An error that
   // nothing caught is reported like run's: as a RuneScriptError.
   function on(e, event, handler, site, typed, options) {
+    const owner = rx.owner;
     const listener = (ev) => {
       try {
-        if (typed) handler(ev, site);
-        else handler(site);
+        within(owner, () => domUntrack(() => typed ? handler(ev, site) : handler(site), site));
       } catch (x) {
         throw x instanceof RSError ? report(x) : x;
       }
@@ -1113,13 +1115,25 @@ function createRuntime() {
         break;
       }
     }
-    if (selected) renderApp(selected, routes.selector, routes.site);
+    const token = {};
+    routes.pending = token;
+    if (selected && selected.load) {
+      domUnmount(routes.selector);
+      selected.load().then(component => {
+        if (routes.pending === token) renderApp(component, routes.selector, routes.site);
+      }, error => {
+        if (routes.pending !== token) return;
+        if (routes.fallback) renderApp(routes.fallback, routes.selector, routes.site);
+        else throw error;
+      });
+    } else if (selected) renderApp(selected, routes.selector, routes.site);
     else domUnmount(routes.selector);
   }
   function routerStop() {
     if (!routes.selector) return;
     window.removeEventListener(routes.event, routeRender);
     domUnmount(routes.selector);
+    routes.pending = null;
     routes.selector = null;
   }
   function routerMount(selector, mode, site) {
@@ -4087,6 +4101,51 @@ function createRuntime() {
     std,
     //@section dom
     signal,
+    windowWidth,
+    windowHeight,
+    historyLength,
+    windowPixelRatio,
+    windowScrollX,
+    windowScrollY,
+    windowURL,
+    documentTitle,
+    windowScrollTo,
+    windowOnResize,
+    windowOnScroll,
+    documentOnVisibility,
+    historyOnPop,
+    documentSetTitle,
+    historyPush,
+    historyReplace,
+    storageRemove,
+    storageSessionRemove,
+    documentHidden,
+    clipboardAvailable,
+    documentExists,
+    storageHas,
+    storageSessionHas,
+    domHasSlot,
+    documentQuery,
+    domSlot,
+    historyGo,
+    historyBack,
+    historyForward,
+    storageGet,
+    storageSessionGet,
+    domContext,
+    storageSet,
+    storageSessionSet,
+    domProvide,
+    domProvideSignal,
+    clipboardReadText,
+    clipboardWriteText,
+    domCompose,
+    domChild,
+    domNamed,
+    domChildren,
+    signalArray,
+    signalMap,
+    signalSet,
     domDispatch,
     domTimeout,
     domInterval,

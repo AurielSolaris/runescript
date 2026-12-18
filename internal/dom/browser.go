@@ -172,6 +172,9 @@ func BrowserSignature(name string, recv *types.Type) *types.Type {
 	s, v, b := types.StringT, types.VoidT, types.BoolT
 	fn := func(result *types.Type, args ...*types.Type) *types.Type { return types.NewFunc(args, result) }
 	if recv != nil {
+		if Collection(recv) != "" {
+			return collectionMethod(recv, name)
+		}
 		if recv == ElementRef {
 			switch name {
 			case "ready":
@@ -198,6 +201,46 @@ func BrowserSignature(name string, recv *types.Type) *types.Type {
 	}
 	component := fn(types.ElementT)
 	switch name {
+	case "windowWidth", "windowHeight", "historyLength":
+		return fn(types.Int)
+	case "windowPixelRatio", "windowScrollX", "windowScrollY":
+		return fn(types.Float64)
+	case "windowURL", "documentTitle":
+		return fn(s)
+	case "windowScrollTo":
+		return fn(v, types.Int, types.Int)
+	case "windowOnResize", "windowOnScroll", "documentOnVisibility", "historyOnPop":
+		return fn(fn(v), fn(v))
+	case "documentSetTitle", "historyPush", "historyReplace", "storageRemove", "storageSessionRemove":
+		return fn(v, s)
+	case "documentHidden", "clipboardAvailable":
+		return fn(b)
+	case "documentExists", "storageHas", "storageSessionHas", "domHasSlot":
+		return fn(b, s)
+	case "documentQuery", "domSlot":
+		return fn(types.ElementT, s)
+	case "historyGo":
+		return fn(v, types.Int)
+	case "historyBack", "historyForward":
+		return fn(v)
+	case "storageGet", "storageSessionGet", "domContext":
+		return fn(s, s, s)
+	case "storageSet", "storageSessionSet", "domProvide":
+		return fn(v, s, s)
+	case "clipboardReadText":
+		return fn(v, fn(v, b, s))
+	case "clipboardWriteText":
+		return fn(v, s, fn(v, b, s))
+	case "domProvideSignal":
+		return fn(v, s, types.NewSignal(s))
+	case "domCompose":
+		return fn(types.ElementT, component, fn(v))
+	case "domChild":
+		return fn(v, component)
+	case "domNamed":
+		return fn(v, s, component)
+	case "domChildren":
+		return fn(types.ElementT)
 	case "domDispatch":
 		return fn(b, types.ElementT, s, s)
 	case "domInterval", "domTimeout":

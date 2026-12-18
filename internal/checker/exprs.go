@@ -22,6 +22,10 @@ var verbs = map[string]string{"bind": "bind", "assign": "assign", "pass": "pass"
 // verb is "assign", "pass", or "return" and only affects wording.
 func (c *checker) assign(dst *types.Type, e ast.Expr, verb string) {
 	var src operand
+	if call, ok := unparen(e).(*ast.CallExpr); ok && c.collectionInit(call, dst) {
+		c.info.Types[e] = dst
+		return
+	}
 	if call, ok := unparen(e).(*ast.CallExpr); ok && dst.Kind == types.Signal && c.isSignalBuiltin(call) {
 		src = operand{typ: c.signalNew(call, dst.Elem)}
 		c.info.Types[e] = src.typ

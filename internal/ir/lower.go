@@ -327,7 +327,7 @@ func (l *lowerer) lookup(name string) *Var {
 	for j := len(l.outer) - 1; j >= 0; j-- {
 		chain := l.outer[j]
 		for i := len(chain) - 1; i >= 0; i-- {
-			if v, ok := chain[i][name]; ok && (v.Type.Kind == types.Signal || v.Type.Kind == types.Computed || v.Type == dom.ElementRef) {
+			if v, ok := chain[i][name]; ok && (v.Type.Kind == types.Signal || v.Type.Kind == types.Computed || v.Type == dom.ElementRef || dom.Collection(v.Type) != "") {
 				return v // a captured rune
 			}
 		}
@@ -801,6 +801,9 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 		return &RenderApp{Component: requireValue(args[0], e.Span), Selector: requireValue(args[1], e.Span), Site: e.Span}
 	}
 	if op := l.info.DOMCalls[e]; op != "" {
+		if t := l.info.Types[e]; dom.Collection(t) == op {
+			return &BrowserCall{Name: op, Result: t, Site: e.Span}
+		}
 		var recv *types.Type
 		if strings.HasPrefix(op, ".") {
 			var x Expr
@@ -932,7 +935,7 @@ func (l *lowerer) tnodes(nodes []ast.Markup) []TNode {
 			t.Else = l.tnodes(n.Else)
 			out = append(out, t)
 		case *ast.MForEach:
-			x := l.value(n.X)
+			x := l.iterable(n.X)
 			l.scopes = append(l.scopes, map[string]*Var{})
 			t := &TForEach{Var: l.declare(n.Name.Name, l.typeOf(n.Type), false), X: x}
 			t.Body = l.tnodes(n.Body)
@@ -955,7 +958,7 @@ func (l *lowerer) tnodes(nodes []ast.Markup) []TNode {
 func (l *lowerer) forEach(s *ast.ForEachStmt) Stmt {
 	l.scopes = append(l.scopes, map[string]*Var{})
 	defer func() { l.scopes = l.scopes[:len(l.scopes)-1] }()
-	x := l.value(s.X)
+	x := l.iterable(s.X)
 	arr := l.declare("each$a", x.Type(), false)
 	i := l.declare("each$i", types.Int, false)
 	elem := l.declare(s.Name.Name, l.typeOf(s.Type), false)
@@ -971,4 +974,14 @@ func (l *lowerer) forEach(s *ast.ForEachStmt) Stmt {
 		l.recordSpan(st, s.Span)
 	}
 	return &Block{Stmts: []Stmt{init, loop}}
+}
+
+// Collections expose a snapshot for each iteration. In a template the
+// values read also subscribes the list binding to future mutations.
+func (l *lowerer) iterable(e ast.Expr) Expr {
+	x := l.value(e)
+	if t := x.Type(); dom.Collection(t) != "" {
+		return &BrowserCall{Name: "values", Receiver: t, Args: []Expr{x}, Result: dom.BrowserSignature("values", t).Result, Site: e.NodeSpan()}
+	}
+	return x
 }

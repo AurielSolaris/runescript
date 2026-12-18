@@ -77,3 +77,28 @@ preserves literal plus signs.
 plus signs as spaces in keys and values. A missing key and an empty value
 both return an empty string. Malformed percent escapes or invalid UTF-8
 encountered during decoding raise `ArgumentError`.
+
+## Escaped HTML fragments
+
+`std:html` works with runtime strings in the interpreter and JavaScript.
+Run [the HTML example](../../examples/html.rsc) with
+`runescript run examples/html.rsc`.
+
+```actionscript
+package demo;
+use "std:html";
+
+protected int main() {
+    string label = "A & B";
+    trace("<p title=" + html.attribute(label) + ">" + html.escape(label) + "</p>");
+    trace(html.code("x < 10"));
+    return 0;
+}
+```
+
+The first line prints `<p title="A &amp; B">A &amp; B</p>`.
+`escape` encodes HTML-sensitive characters. `attribute` also adds the
+surrounding double quotes. `code` and `paragraph` escape their contents
+and wrap them in the corresponding tags. These functions do not validate
+URL schemes or sanitize scripts or CSS. In DOM templates, interpolate the
+original text directly to avoid double escaping.

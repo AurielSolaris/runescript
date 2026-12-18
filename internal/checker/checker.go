@@ -140,6 +140,7 @@ type scope struct {
 }
 
 type checker struct {
+	collections []*types.Type
 	// structs are the declared structs, in declaration order; fileQuals
 	// and fileBroken are each file's use qualifiers, bound once.
 	structs    []*StructSym
@@ -517,6 +518,9 @@ func (c *checker) resolveTypeRef(ref *ast.TypeRef) *types.Type {
 			}
 		}
 		return types.NewFunc(params, c.resolveType(ref.Func.Result))
+	}
+	if ref.Name == "SignalArray" || ref.Name == "SignalMap" || ref.Name == "SignalSet" {
+		return c.collectionType(ref)
 	}
 	if ref.Name == "Element" || ref.Name == "Signal" || (ref.Name == "Computed" && len(ref.Args) > 0) {
 		return c.domType(ref)

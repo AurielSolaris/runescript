@@ -40,13 +40,16 @@ complete program in these pages is compiled by the test suite
 
 The following chapters use their planned chapter numbers.
 
+32. [Reactive arrays, maps and sets](32-collections.md) covers typed collection mutations and iteration.
+33. [Children, slots and context](33-composition.md) covers composition and scoped providers.
 34. [Form bindings](34-bindings.md) covers two-way text and checkbox bindings.
 
+35. [Browser APIs](35-browser-apis.md) covers window, document, history, clipboard and storage.
 37. [Client-side routing](37-routing.md) covers hash, history and multi-page navigation with `rune:router`.
 
 41. [Animation and scheduling](41-scheduling.md) covers timers, animation frames and automatic cancellation.
 
-44. [Markdown and URLs](44-markdown-url.md) covers rendering Markdown, extracting headings and encoding URL components.
+44. [Markdown and URLs](44-markdown-url.md) covers Markdown, URL components and escaping HTML.
 45. [Static HTML and hydration](45-static-generation.md) covers script-free pages, interactive bindings and Markdown trees.
 46. [Component styling](46-styling.md) covers scoped CSS, dynamic classes, custom properties and SCSS.
 47. [Web CLI and bundle reports](47-web-cli.md) covers project creation, analysis and preview.

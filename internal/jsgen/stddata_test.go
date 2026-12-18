@@ -405,3 +405,13 @@ func TestStdSemverMatchesGo(t *testing.T) {
 	}
 	compareCalls(t, calls)
 }
+
+func TestHTMLParity(t *testing.T) {
+	var calls []call
+	for _, name := range []string{"escape", "attribute", "paragraph", "code"} {
+		for _, s := range []string{"", `"'&<>雪`, "</script>\n", "&amp;"} {
+			calls = append(calls, call{"html", name, []any{s}})
+		}
+	}
+	compareCalls(t, calls)
+}

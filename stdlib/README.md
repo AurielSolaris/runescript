@@ -10,6 +10,7 @@ Browser modules use the optional JavaScript target. See
 
 | Package | Status | Source |
 |---|---|---|
+| [`std:html`](../docs/guide/44-markdown-url.md) | VM and JavaScript | [HTML text and attribute escaping](html/) |
 | [`std:markdown`](../docs/guide/44-markdown-url.md) | VM and build time | [Markdown parser and renderers](markdown/) |
 | [`std:url`](../docs/guide/44-markdown-url.md) | VM and JavaScript | [URL components and encoding](url/) |
 | `std:string` | v0.1 | [`string.go`](string.go): Go's `strings`, camelCase names, byte offsets |

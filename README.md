@@ -121,6 +121,13 @@ conversion benchmarks](#rune-libc-allocation-and-number-conversion).
   text, `$if`/`$elseif`/`$else`, `$foreach`, events, and runes (signals) that update
   exactly what read them, with no virtual DOM
   ([guide](docs/guide/15-web-pages.md), [examples](examples/web/))
+- [Reactive arrays, maps and sets](docs/guide/32-collections.md),
+  [children, named slots and context providers](docs/guide/33-composition.md),
+  and [window, document, history, clipboard and storage](docs/guide/35-browser-apis.md).
+  Try the [notebook](examples/web-platform/) with
+  `runescript build --target web --minify --split-routes --analyze examples/web-platform`.
+  [Route splitting](docs/guide/37-routing.md) defers eligible components until navigation.
+  [Minification](docs/guide/47-web-cli.md) runs in the compiler and preserves source maps.
 - [Typed events](docs/guide/28-browser-events.md), [element references](docs/guide/29-element-refs.md),
   [lifecycle hooks](docs/guide/30-lifecycle.md) and [two-way bindings](docs/guide/34-bindings.md)
 - [Routing with `rune:router`](docs/guide/37-routing.md) supports hash, history and
@@ -702,7 +709,7 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [Typed events](docs/guide/28-browser-events.md) · [Element references](docs/guide/29-element-refs.md) · [Component lifecycle](docs/guide/30-lifecycle.md)
 - [Forms and bindings](docs/guide/34-bindings.md) · [Client-side routing](docs/guide/37-routing.md)
 - [Computed signals and effects](docs/guide/31-reactivity.md) · [Scheduling](docs/guide/41-scheduling.md)
-- [Markdown and URLs](docs/guide/44-markdown-url.md) · [Runnable example](examples/content.rsc)
+- [Markdown, URLs and HTML escaping](docs/guide/44-markdown-url.md) · [Runnable example](examples/content.rsc)
 - [Styling](docs/guide/46-styling.md) · [Web CLI](docs/guide/47-web-cli.md) · [HMR, DevTools and browser testing](docs/guide/48-browser-tools.md)
 - [Desktop and WASM graphics](docs/guide/25-native-graphics.md)
 - [Diagnostics reference](docs/guide/08-diagnostics.md)

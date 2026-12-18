@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Web CLI and bundle reports"
 summary: "project creation, analysis and preview."
-order: 38
+order: 41
 source: "docs/guide/47-web-cli.md"
 description: "Web CLI and bundle reports — project creation, analysis and preview."
 ---
@@ -72,3 +72,17 @@ These flags apply to web builds. Unreachable component code and unused
 browser helpers are omitted by the JavaScript linker. Side-effect imports
 of JavaScript extern modules are preserved. See [browser tests and
 DevTools](browser-tools.html) to check behavior after changing an entry.
+
+## Production JavaScript
+
+Use `--minify` with `--target js` or `--target web` to shorten identifiers,
+simplify syntax and remove unnecessary whitespace. The compiler uses
+esbuild's Go API in process. No Node installation is needed. Public files
+copied verbatim and external dependencies keep their original content.
+
+Combine `--source-map` with minification to retain mappings to RuneScript.
+Maps contain source text. Choose whether to deploy them accordingly.
+The web-only [`--split-routes` option](routing.html) moves eligible
+components into dynamically imported files. `--analyze` lists these
+under each page, and the byte report counts all files, including those
+only loaded after navigation.

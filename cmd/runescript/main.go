@@ -20,6 +20,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
+	"github.com/AurielSolaris/runescript/internal/jsopt"
 	"github.com/AurielSolaris/runescript/internal/lsp"
 	"github.com/AurielSolaris/runescript/internal/runtime"
 	"github.com/AurielSolaris/runescript/internal/term"
@@ -38,10 +39,10 @@ const usage = `usage:
                              runs it again whenever one of its files
                              changes
   runescript check [flags] <file>   check a program without running it
-  runescript build [flags] [--target js] [-o <out.js>] [--source-map] <file>
+  runescript build [flags] [--target js] [-o <out.js>] [--source-map] [--minify] <file>
                              emit JavaScript (the default target)
   runescript build [flags] --target wasm [-o <directory>] [--asset <file>] <file>
-  runescript build [flags] --target web [-o <directory>] [--source-map] [--extract-css] [project]
+  runescript build [flags] --target web [-o <directory>] [--source-map] [--extract-css] [--minify] [--split-routes] [project]
                              --analyze, --report-size or --explain-deps
   runescript build [flags] --target asm [--arch <cpu>] [-o <out.asm>] <file>
                              emit Linux x86 or x86-64 NASM
@@ -296,6 +297,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 	analyze := fs.Bool("analyze", false, "")
 	sizes := fs.Bool("report-size", false, "")
 	explain := fs.Bool("explain-deps", false, "")
+	minify := fs.Bool("minify", false, "")
+	splitRoutes := fs.Bool("split-routes", false, "")
 	extractCSS := fs.Bool("extract-css", false, "")
 	var assets []string
 	fs.Func("asset", "", func(path string) error {
@@ -336,6 +339,14 @@ func build(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "runescript: --asset requires --target wasm")
 		return exitUsage
 	}
+	if *minify && *target != "js" && *target != "web" {
+		fmt.Fprintln(stderr, "runescript: --minify requires --target js or web")
+		return exitUsage
+	}
+	if *splitRoutes && *target != "web" {
+		fmt.Fprintln(stderr, "runescript: --split-routes requires --target web")
+		return exitUsage
+	}
 	if *extractCSS && *target != "web" {
 		fmt.Fprintln(stderr, "runescript: --extract-css requires --target web")
 		return exitUsage
@@ -352,7 +363,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 		ds, err := webbuild.Build(path, *out, webbuild.Options{
 			PageReport: func(page webbuild.PageReport) { pages = append(pages, page) },
 			Version:    Version, Warnings: policy.WarningPolicy, Notes: stderr,
-			SourceMap: *sourceMap, ExtractCSS: *extractCSS,
+			SourceMap: *sourceMap, ExtractCSS: *extractCSS, Minify: *minify, SplitRoutes: *splitRoutes,
 		})
 		if len(ds) > 0 {
 			report(stderr, ds)
@@ -373,6 +384,9 @@ func build(args []string, stdout, stderr io.Writer) int {
 					fmt.Fprintf(stdout, " -> %s", page.Common)
 				}
 				fmt.Fprintf(stdout, "\n  %s\n", strings.Join(page.Helpers, ", "))
+				if len(page.Routes) > 0 {
+					fmt.Fprintf(stdout, "  Lazy routes: %s\n", strings.Join(page.Routes, ", "))
+				}
 				if len(page.Styles) > 0 {
 					fmt.Fprintf(stdout, "  CSS: %s\n", strings.Join(page.Styles, ", "))
 				}
@@ -447,6 +461,16 @@ func build(args []string, stdout, stderr io.Writer) int {
 			return exitUsage // unreadable entry file
 		}
 		return exitCompileError // internal compiler error
+	}
+	if *minify {
+		js, built.Map, err = jsopt.Minify(js, built.Map)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitCompileError
+		}
+		if *sourceMap {
+			js = append(js, "//# sourceMappingURL="+opts.MapURL+"\n"...)
+		}
 	}
 	if err := os.WriteFile(*out, js, 0o644); err != nil {
 		fmt.Fprintf(stderr, "runescript: %v\n", err)

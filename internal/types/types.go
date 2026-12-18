@@ -75,6 +75,8 @@ func NewOpaque(name string) *Type { return &Type{Kind: Opaque, Name: name} }
 type Type struct {
 	Kind Kind
 	Name string
+	// OpaqueArgs records the type parameters of a library-defined opaque type.
+	OpaqueArgs []*Type
 	// Params and Result are set for Func types only.
 	Params []*Type
 	Result *Type

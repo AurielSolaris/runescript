@@ -2,6 +2,7 @@ package stdlib
 
 import (
 	"github.com/AurielSolaris/runescript/internal/types"
+	"github.com/AurielSolaris/runescript/stdlib/html"
 	"github.com/AurielSolaris/runescript/stdlib/markdown"
 	"github.com/AurielSolaris/runescript/stdlib/url"
 )
@@ -11,6 +12,9 @@ func init() {
 	unary := func(name string, f func(string) string) *Func {
 		return fn(name, s, func(a []any) any { return f(a[0].(string)) }, s)
 	}
+	h := &Package{Path: "html", Qualifier: "html"}
+	h.add(unary("escape", html.Escape), unary("attribute", html.Attribute), unary("paragraph", html.Paragraph), unary("code", html.Code))
+	register(h)
 	md := &Package{Path: "markdown", Qualifier: "markdown"}
 	md.add(unary("html", markdown.HTML), unary("text", markdown.Text),
 		fn("headings", types.NewArray(s), func(a []any) any { return markdown.Extract(a[0].(string), true) }, s))

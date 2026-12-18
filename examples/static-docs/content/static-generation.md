@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Static HTML and hydration"
 summary: "script-free pages, interactive bindings and Markdown trees."
-order: 36
+order: 39
 source: "docs/guide/45-static-generation.md"
 description: "Static HTML and hydration — script-free pages, interactive bindings and Markdown trees."
 ---

@@ -346,7 +346,7 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 			args = append(args, g.expr(a, precAssign))
 		}
 		if e.Receiver != nil {
-			if e.Name == "get" {
+			if e.Name == "get" || len(e.Receiver.OpaqueArgs) > 0 {
 				args = append(args, strconv.Itoa(g.site(e.Site)))
 			}
 			return g.expr(e.Args[0], precCall) + "." + e.Name + "(" + strings.Join(args, ", ") + ")", precCall

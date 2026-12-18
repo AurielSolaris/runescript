@@ -18,7 +18,7 @@ var (
 		"  const io = {": "io", "  const process$ = {": "process",
 		"  const fs = {": "fs", "  const json = {": "json",
 		"  std.time = {": "time", "  std.csv = {": "csv", "  std.matrix = {": "matrix",
-		"  std.url = {": "url", "  std.semver = {": "semver", "  return {": runtimeExport,
+		"  std.html = {": "html", "  std.url = {": "url", "  std.semver = {": "semver", "  return {": runtimeExport,
 	}
 	shapedRuntime = sync.OnceValue(parseRuntime)
 )

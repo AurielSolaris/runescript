@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Component styling"
 summary: "scoped CSS, dynamic classes, custom properties and SCSS."
-order: 37
+order: 40
 source: "docs/guide/46-styling.md"
 description: "Component styling — scoped CSS, dynamic classes, custom properties and SCSS."
 ---

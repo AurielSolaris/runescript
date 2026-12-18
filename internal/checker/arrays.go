@@ -211,7 +211,7 @@ func (c *checker) forEach(s *ast.ForEachStmt) {
 // eachHeader checks the header `T name in x` of a for-each loop or a
 // template $foreach and returns the loop variable's type.
 func (c *checker) eachHeader(what string, typ *ast.TypeRef, name *ast.Ident, x ast.Expr) *types.Type {
-	at := c.defaulted(x).typ
+	at := iterationType(c.defaulted(x).typ)
 	t := c.resolveType(typ)
 	if t.Kind == types.Void {
 		c.errorf(diagnostics.TypeVoidValue, typ.Span, "variable '%s' cannot have type 'void'", name.Name)

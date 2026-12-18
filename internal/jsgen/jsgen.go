@@ -35,6 +35,8 @@ import (
 
 // Options configures code generation.
 type Options struct {
+	SplitRoutes, Minify bool
+	RouteSourcePath     func(string) string
 	// MountHTML accepts a verified static shell for a web entry.
 	MountHTML func(string, *html.Node) bool
 	// Development enables the local inspector and hot replacement protocol.
@@ -63,6 +65,7 @@ type Options struct {
 
 // Output is a generated module and, if asked for, its source map.
 type Output struct {
+	Routes      []RouteChunk
 	selection   []bool
 	tables      map[string]bool
 	Helpers     []string // direct runtime entry points, sorted
@@ -108,10 +111,8 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 	}
 	g.name(p.Funcs, len(pkgs) > 1)
 	g.externNames(p.Externs, live.externs)
-	for _, f := range p.Funcs {
-		if live.funcs[f] {
-			g.funcDecl(f)
-		}
+	if err := g.emitProgram(p, opts, &out); err != nil {
+		return Output{}, nil, err
 	}
 	if len(g.diags) > 0 {
 		return Output{}, g.diags, nil
@@ -156,6 +157,7 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 }
 
 type gen struct {
+	routeRefs   map[string]bool // enclosing bindings needed by the current lazy route
 	hydrate     *hydration
 	development bool
 	hotEntry    bool
@@ -243,5 +245,5 @@ func (g *gen) use(helper string) string {
 		}
 	}
 	g.helpers[helper] = true
-	return "$" + helper
+	return g.routeRef("$" + helper)
 }

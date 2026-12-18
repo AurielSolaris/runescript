@@ -38,6 +38,7 @@ type manifest struct {
 
 // PageReport identifies one browser entry and the runtime selected by the linker.
 type PageReport struct {
+	Routes                       []string
 	Page, Entry, Module, Runtime string
 	Helpers                      []string
 	Common                       string
@@ -45,12 +46,13 @@ type PageReport struct {
 }
 
 type Options struct {
-	PageReport func(PageReport)
-	Version    string
-	Warnings   driver.WarningPolicy
-	Notes      io.Writer
-	SourceMap  bool
-	ExtractCSS bool
+	SplitRoutes, Minify bool
+	PageReport          func(PageReport)
+	Version             string
+	Warnings            driver.WarningPolicy
+	Notes               io.Writer
+	SourceMap           bool
+	ExtractCSS          bool
 }
 
 // Build assembles a site in a new output directory. On a failed build it
@@ -150,6 +152,12 @@ func Build(root, out string, opts Options) ([]*diagnostics.Diagnostic, error) {
 		}
 	}
 	common, data := jsgen.SplitRuntimes(outputs)
+	if opts.Minify {
+		common, data, err = minifyPages(builds, common, data)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if common != "" {
 		common = path.Join(generated, common)
 		if err := writeAsset(stage, common, data, assets); err != nil {
@@ -220,6 +228,17 @@ func compilePage(root, stage, out, page, entry string, opts Options) (*pageBuild
 		Path: filepath.Join(root, filepath.FromSlash(entry)), Dir: root,
 		Notes: opts.Notes, Warnings: opts.Warnings,
 	}, jsgen.Options{
+		SplitRoutes: opts.SplitRoutes, Minify: opts.Minify,
+		RouteSourcePath: func(name string) string {
+			if !filepath.IsAbs(name) {
+				name = filepath.Join(root, name)
+			}
+			rel, err := filepath.Rel(filepath.Join(out, generated), name)
+			if err != nil {
+				return filepath.ToSlash(name)
+			}
+			return filepath.ToSlash(rel)
+		},
 		Version: opts.Version, SourceMap: opts.SourceMap, File: path.Base(module), MapURL: path.Base(module) + ".map",
 		SourcePath: func(name string) string {
 			source := filepath.FromSlash(name)
@@ -268,6 +287,19 @@ func (b *pageBuild) publish(stage, common string, opts Options, assets map[strin
 			}
 		}
 	}
+	var routes []string
+	for _, chunk := range output.Routes {
+		name := path.Join(generated, chunk.File)
+		routes = append(routes, name)
+		if err := writeAsset(stage, name, chunk.JS, assets); err != nil {
+			return err
+		}
+		if opts.SourceMap {
+			if err := writeAsset(stage, name+".map", chunk.Map, assets); err != nil {
+				return err
+			}
+		}
+	}
 	var tags strings.Builder
 	writeStyleLinks(&tags, page, b.styles)
 	if common != "" {
@@ -280,7 +312,7 @@ func (b *pageBuild) publish(stage, common string, opts Options, assets map[strin
 		return err
 	}
 	if opts.PageReport != nil {
-		opts.PageReport(PageReport{Page: page, Entry: b.entry, Module: module, Runtime: runtimePath, Helpers: output.Helpers, Common: common, Styles: b.styles})
+		opts.PageReport(PageReport{Routes: routes, Page: page, Entry: b.entry, Module: module, Runtime: runtimePath, Helpers: output.Helpers, Common: common, Styles: b.styles})
 	}
 	return nil
 }

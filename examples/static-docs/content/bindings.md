@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Form bindings"
 summary: "two-way text and checkbox bindings."
-order: 32
+order: 34
 source: "docs/guide/34-bindings.md"
 description: "Form bindings — two-way text and checkbox bindings."
 ---

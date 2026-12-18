@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Client-side routing"
 summary: "hash, history and multi-page navigation with rune:router."
-order: 33
+order: 36
 source: "docs/guide/37-routing.md"
 description: "Client-side routing — hash, history and multi-page navigation with rune:router."
 ---
@@ -212,3 +212,31 @@ For independent entries, see [the multi-page example](https://github.com/AurielS
 - Each route change disposes the previous root. Register teardown with
   [`dom.onDestroy`](lifecycle.html). Call `router.stop()` when leaving
   the router entirely. Calling only `dom.unmount` leaves navigation active.
+
+## Load route components on demand
+
+Build the [notebook example](https://github.com/AurielSolaris/runescript/tree/main/examples/web-platform/) from the
+repository root and serve the result.
+
+```sh
+runescript build --target web --split-routes --minify --analyze -o notebook-dist examples/web-platform
+runescript preview notebook-dist
+```
+
+Open the browser Network panel, reload the home page and follow About.
+The first visit downloads a content-hashed `route-*.js` module. Repeated
+visits reuse the browser's module cache. A direct visit to `/#/about`
+loads that module immediately.
+
+The compiler considers literal non-root paths registered in `main` with
+a named top-level component. It moves the component and its exclusive
+RuneScript dependencies together. The root route, fallbacks, components
+also used eagerly, shared application functions, runtime helpers and
+extern imports stay eager. Dynamic patterns or registration inside helper
+functions retain normal loading. This flag splits application JavaScript.
+Styles continue to load by HTML page.
+
+Navigation disposes the previous component while the module loads.
+A later navigation or `router.stop()` invalidates pending results. A
+failed import uses the registered fallback when available. Without
+`--split-routes`, route mounting stays synchronous.

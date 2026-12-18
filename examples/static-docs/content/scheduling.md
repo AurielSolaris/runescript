@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Animation and scheduling"
 summary: "timers, animation frames and automatic cancellation."
-order: 34
+order: 37
 source: "docs/guide/41-scheduling.md"
 description: "Animation and scheduling — timers, animation frames and automatic cancellation."
 ---
