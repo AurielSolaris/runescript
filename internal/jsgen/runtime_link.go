@@ -18,7 +18,7 @@ var (
 		"  const io = {": "io", "  const process$ = {": "process",
 		"  const fs = {": "fs", "  const json = {": "json",
 		"  std.time = {": "time", "  std.csv = {": "csv", "  std.matrix = {": "matrix",
-		"  std.semver = {": "semver", "  return {": runtimeExport,
+		"  std.url = {": "url", "  std.semver = {": "semver", "  return {": runtimeExport,
 	}
 	shapedRuntime = sync.OnceValue(parseRuntime)
 )
@@ -125,12 +125,12 @@ func parseRuntime() runtimePlan {
 	return runtimePlan{chunks, names}
 }
 
-// linkRuntime resolves only the runtime entries referenced by the emitter and
+// selectedRuntime resolves only the runtime entries referenced by the emitter and
 // module API. References are conservatively recognized as identifier tokens,
 // even inside strings or template literals. Qualified std references such as
 // fs.readChunk also keep the corresponding method. Definitions stay in source
 // order, including initializers with dependencies on previous declarations.
-func linkRuntime(sections, helpers, methods map[string]bool) string {
+func selectedRuntime(sections, helpers, methods map[string]bool) []bool {
 	plan := shapedRuntime()
 	var queue []int
 	live := make([]bool, len(plan.chunks))
@@ -171,8 +171,12 @@ func linkRuntime(sections, helpers, methods map[string]bool) string {
 			enqueue(dependency)
 		}
 	}
+	return live
+}
+
+func renderRuntime(live []bool) string {
 	var out strings.Builder
-	for i, c := range plan.chunks {
+	for i, c := range shapedRuntime().chunks {
 		if live[i] {
 			out.WriteString(c.source)
 		}

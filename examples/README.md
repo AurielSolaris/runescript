@@ -98,8 +98,8 @@ for history and multi-page configurations.
 ## Multi-page site
 
 [`multi-page/`](multi-page/) contains two HTML pages with independent
-RuneScript entry points. They share a runtime module and can share
-extracted CSS. [Web build guide](../docs/guide/11-javascript.md#build-a-multi-page-site)
+RuneScript entry points. They generate static HTML and can share
+extracted CSS without loading JavaScript. [Web build guide](../docs/guide/11-javascript.md#build-a-multi-page-site)
 
 [`static-docs/`](static-docs/) builds the RuneScript guide, specification and project docs from
 Markdown, with a shared HTML layout and stylesheet.

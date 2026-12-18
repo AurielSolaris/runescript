@@ -14,15 +14,16 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	md "github.com/AurielSolaris/runescript/stdlib/markdown"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 	"go.yaml.in/yaml/v3"
 )
 
 type docsConfig struct {
+	Tree        bool   `json:"tree"`
+	SourceURL   string `json:"sourceURL"`
 	Content     string `json:"content"`
 	Layout      string `json:"layout"`
 	Title       string `json:"title"`
@@ -77,11 +78,14 @@ func buildDocs(root, stage string, cfg docsConfig, styles []string) error {
 	if err != nil {
 		return err
 	}
+	if cfg.Tree {
+		return buildTree(project, stage, cfg, layout, styles)
+	}
 	entries, err := fs.ReadDir(project.FS(), cfg.Content)
 	if err != nil {
 		return err
 	}
-	markdown := goldmark.New(goldmark.WithExtensions(extension.GFM), goldmark.WithParserOptions(parser.WithAutoHeadingID()))
+	markdown := md.New()
 	index := docsPage{
 		chapterLink: chapterLink{URL: "/docs", Title: cfg.Title, Description: cfg.Description},
 		IsIndex:     true,

@@ -4,8 +4,15 @@
 
 `runescript build --target web` assembles a static site with one RuneScript
 entry point per HTML page. Templates still use the RuneScript
-`template { ... }` syntax. Each page starts its own program. Pages with
+`template { ... }` syntax. [Static pages](45-static-generation.md) can omit JavaScript entirely. Interactive pages with
 identical runtime requirements share a content-addressed JavaScript module.
+When requirements differ, the builder extracts a `common-*.js` module for
+helpers shared by all entries. Each page imports its own runtime variant,
+which imports the common module. The HTML preloads that common module.
+Each entry gets fresh runtime state. Application functions stay in their
+entry modules. Standard library packages with different method selections
+or Unicode tables stay in the variants. Use `--analyze` to inspect the
+import chain, stylesheet links and file sizes.
 
 Put the HTML pages and static assets under `public/`. Add one
 `<!-- runescript -->` marker in the head of each page. Map each HTML path to
@@ -35,7 +42,8 @@ The output must be a new directory and defaults to `dist/` in the project.
 
 `--extract-css` moves simple static `style="..."` attributes from
 RuneScript templates into linked CSS. Equal declarations share a rule,
-and identical stylesheets share a file across pages. The generated rule
+and rules used by the same set of pages share one CSS file.
+See [page styles](46-styling.md) for authored CSS and SCSS. The generated rule
 matches a compiler-generated data attribute. Its declarations follow
 stylesheet precedence. Leave the option off if a page relies on inline
 precedence or JavaScript reads the element's `style` attribute.

@@ -3,7 +3,7 @@ package webbuild
 
 import (
 	"bytes"
-	"crypto/sha256"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +20,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/driver"
 	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
+	xhtml "golang.org/x/net/html"
 )
 
 const (
@@ -29,15 +30,18 @@ const (
 )
 
 type manifest struct {
-	Pages  map[string]string `json:"pages"`
-	Docs   *docsConfig       `json:"docs"`
-	Styles []string          `json:"styles"`
+	Pages      map[string]string   `json:"pages"`
+	Docs       *docsConfig         `json:"docs"`
+	Styles     []string            `json:"styles"`
+	PageStyles map[string][]string `json:"pageStyles"`
 }
 
 // PageReport identifies one browser entry and the runtime selected by the linker.
 type PageReport struct {
 	Page, Entry, Module, Runtime string
 	Helpers                      []string
+	Common                       string
+	Styles                       []string
 }
 
 type Options struct {
@@ -118,9 +122,46 @@ func Build(root, out string, opts Options) ([]*diagnostics.Diagnostic, error) {
 		pages = append(pages, page)
 	}
 	slices.Sort(pages)
+	for page := range config.PageStyles {
+		if _, ok := config.Pages[page]; !ok {
+			return nil, fmt.Errorf("pageStyles references unknown page %q", page)
+		}
+	}
+	builds := make([]*pageBuild, 0, len(pages))
+	outputs := make([]*jsgen.Output, 0, len(pages))
 	for _, page := range pages {
-		if ds, err := buildPage(root, stage, out, page, config.Pages[page], opts, assets, styles); err != nil || len(ds) > 0 {
+		b, ds, err := compilePage(root, stage, out, page, config.Pages[page], opts)
+		if err != nil || len(ds) > 0 {
 			return ds, err
+		}
+		extra, err := buildStyles(root, stage, config.PageStyles[page], opts, assets)
+		if err != nil {
+			return nil, err
+		}
+		b.styles = slices.Clone(styles)
+		for _, css := range extra {
+			if !slices.Contains(b.styles, css) {
+				b.styles = append(b.styles, css)
+			}
+		}
+		builds = append(builds, b)
+		if b.output.RuntimeFile != "" {
+			outputs = append(outputs, &b.output)
+		}
+	}
+	common, data := jsgen.SplitRuntimes(outputs)
+	if common != "" {
+		common = path.Join(generated, common)
+		if err := writeAsset(stage, common, data, assets); err != nil {
+			return nil, err
+		}
+	}
+	if err := splitStyles(stage, builds, assets); err != nil {
+		return nil, err
+	}
+	for _, b := range builds {
+		if err := b.publish(stage, common, opts, assets); err != nil {
+			return nil, err
 		}
 	}
 	if config.Docs != nil {
@@ -158,13 +199,20 @@ func readManifest(name string) (manifest, error) {
 	return m, nil
 }
 
-func buildPage(root, stage, out, page, entry string, opts Options, assets map[string]bool, styles []string) ([]*diagnostics.Diagnostic, error) {
+type pageBuild struct {
+	page, entry, module string
+	html                []byte
+	output              jsgen.Output
+	styles              []string
+}
+
+func compilePage(root, stage, out, page, entry string, opts Options) (*pageBuild, []*diagnostics.Diagnostic, error) {
 	html, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(page)))
 	if err != nil {
-		return nil, fmt.Errorf("page %s: %w", page, err)
+		return nil, nil, fmt.Errorf("page %s: %w", page, err)
 	}
 	if bytes.Count(html, []byte(marker)) != 1 {
-		return nil, fmt.Errorf("page %s needs exactly one %s in its head", page, marker)
+		return nil, nil, fmt.Errorf("page %s needs exactly one %s in its head", page, marker)
 	}
 	base := path.Join(generated, "pages", strings.TrimSuffix(page, ".html"))
 	module := base + ".js"
@@ -191,41 +239,50 @@ func buildPage(root, stage, out, page, entry string, opts Options, assets map[st
 			}
 			return spec
 		},
+		MountHTML:    func(selector string, node *xhtml.Node) bool { return mountHTML(&html, selector, node) },
 		BrowserEntry: true, ExtractCSS: opts.ExtractCSS,
 	})
 	if err != nil || len(ds) > 0 {
-		return ds, err
+		return nil, ds, err
 	}
-	runtimePath := path.Join(generated, output.RuntimeFile)
-	if err := writeAsset(stage, runtimePath, output.Runtime, assets); err != nil {
-		return nil, err
-	}
-	if err := writeOutput(stage, module, output.JS); err != nil {
-		return nil, err
-	}
-	if opts.SourceMap {
-		if err := writeOutput(stage, module+".map", output.Map); err != nil {
-			return nil, err
+	return &pageBuild{page: page, entry: entry, module: module, html: html, output: output}, nil, nil
+}
+
+func (b *pageBuild) publish(stage, common string, opts Options, assets map[string]bool) error {
+	page, module, output := b.page, b.module, b.output
+	runtimePath := ""
+	if output.RuntimeFile == "" {
+		module = ""
+		common = ""
+	} else {
+		runtimePath = path.Join(generated, output.RuntimeFile)
+		if err := writeAsset(stage, runtimePath, output.Runtime, assets); err != nil {
+			return err
+		}
+		if err := writeOutput(stage, module, output.JS); err != nil {
+			return err
+		}
+		if opts.SourceMap {
+			if err := writeOutput(stage, module+".map", output.Map); err != nil {
+				return err
+			}
 		}
 	}
 	var tags strings.Builder
-	writeStyleLinks(&tags, page, styles)
-	if len(output.CSS) > 0 {
-		sum := sha256.Sum256(output.CSS)
-		css := path.Join(generated, fmt.Sprintf("styles-%x.css", sum[:12]))
-		if err := writeAsset(stage, css, output.CSS, assets); err != nil {
-			return nil, err
-		}
-		fmt.Fprintf(&tags, `<link rel="stylesheet" href="%s">`+"\n", relativeURL(page, css))
+	writeStyleLinks(&tags, page, b.styles)
+	if common != "" {
+		fmt.Fprintf(&tags, `<link rel="modulepreload" href="%s">`, relativeURL(page, common))
 	}
-	fmt.Fprintf(&tags, `<script type="module" src="%s"></script>`, relativeURL(page, module))
-	if err := writeOutput(stage, page, bytes.Replace(html, []byte(marker), []byte(tags.String()), 1)); err != nil {
-		return nil, err
+	if module != "" {
+		fmt.Fprintf(&tags, `<script type="module" src="%s"></script>`, relativeURL(page, module))
+	}
+	if err := writeOutput(stage, page, bytes.Replace(b.html, []byte(marker), []byte(tags.String()), 1)); err != nil {
+		return err
 	}
 	if opts.PageReport != nil {
-		opts.PageReport(PageReport{page, entry, module, runtimePath, output.Helpers})
+		opts.PageReport(PageReport{Page: page, Entry: b.entry, Module: module, Runtime: runtimePath, Helpers: output.Helpers, Common: common, Styles: b.styles})
 	}
-	return nil, nil
+	return nil
 }
 
 func writeAsset(root, name string, content []byte, assets map[string]bool) error {

@@ -30,10 +30,13 @@ import (
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
+	"golang.org/x/net/html"
 )
 
 // Options configures code generation.
 type Options struct {
+	// MountHTML accepts a verified static shell for a web entry.
+	MountHTML func(string, *html.Node) bool
 	// Development enables the local inspector and hot replacement protocol.
 	Development bool
 	// Version is the compiler version recorded in the output's header.
@@ -60,12 +63,15 @@ type Options struct {
 
 // Output is a generated module and, if asked for, its source map.
 type Output struct {
+	selection   []bool
+	tables      map[string]bool
 	Helpers     []string // direct runtime entry points, sorted
 	JS          []byte
 	Map         []byte
 	RuntimeFile string
 	Runtime     []byte
 	CSS         []byte
+	CSSRules    []string
 }
 
 // Generate compiles p to a JavaScript module. Diagnostics report programs
@@ -97,6 +103,9 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 	if opts.ExtractCSS {
 		g.styles = map[string]string{}
 	}
+	if g.prerender(p, opts) {
+		return Output{CSSRules: g.cssRules, CSS: []byte(g.css.String())}, nil, nil
+	}
 	g.name(p.Funcs, len(pkgs) > 1)
 	g.externNames(p.Externs, live.externs)
 	for _, f := range p.Funcs {
@@ -120,8 +129,10 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 		}
 		slices.Sort(out.Helpers)
 	}
-	runtime := g.runtimeSource()
+	liveRuntime := g.runtimeSelection()
+	runtime := fillRuntime(g.tables, renderRuntime(liveRuntime))
 	if opts.RuntimePrefix != "" {
+		out.selection, out.tables = liveRuntime, g.tables
 		runtime += "\nexport { createRuntime, RuneScriptError };\n"
 		hash := sha256.Sum256([]byte(runtime))
 		out.RuntimeFile = fmt.Sprintf("runtime-%x.js", hash[:12])
@@ -129,6 +140,7 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 	}
 	js := g.module(p, opts, entrySite, runtime, out.RuntimeFile)
 	out.CSS = []byte(g.css.String())
+	out.CSSRules = g.cssRules
 	if !opts.SourceMap {
 		out.JS = []byte(js)
 		return out, nil, nil
@@ -144,6 +156,7 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 }
 
 type gen struct {
+	hydrate     *hydration
 	development bool
 	hotEntry    bool
 	component   string
@@ -166,6 +179,7 @@ type gen struct {
 	fmts       strings.Builder
 	styles     map[string]string
 	css        strings.Builder
+	cssRules   []string
 	tmps       int // template node variables so far
 	diags      []*diagnostics.Diagnostic
 

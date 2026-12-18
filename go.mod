@@ -8,6 +8,7 @@ require (
 	github.com/shyim/go-sass v0.0.0-20260725131521-76ed371aa677
 	github.com/yuin/goldmark v1.8.7
 	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/net v0.47.0
 )
 
 require (

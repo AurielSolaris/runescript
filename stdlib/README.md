@@ -10,6 +10,8 @@ Browser modules use the optional JavaScript target. See
 
 | Package | Status | Source |
 |---|---|---|
+| [`std:markdown`](../docs/guide/44-markdown-url.md) | VM and build time | [Markdown parser and renderers](markdown/) |
+| [`std:url`](../docs/guide/44-markdown-url.md) | VM and JavaScript | [URL components and encoding](url/) |
 | `std:string` | v0.1 | [`string.go`](string.go): Go's `strings`, camelCase names, byte offsets |
 | `std:math` | 2026-10-17 | [`math.go`](math.go): Go's `math`, bit-identical on both targets (`internal/fmath`) |
 | `std:io` | 2026-10-17 | [`io.go`](io.go): `print`, `error`, `warn`, standard input; [`utf8.go`](utf8.go) decodes input the WHATWG way |
@@ -24,7 +26,7 @@ Browser modules use the optional JavaScript target. See
 
 Functions that reach outside the program (`std:io`, `std:process`,
 `std:fs`, `std:path`) take an [`Env`](env.go): the program's streams,
-arguments, and platform. Every package has a JavaScript twin in
+arguments, and platform. Most packages have a JavaScript twin in
 [`internal/jsgen/runtime.js`](../internal/jsgen/runtime.js), and the tests
 run both on the same programs.
 

@@ -9,10 +9,13 @@ import (
 	"github.com/AurielSolaris/runescript/internal/conv"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/runtime"
+	"github.com/AurielSolaris/runescript/stdlib/url"
 )
 
 //go:embed runtime.js
-var runtimeJS string
+var runtimeBase string
+
+var runtimeJS = strings.Replace(runtimeBase, "  /*@URL_MODULE@*/", url.Runtime, 1)
 
 // Runtime returns the runtime with every section and table present. It is
 // used to test the runtime directly.
@@ -98,13 +101,13 @@ func sections(src string, keep map[string]bool) string {
 
 var sectionNames = map[string]bool{"extern": true, "dom": true, "string": true, "math": true,
 	"host": true, "io": true, "process": true, "fs": true, "path": true, "json": true,
-	"time": true, "csv": true, "matrix": true, "semver": true}
+	"time": true, "csv": true, "matrix": true, "url": true, "semver": true}
 
 // hostPackages are the std packages that use the program's environment,
 // in the runtime's host section.
 var hostPackages = []string{"io", "process", "fs", "path"}
 
-func (g *gen) runtimeSource() string {
+func (g *gen) runtimeSelection() []bool {
 	keep := map[string]bool{}
 	for pkg := range g.stdPkgs {
 		keep[pkg] = true
@@ -119,7 +122,7 @@ func (g *gen) runtimeSource() string {
 			keep[sec] = true
 		}
 	}
-	return fillRuntime(g.tables, linkRuntime(keep, g.helpers, g.stdMethods))
+	return selectedRuntime(keep, g.helpers, g.stdMethods)
 }
 
 func fillRuntime(tables map[string]bool, source string) string {

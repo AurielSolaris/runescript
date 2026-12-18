@@ -364,7 +364,18 @@ func build(args []string, stdout, stderr io.Writer) int {
 		}
 		if *analyze || *explain {
 			for _, page := range pages {
-				fmt.Fprintf(stdout, "%s (%s) -> %s -> %s\n  %s\n", page.Page, page.Entry, page.Module, page.Runtime, strings.Join(page.Helpers, ", "))
+				if page.Module == "" {
+					fmt.Fprintf(stdout, "%s (%s) -> static HTML", page.Page, page.Entry)
+				} else {
+					fmt.Fprintf(stdout, "%s (%s) -> %s -> %s", page.Page, page.Entry, page.Module, page.Runtime)
+				}
+				if page.Common != "" {
+					fmt.Fprintf(stdout, " -> %s", page.Common)
+				}
+				fmt.Fprintf(stdout, "\n  %s\n", strings.Join(page.Helpers, ", "))
+				if len(page.Styles) > 0 {
+					fmt.Fprintf(stdout, "  CSS: %s\n", strings.Join(page.Styles, ", "))
+				}
 			}
 		}
 		if *analyze || *sizes {

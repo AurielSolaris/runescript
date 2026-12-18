@@ -51,6 +51,8 @@ func (g *gen) extractedStyle(e *ir.TElement) string {
 	sum := sha256.Sum256([]byte(declarations))
 	name := fmt.Sprintf("%x", sum[:12])
 	g.styles[declarations] = name
-	fmt.Fprintf(&g.css, "[%s=\"%s\"] { %s; }\n", styleAttribute, name, declarations)
+	rule := fmt.Sprintf("[%s=\"%s\"] { %s; }\n", styleAttribute, name, declarations)
+	g.css.WriteString(rule)
+	g.cssRules = append(g.cssRules, rule)
 	return name
 }

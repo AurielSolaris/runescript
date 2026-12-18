@@ -107,10 +107,15 @@ conversion benchmarks](#rune-libc-allocation-and-number-conversion).
 - `build --target js` emits a standalone ES module with optional source
   maps. It emits reachable RuneScript functions and selects the runtime
   helpers and standard-library methods they use. `build --target web`
-  does this per page and shares runtime assets between pages with the
-  same requirements. Web builds also support CSS extraction and in-process
-  SCSS compilation in Go.
+  splits shared runtime helpers into a cacheable module and loads the
+  remaining helpers per page. [Page styles](docs/guide/46-styling.md)
+  support public CSS, built-in SCSS compilation and automatic rule
+  sharing with `--extract-css`. Use `--analyze` to inspect each page.
   [JavaScript and web builds](docs/guide/11-javascript.md) · [SCSS example](examples/scss-web/)
+- [Static HTML and hydration](docs/guide/45-static-generation.md). The
+  [two-page example](examples/multi-page/) ships zero JavaScript. Mixed
+  pages reuse static elements and attach bindings in the browser. Markdown
+  trees can publish nested pages directly from existing README files.
 - Web pages with `rune:dom`: components with HTML and SVG templates whose
   every element and attribute is checked at compile time, escaped `{{ }}`
   text, `$if`/`$elseif`/`$else`, `$foreach`, events, and runes (signals) that update
@@ -697,6 +702,7 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [Typed events](docs/guide/28-browser-events.md) · [Element references](docs/guide/29-element-refs.md) · [Component lifecycle](docs/guide/30-lifecycle.md)
 - [Forms and bindings](docs/guide/34-bindings.md) · [Client-side routing](docs/guide/37-routing.md)
 - [Computed signals and effects](docs/guide/31-reactivity.md) · [Scheduling](docs/guide/41-scheduling.md)
+- [Markdown and URLs](docs/guide/44-markdown-url.md) · [Runnable example](examples/content.rsc)
 - [Styling](docs/guide/46-styling.md) · [Web CLI](docs/guide/47-web-cli.md) · [HMR, DevTools and browser testing](docs/guide/48-browser-tools.md)
 - [Desktop and WASM graphics](docs/guide/25-native-graphics.md)
 - [Diagnostics reference](docs/guide/08-diagnostics.md)

@@ -37,15 +37,12 @@ function createRuntime() {
   const INT_MAX = 2147483647;
   const UINT_MAX = 4294967295;
 
-  let files = [];
-  let sites = [];
-  let depth = 0;
-  let sink = null;
-  let host = null;
+  const callState = { files: [], sites: [], depth: 0 };
+  const host = {};
   // fatal is set once an error that cannot be caught (the call-depth
   // limit) is on its way out: catch clauses let it pass and finally blocks
   // are skipped, as in the interpreter.
-  let fatal = false;
+  const faultState = { fatal: false };
 
   // RSError is a RuneScript error value. code is the diagnostic it is
   // reported with if nothing catches it; site is where it was raised (-1
@@ -78,13 +75,13 @@ function createRuntime() {
 
   // at returns the file, line, and column of a call site.
   const at = (site) => {
-    const [f, line, col] = sites[site];
-    return [files[f], line, col];
+    const [f, line, col] = callState.sites[site];
+    return [callState.files[f], line, col];
   };
 
   function fail(code, site, detail, type = FAULTS[code]) {
     if (type === undefined) {
-      fatal = true;
+      faultState.fatal = true;
       throw new RuneScriptError(code, ...at(site), detail);
     }
     throw new RSError(type, detail, errorID(code), code, site);
@@ -436,10 +433,10 @@ function createRuntime() {
   // enter runs at the start of every function body; site is where it was
   // called from. leave runs when the body finishes, however it finishes.
   function enter(site) {
-    if (depth >= MAX_DEPTH) fail(CODES.callDepth, site, `maximum call depth (${MAX_DEPTH}) exceeded`);
-    depth++;
+    if (callState.depth >= MAX_DEPTH) fail(CODES.callDepth, site, `maximum call depth (${MAX_DEPTH}) exceeded`);
+    callState.depth++;
   }
-  function leave() { depth--; }
+  function leave() { callState.depth--; }
 
   // unwind converts the host's own stack overflow, which can come before
   // MAX_DEPTH, into the same runtime error, reported at the innermost call
@@ -447,9 +444,9 @@ function createRuntime() {
   function unwind(e, site) {
     if (e instanceof RuneScriptError || e instanceof RSError) return e;
     if (e instanceof RangeError || (e && e.name === "InternalError")) {
-      fatal = true;
+      faultState.fatal = true;
       return new RuneScriptError(CODES.callDepth, ...at(site),
-        `maximum call depth exceeded: the JavaScript host ran out of stack at depth ${depth} (limit ${MAX_DEPTH})`);
+        `maximum call depth exceeded: the JavaScript host ran out of stack at depth ${callState.depth} (limit ${MAX_DEPTH})`);
     }
     return e;
   }
@@ -457,7 +454,7 @@ function createRuntime() {
   // caught is what a catch clause sees: a RuneScript error. Anything else
   // (an error that cannot be caught) is thrown on.
   function caught(e, site) {
-    if (e instanceof RSError && !fatal) return e;
+    if (e instanceof RSError && !faultState.fatal) return e;
     throw unwind(e, site);
   }
 
@@ -469,7 +466,7 @@ function createRuntime() {
   const showNullable = (value, format) => value === null ? "null" : format(value);
 
   function trace(...args) {
-    sink(args.map(String).join(" "));
+    host.stdout(args.map(String).join(" ") + "\n");
   }
 
   // Fault is a deliberate failure of a standard library function: it
@@ -618,7 +615,8 @@ function createRuntime() {
   // belongs to it, and is disposed when its owner runs again or is
   // disposed, so an $if branch that is removed takes its bindings along.
 
-  let owner = null; // the binding or scope being built or run
+  // Shared and page-only helpers must see the same live scope and queue state.
+  const rx = { owner: null, batching: 0, flushing: false, tracking: true };
 
   function scope(parent) {
     const s = { parent, deps: new Set(), kids: [], cleanup: [], dead: false };
@@ -643,20 +641,17 @@ function createRuntime() {
     if (failure) throw failure;
   }
   function within(s, fn) {
-    const prev = owner;
-    owner = s;
+    const prev = rx.owner;
+    rx.owner = s;
     try {
       return fn();
     } finally {
-      owner = prev;
+      rx.owner = prev;
     }
   }
   // Derived values settle before DOM bindings, then user effects. Sets
   // deduplicate work when several dependencies change in the same batch.
   const queues = [new Set(), new Set(), new Set()];
-  let batching = 0;
-  let flushing = false;
-  let tracking = true;
   function drain(derivedOnly) {
     let steps = 0;
     while (true) {
@@ -669,27 +664,27 @@ function createRuntime() {
     }
   }
   function flush() {
-    if (flushing || batching) return;
-    flushing = true;
+    if (rx.flushing || rx.batching) return;
+    rx.flushing = true;
     try {
       drain(false);
     } finally {
-      flushing = false;
+      rx.flushing = false;
       for (const q of queues) q.clear();
     }
   }
   function bind(fn, priority = 1) {
-    const b = scope(owner);
+    const b = scope(rx.owner);
     b.priority = priority;
     b.run = () => {
       if (b.dead) return;
       dispose(b);
-      const prev = tracking;
-      tracking = true;
+      const prev = rx.tracking;
+      rx.tracking = true;
       try {
         within(b, fn);
       } finally {
-        tracking = prev;
+        rx.tracking = prev;
       }
       if (b.rendered) {
         for (let s = b.parent; s; s = s.parent) {
@@ -706,9 +701,9 @@ function createRuntime() {
     const subs = new Set();
     return {
       get() {
-        if (tracking && owner && owner.run) {
-          subs.add(owner);
-          owner.deps.add(subs);
+        if (rx.tracking && rx.owner && rx.owner.run) {
+          subs.add(rx.owner);
+          rx.owner.deps.add(subs);
         }
         return value;
       },
@@ -721,44 +716,44 @@ function createRuntime() {
     };
   }
   function computed(fn, site) {
-    if (!owner) fail(CODES.domValue, site, "computed requires a component");
+    if (!rx.owner) fail(CODES.domValue, site, "computed requires a component");
     const cell = signal(undefined);
     bind(() => cell.set(fn(site)), 0);
     return {
       get() {
-        if (batching && !flushing) drain(true);
+        if (rx.batching && !rx.flushing) drain(true);
         return cell.get();
       },
     };
   }
   function domBatch(fn, site) {
-    batching++;
+    rx.batching++;
     try { fn(site); }
     finally {
-      batching--;
+      rx.batching--;
       flush();
     }
   }
   function domUntrack(fn, site) {
-    const prev = tracking;
-    tracking = false;
+    const prev = rx.tracking;
+    rx.tracking = false;
     try { fn(site); }
-    finally { tracking = prev; }
+    finally { rx.tracking = prev; }
   }
   function domEffect(fn, site) {
-    if (!owner) fail(CODES.domValue, site, "effect requires a component");
+    if (!rx.owner) fail(CODES.domValue, site, "effect requires a component");
     bind(() => fn(site), 2);
   }
   function domCleanup(fn, site) {
-    if (!owner || owner.priority !== 2) fail(CODES.domValue, site, "onCleanup requires an effect");
-    owner.cleanup.push(() => fn(site));
+    if (!rx.owner || rx.owner.priority !== 2) fail(CODES.domValue, site, "onCleanup requires an effect");
+    rx.owner.cleanup.push(() => fn(site));
   }
   function domNextTick(fn, site) {
-    if (owner) domMount(fn, site);
+    if (rx.owner) domMount(fn, site);
     else queueMicrotask(() => fn(site));
   }
   function domUpdate(fn, site) {
-    const s = owner;
+    const s = rx.owner;
     if (!s) fail(CODES.domValue, site, "onUpdate requires a component");
     if (!s.updates) s.updates = new Set();
     let scheduled = false;
@@ -845,7 +840,7 @@ function createRuntime() {
       }
     };
     e.addEventListener(event, listener, options);
-    if (owner) owner.cleanup.push(() => e.removeEventListener(event, listener, options));
+    if (rx.owner) rx.owner.cleanup.push(() => e.removeEventListener(event, listener, options));
   }
 
   // when is $if: test() returns the index of the branch to show (-1 for
@@ -853,7 +848,7 @@ function createRuntime() {
   // when the index changes.
   function when(parent, test, build) {
     const anchor = parent.appendChild(document.createComment(""));
-    const holder = scope(owner);
+    const holder = scope(rx.owner);
     let shown = -2, nodes = [];
     bind(() => {
       const i = test();
@@ -874,7 +869,7 @@ function createRuntime() {
   // read changes. As in for each, the length is read before every element.
   function each(parent, items, build) {
     const anchor = parent.appendChild(document.createComment(""));
-    const holder = scope(owner);
+    const holder = scope(rx.owner);
     let nodes = [];
     bind(() => {
       const a = items();
@@ -903,7 +898,7 @@ function createRuntime() {
   function attachRef(node, ref, site) {
     if (ref.node) fail(CODES.domValue, site, "ElementRef already has an element");
     ref.node = node;
-    if (owner) owner.cleanup.push(() => { ref.node = null; });
+    if (rx.owner) rx.owner.cleanup.push(() => { ref.node = null; });
   }
 
   function domDispatch(node, name, detail) {
@@ -950,7 +945,7 @@ function createRuntime() {
     let saved = new Map();
     function track(set, item) {
       set.add(item);
-      if (owner) owner.cleanup.push(() => set.delete(item));
+      if (rx.owner) rx.owner.cleanup.push(() => set.delete(item));
       return item;
     }
     return {
@@ -1037,8 +1032,8 @@ function createRuntime() {
     return true;
   }
   function domMount(callback, site) {
-    if (!owner) fail(CODES.domValue, site, "onMount requires a component");
-    const s = owner;
+    if (!rx.owner) fail(CODES.domValue, site, "onMount requires a component");
+    const s = rx.owner;
     let active = true;
     s.cleanup.push(() => { active = false; });
     queueMicrotask(() => {
@@ -1048,7 +1043,7 @@ function createRuntime() {
   // Tasks belong to the creating scope. One-shot tasks remove their
   // cancellation handle when they fire, even inside an animation loop.
   function ownTask(schedule, clear, repeat, callback, site) {
-    const s = owner;
+    const s = rx.owner;
     if (!s || s.dead) fail(CODES.domValue, site, "scheduler requires a live component or effect");
     if (!s.tasks) s.tasks = new Set();
     const cancel = () => {
@@ -1072,8 +1067,8 @@ function createRuntime() {
     return ownTask(requestAnimationFrame, cancelAnimationFrame, false, callback, site);
   }
   function domDestroy(callback, site) {
-    if (!owner) fail(CODES.domValue, site, "onDestroy requires a component");
-    owner.cleanup.push(() => callback(site));
+    if (!rx.owner) fail(CODES.domValue, site, "onDestroy requires a component");
+    rx.owner.cleanup.push(() => callback(site));
   }
 
   // One route table per runtime instance. No browser access until mount.
@@ -1172,8 +1167,10 @@ function createRuntime() {
       dispose(root);
       throw error;
     }
-    while (target.firstChild) target.removeChild(target.firstChild);
-    target.appendChild(node);
+    if (node.parentNode !== target) {
+      while (target.firstChild) target.removeChild(target.firstChild);
+      target.appendChild(node);
+    }
     mountedRoots.set(target, root);
   }
 
@@ -3686,6 +3683,7 @@ function createRuntime() {
   };
   //@end
 
+  /*@URL_MODULE@*/
   //@section semver
   // ---- std:semver (OQ-MOD-01) ----
   //
@@ -3997,11 +3995,11 @@ function createRuntime() {
   // Running the module with Node.js passes Node's own (see the end of
   // the module).
   function run(program, options = {}) {
-    files = program.files;
-    sites = program.sites;
+    callState.files = program.files;
+    callState.sites = program.sites;
     const stdout = options.stdout ?? lineWriter(options.trace ?? ((line) => console.log(line)));
     const stderr = options.stderr ?? lineWriter((line) => console.error(line));
-    host = {
+    Object.assign(host, {
       stdout, stderr,
       stdoutBytes: options.stdoutBytes ?? null,
       fileReaders: new Set(),
@@ -4014,17 +4012,16 @@ function createRuntime() {
       color: options.color ?? false,
       fs: options.fs ?? null,
       tempDir: options.tempDir ?? (() => "/tmp"),
-    };
-    sink = (line) => stdout(line + "\n");
-    depth = 0;
-    fatal = false;
+    });
+    callState.depth = 0;
+    faultState.fatal = false;
     try {
       return requireValue(program.main(program.entrySite), program.entrySite);
     } catch (e) {
       throw e instanceof RSError ? report(e) : e;
     } finally {
-      depth = 0;
-      fatal = false;
+      callState.depth = 0;
+      faultState.fatal = false;
       for (const reader of host.fileReaders) {
         try { host.fs.closeSync(reader.fd); } catch (e) {}
         reader.fd = null;
@@ -4058,7 +4055,7 @@ function createRuntime() {
     thrown,
     caught,
     isA,
-    fatal: () => fatal,
+    fatal: () => faultState.fatal,
     enter,
     leave,
     unwind,

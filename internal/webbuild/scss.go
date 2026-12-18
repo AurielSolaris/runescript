@@ -67,8 +67,19 @@ func buildStyles(root, stage string, entries []string, opts Options, assets map[
 	var styles []string
 	seen := make(map[string]bool)
 	for _, entry := range entries {
+		// Public CSS keeps its URL base for relative imports, fonts and images.
+		if validPath(entry, ".css") {
+			if _, err := readStylesheet(project, filepath.Join("public", entry)); err != nil {
+				return nil, fmt.Errorf("stylesheet %q: %w", entry, err)
+			}
+			if !seen[entry] {
+				styles = append(styles, entry)
+				seen[entry] = true
+			}
+			continue
+		}
 		if !validPath(entry, ".scss") {
-			return nil, fmt.Errorf("invalid stylesheet %q: expected a project-relative .scss path", entry)
+			return nil, fmt.Errorf("invalid stylesheet %q: expected a project-relative .scss or public-relative .css path", entry)
 		}
 		if seen[entry] {
 			continue

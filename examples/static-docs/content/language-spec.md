@@ -2,7 +2,7 @@
 section: "Reference"
 title: "Language specification"
 summary: "Syntax, type rules and execution semantics."
-order: 38
+order: 40
 source: "docs/LANGUAGE_SPEC.md"
 description: "Language specification — Syntax, type rules and execution semantics."
 ---

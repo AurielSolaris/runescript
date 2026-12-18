@@ -2,7 +2,7 @@
 section: "Guide"
 title: "HMR, RuneScript DevTools and browser tests"
 summary: "live updates, inspection and smoke tests."
-order: 37
+order: 39
 source: "docs/guide/48-browser-tools.md"
 description: "HMR, RuneScript DevTools and browser tests — live updates, inspection and smoke tests."
 ---

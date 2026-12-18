@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Component styling"
 summary: "scoped CSS, dynamic classes, custom properties and SCSS."
-order: 35
+order: 37
 source: "docs/guide/46-styling.md"
 description: "Component styling — scoped CSS, dynamic classes, custom properties and SCSS."
 ---
@@ -65,3 +65,38 @@ Use `--source-map` for mappings and `--extract-css` for eligible static
 inline declarations. Scoped styles and reactive bindings remain in their
 component. SCSS compilation runs at build time. CSS modules and dead
 selector removal are outside this API.
+
+## Page-specific styles
+
+In `runescript.web.json`, put site-wide styles in `styles`. Use
+`pageStyles` for entries that only some pages need.
+
+```json
+{
+  "pages": {
+    "index.html": "home.rsc",
+    "account/index.html": "account.rsc"
+  },
+  "styles": ["base.css"],
+  "pageStyles": {
+    "index.html": ["styles/home.scss"],
+    "account/index.html": ["forms.css"]
+  }
+}
+```
+
+This loads `public/base.css` on both pages. Only the home page loads the
+compiled `styles/home.scss`. Only the account page loads `public/forms.css`.
+Public CSS keeps its original location so relative URLs still resolve.
+SCSS paths start at the project root. Each key in `pageStyles` must
+match a page in `pages`. Static documentation collections use global styles.
+
+The builder links global styles first, then page styles in list order,
+then any generated rules from `--extract-css`. It skips duplicate links.
+A rule used on two of three pages goes into a file linked by just those
+two pages. Authored stylesheets stay intact, so move page-only selectors
+into separate files to avoid loading them everywhere.
+
+Run `runescript build --target web --extract-css --analyze` to see
+which files each page loads. File sizes include public assets even when
+only one page links them.

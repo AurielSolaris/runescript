@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Web CLI and bundle reports"
 summary: "project creation, analysis and preview."
-order: 36
+order: 38
 source: "docs/guide/47-web-cli.md"
 description: "Web CLI and bundle reports — project creation, analysis and preview."
 ---

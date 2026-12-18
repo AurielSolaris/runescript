@@ -56,8 +56,14 @@ func goCall(c call) string {
 	if err != "" {
 		return err
 	}
-	b, _ := json.Marshal(toJSON(out))
-	return string(b)
+	// Match JSON.stringify for URL query separators and HTML characters.
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(toJSON(out)); err != nil {
+		panic(err)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // goArg converts a JSON argument to the Go value of type t.

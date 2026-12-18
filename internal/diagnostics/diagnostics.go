@@ -104,6 +104,7 @@ const (
 	UseExternUnknown   Code = "USE-009"  // an unknown rune: module or function
 	TargetNeedsJS      Code = "TARGET-002"
 	TargetNeedsNative  Code = "TARGET-003"
+	TargetNeedsLiteral Code = "TARGET-004"
 
 	// Templates (rune:dom).
 	TmplPlacement       Code = "TMPL-001" // a template that does not end a function returning Element

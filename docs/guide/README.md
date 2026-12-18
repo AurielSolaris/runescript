@@ -46,6 +46,8 @@ The following chapters use their planned chapter numbers.
 
 41. [Animation and scheduling](41-scheduling.md) covers timers, animation frames and automatic cancellation.
 
+44. [Markdown and URLs](44-markdown-url.md) covers rendering Markdown, extracting headings and encoding URL components.
+45. [Static HTML and hydration](45-static-generation.md) covers script-free pages, interactive bindings and Markdown trees.
 46. [Component styling](46-styling.md) covers scoped CSS, dynamic classes, custom properties and SCSS.
 47. [Web CLI and bundle reports](47-web-cli.md) covers project creation, analysis and preview.
 48. [HMR, RuneScript DevTools and browser tests](48-browser-tools.md) covers live updates, inspection and smoke tests.

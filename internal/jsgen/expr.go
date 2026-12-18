@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
@@ -259,6 +260,25 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 	case *ir.CallValue:
 		return g.expr(e.Callee, precCall) + g.args(e.Args, e.Site), precCall
 	case *ir.CallNative:
+		if e.Func.Package == "markdown" {
+			lit, ok := e.Args[0].(*ir.StringConst)
+			if !ok {
+				g.diags = append(g.diags, diagnostics.New(diagnostics.TargetNeedsLiteral, e.Site, "markdown.%s requires a string literal on JavaScript and web targets", e.Func.Name).WithHelp("pass the Markdown source directly or use runescript run for dynamic input"))
+				return "null", precCall
+			}
+			// Execute the same pure renderer as the VM. Emit only its result.
+			switch value := e.Func.Impl([]any{lit.Value}).(type) {
+			case string:
+				return quote(value), precCall
+			case []string:
+				for i, s := range value {
+					value[i] = quote(s)
+				}
+				return "[" + strings.Join(value, ", ") + "]", precCall
+			default:
+				panic("unsupported Markdown result")
+			}
+		}
 		g.native(e.Func.Name)
 		switch e.Func.JSName {
 		case "streamOpen", "streamReadFile", "streamClose":

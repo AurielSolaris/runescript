@@ -16,7 +16,12 @@ func (g *gen) template(t *ir.Template) string {
 	var b strings.Builder
 	pad := strings.Repeat("  ", g.indent)
 	b.WriteString("(() => {\n")
-	root := g.telement(&b, t.Root, "", pad+"  ")
+	var root string
+	if g.hydrate != nil && g.hydrate.root == t.Root {
+		root = g.hydrateElement(&b, t.Root, "document.querySelector("+quote(g.hydrate.selector)+").firstElementChild", pad+"  ")
+	} else {
+		root = g.telement(&b, t.Root, "", pad+"  ")
+	}
 	fmt.Fprintf(&b, "%s  return %s;\n%s})()", pad, root, pad)
 	return b.String()
 }
@@ -31,64 +36,7 @@ func (g *gen) tmp() string {
 func (g *gen) telement(b *strings.Builder, e *ir.TElement, parent, pad string) string {
 	v := g.tmp()
 	fmt.Fprintf(b, "%sconst %s = %s(%t, %s);\n", pad, v, g.use("el"), e.SVG, quote(e.Tag))
-	style := g.extractedStyle(e)
-	for _, a := range e.Attrs {
-		if style != "" && a.Name == "style" {
-			fmt.Fprintf(b, "%s%s(%s, %s, %s);\n", pad, g.use("attr"), v, quote(styleAttribute), quote(style))
-			continue
-		}
-		site := strconv.Itoa(g.site(a.Site))
-		switch {
-		case a.Mode == ir.AttrClassToggle || a.Mode == ir.AttrStyleProperty:
-			// Apply property bindings after static class and style attributes.
-			continue
-		case a.Mode == ir.AttrScopedCSS:
-			fmt.Fprintf(b, "%s%s(%s, %s);\n", pad, g.use("scopedCSS"), v, quote(a.Static))
-		case a.Mode == ir.AttrReference:
-			fmt.Fprintf(b, "%s%s(%s, %s, %s);\n", pad, g.use("attachRef"), v, g.expr(a.Value, precAssign), site)
-		case a.Mode == ir.AttrBinding:
-			fmt.Fprintf(b, "%s%s(%s, %s, %s, %s);\n", pad, g.use("bindInput"), v, quote(strings.TrimPrefix(a.Name, "bind:")), g.expr(a.Value, precAssign), site)
-		case a.Mode == ir.AttrEvent:
-			event, opts, _ := strings.Cut(strings.TrimPrefix(a.Name, "on"), ".")
-			if strings.HasPrefix(event, ":") {
-				event = "rune" + event
-			}
-			options := ""
-			if opts != "" {
-				var flags []string
-				for _, key := range strings.Split(opts, ".") {
-					flags = append(flags, quote(key)+":true")
-				}
-				options = ", {" + strings.Join(flags, ", ") + "}"
-			}
-			fmt.Fprintf(b, "%s%s(%s, %s, %s, %s, %t%s);\n", pad, g.use("on"), v, quote(event), g.expr(a.Value, precAssign), site, len(a.Value.Type().Params) == 1, options)
-		case a.Value != nil:
-			values := "null"
-			if a.Values != nil {
-				q := make([]string, len(a.Values))
-				for i, s := range a.Values {
-					q[i] = quote(s)
-				}
-				values = "[" + strings.Join(q, ", ") + "]"
-			}
-			fmt.Fprintf(b, "%s%s(%s, %s, () => %s, %s, %s, %s);\n", pad, g.use("bindAttr"), v, quote(a.Name),
-				g.expr(a.Value, precAssign), quote(attrKind(a)), values, site)
-		case a.Present:
-			fmt.Fprintf(b, "%s%s(%s, %s, true);\n", pad, g.use("attr"), v, quote(a.Name))
-		default:
-			fmt.Fprintf(b, "%s%s(%s, %s, %s);\n", pad, g.use("attr"), v, quote(a.Name), quote(a.Static))
-		}
-	}
-	for _, a := range e.Attrs {
-		if a.Mode == ir.AttrClassToggle || a.Mode == ir.AttrStyleProperty {
-			_, name, _ := strings.Cut(a.Name, ":")
-			helper := "bindClass"
-			if a.Mode == ir.AttrStyleProperty {
-				helper = "bindStyle"
-			}
-			fmt.Fprintf(b, "%s%s(%s, %s, () => %s);\n", pad, g.use(helper), v, quote(name), g.expr(a.Value, precAssign))
-		}
-	}
+	g.attributes(b, e, v, pad, false)
 	g.tnodes(b, e.Children, v, pad)
 	if parent != "" {
 		fmt.Fprintf(b, "%s%s.appendChild(%s);\n", pad, parent, v)
@@ -154,5 +102,66 @@ func (g *gen) tnodes(b *strings.Builder, nodes []ir.TNode, parent, pad string) {
 	}
 }
 
-// isWide reports whether e is a wide intermediate (ir.Arith.Wide), which
-// may be a BigInt or a number outside its type's range.
+func (g *gen) attributes(b *strings.Builder, e *ir.TElement, v, pad string, hydrated bool) {
+	style := g.extractedStyle(e)
+	for _, a := range e.Attrs {
+		if hydrated && a.Value == nil && a.Mode != ir.AttrScopedCSS {
+			continue
+		}
+		if style != "" && a.Name == "style" {
+			fmt.Fprintf(b, "%s%s(%s, %s, %s);\n", pad, g.use("attr"), v, quote(styleAttribute), quote(style))
+			continue
+		}
+		site := strconv.Itoa(g.site(a.Site))
+		switch {
+		case a.Mode == ir.AttrClassToggle || a.Mode == ir.AttrStyleProperty:
+			// Apply property bindings after static class and style attributes.
+			continue
+		case a.Mode == ir.AttrScopedCSS:
+			fmt.Fprintf(b, "%s%s(%s, %s);\n", pad, g.use("scopedCSS"), v, quote(a.Static))
+		case a.Mode == ir.AttrReference:
+			fmt.Fprintf(b, "%s%s(%s, %s, %s);\n", pad, g.use("attachRef"), v, g.expr(a.Value, precAssign), site)
+		case a.Mode == ir.AttrBinding:
+			fmt.Fprintf(b, "%s%s(%s, %s, %s, %s);\n", pad, g.use("bindInput"), v, quote(strings.TrimPrefix(a.Name, "bind:")), g.expr(a.Value, precAssign), site)
+		case a.Mode == ir.AttrEvent:
+			event, opts, _ := strings.Cut(strings.TrimPrefix(a.Name, "on"), ".")
+			if strings.HasPrefix(event, ":") {
+				event = "rune" + event
+			}
+			options := ""
+			if opts != "" {
+				var flags []string
+				for _, key := range strings.Split(opts, ".") {
+					flags = append(flags, quote(key)+":true")
+				}
+				options = ", {" + strings.Join(flags, ", ") + "}"
+			}
+			fmt.Fprintf(b, "%s%s(%s, %s, %s, %s, %t%s);\n", pad, g.use("on"), v, quote(event), g.expr(a.Value, precAssign), site, len(a.Value.Type().Params) == 1, options)
+		case a.Value != nil:
+			values := "null"
+			if a.Values != nil {
+				q := make([]string, len(a.Values))
+				for i, s := range a.Values {
+					q[i] = quote(s)
+				}
+				values = "[" + strings.Join(q, ", ") + "]"
+			}
+			fmt.Fprintf(b, "%s%s(%s, %s, () => %s, %s, %s, %s);\n", pad, g.use("bindAttr"), v, quote(a.Name),
+				g.expr(a.Value, precAssign), quote(attrKind(a)), values, site)
+		case a.Present:
+			fmt.Fprintf(b, "%s%s(%s, %s, true);\n", pad, g.use("attr"), v, quote(a.Name))
+		default:
+			fmt.Fprintf(b, "%s%s(%s, %s, %s);\n", pad, g.use("attr"), v, quote(a.Name), quote(a.Static))
+		}
+	}
+	for _, a := range e.Attrs {
+		if a.Mode == ir.AttrClassToggle || a.Mode == ir.AttrStyleProperty {
+			_, name, _ := strings.Cut(a.Name, ":")
+			helper := "bindClass"
+			if a.Mode == ir.AttrStyleProperty {
+				helper = "bindStyle"
+			}
+			fmt.Fprintf(b, "%s%s(%s, %s, () => %s);\n", pad, g.use(helper), v, quote(name), g.expr(a.Value, precAssign))
+		}
+	}
+}
