@@ -357,3 +357,7 @@ protected int main() {
 > array directly, and passing arrays to JavaScript `extern` functions.
 > `main` can't take command-line arguments; use `process.args()`
 > ([chapter 20](files-and-input.html)).
+
+
+
+For unique values and membership lookup, see [Sets with `Set<T>`](sets.html).

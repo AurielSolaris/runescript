@@ -19,7 +19,7 @@ complete program in these pages is compiled by the test suite
 13. [Floats and conversions](13-floats-and-conversions.md): `float`, `float32`, `float64`, `(int) x`
 14. [Errors](14-errors.md): `throw`, `try`, `catch`, `finally`, and catching runtime errors
 15. [Web pages with `rune:dom`](15-web-pages.md): components, checked HTML and SVG templates, runes, events, `$if`, `renderApp`
-16. [Text and lists](16-text-and-arrays.md): joining strings with `+`, interpolated strings `$"…"`, `char`, and `Array<T>` See also [Sets with `Set<T>`](sets.md).
+16. [Text and lists](16-text-and-arrays.md): joining strings with `+`, interpolated strings `$"…"`, `char`, and `Array<T>`
 17. [Typed nulls, concrete types, and generics](17-typed-nulls.md): how each type represents absence and how to check it
 18. [Numbers in depth](18-numbers.md): `int8` … `uint64`, hex and binary literals, bit operations, `std:math`
 19. [Structs](19-structs.md): declaring, building, and copying value types
@@ -55,9 +55,8 @@ The following chapters use their planned chapter numbers.
 47. [Web CLI and bundle reports](47-web-cli.md) covers project creation, analysis and preview.
 48. [HMR, RuneScript DevTools and browser tests](48-browser-tools.md) covers live updates, inspection and smoke tests.
 
-For the precise rules, see the [language specification](../LANGUAGE_SPEC.md).
-For what's coming next, see the [roadmap](../ROADMAP.md).
+See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 
-> **Not yet available:** inheritance, interfaces, and `static` members of
-> classes. Objects, arrays, structs, and callbacks can't cross the
-> JavaScript boundary yet either.
+The VM and JavaScript target support [inheritance and concrete interface variants](24-classes.md).
+The roadmap lists planned features including static members and support for
+passing objects across the JavaScript boundary.

@@ -1,7 +1,6 @@
 # RuneScript documentation
 
-Build the guide, language specification, roadmap and performance plan from
-the repository root with Go alone.
+Build the guide and roadmap from the repository root with Go alone.
 
 ```sh
 go run ./cmd/runescript build --target web examples/static-docs

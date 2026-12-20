@@ -8,8 +8,12 @@ description: "Roadmap — Milestones and implementation status."
 ---
 
 Milestones are small and independently testable. A feature counts as done
-only when tests show it working (`go test ./...`). A milestone that depends
-on an undecided language rule waits until the owner decides it.
+only when tests show it working (`go test ./...`).
+
+The CLI reports `0.7.0-dev`. The VM and JavaScript targets already support
+inheritance and concrete interface variants from the v0.8 milestone. Native parity,
+Raygui for NASM, and richer JavaScript interop remain on the roadmap.
+For language behavior and runnable examples, see the [guide](guide.html).
 
 ## v0.1: Core language ✅
 
@@ -33,7 +37,7 @@ conditionals, loops, and basic functions.
 - [x] CLI: `runescript run|check|version` (`build` added in v0.2)
 - [x] Examples (`examples/`), with golden-output tests
 - [x] Logo: `assets/runescript.svg` and an icon variant, rasterized to PNG via headless Edge (`scripts/render-logo.sh`)
-- [x] Docs: specification, user guide, roadmap
+- [x] User guide and roadmap
 
 ## v0.2: Standard library and functions
 
@@ -76,8 +80,8 @@ conditionals, loops, and basic functions.
 - [x] `std:string` in JavaScript with UTF-8 byte offsets and Go-derived Unicode tables
 - [x] `runescript build [--target js] [-o out.js]`; modules run with `node` or `import { run }`
 - [x] Differential tests (interpreter vs. Node.js) for every example and runtime program, and randomized `std:string` conformance
-- [ ] JavaScript interop: moved to "JavaScript target, part 2" below
-- [ ] Measure generated-code performance before optimizing (e.g. inlining range checks)
+- [x] Measure generated-code performance with the [benchmark suite](https://github.com/AurielSolaris/runescript/blob/main/bench/README.md)
+- [x] Emit reachable code and select the JavaScript runtime helpers it uses
 
 ### Warnings ✅ (requested by the owner, 2026-10-16)
 - [x] Warning severity in diagnostics (`warning ASX-WARN-…`), reported only for programs without errors
@@ -108,7 +112,7 @@ conditionals, loops, and basic functions.
 - [x] Mounting without a router: `use "./App.rsc";` then `dom.renderApp(app.App, "#app");` renders one component into the element the selector names; any CSS selector works, with a warning unless it is an id selector
 - [x] Templates switch to SVG inside `<svg>` (and back to HTML inside `foreignObject`)
 - [x] Tests: lexer, parser, checker, and fake-DOM runs on Node.js of test programs and every web example; counter and SVG checked in Edge
-- [x] Docs: guide chapter 15 (and translations), diagnostics, spec section 13, web examples
+- [x] Docs: guide chapter 15 (and translations), diagnostics, web examples
 - [x] [Typed event handlers](browser-events.html), [element references](element-refs.html), [mount and destroy hooks](lifecycle.html) and [two-way input bindings](bindings.html)
 - [x] [Basic routing](routing.html) with hash, history and page modes, parameters, query values and a fallback component
 - [x] [Computed signals, effects and batching](reactivity.html), [owned timers and frames](scheduling.html) and [reactive styles](styling.html)
@@ -228,7 +232,7 @@ with paths relative to the current working directory. (`std:` works since v0.2.)
    - [x] Profile the interpreter on the `bench/` suite
    - [x] Numbered variable slots, reusable call frames, operator codes, and no `defer` per call
    - [x] Compile verified IR control flow and common expressions to Go closures in `run`, with typed floating-point arithmetic and the tree-walking reference tested for agreement
-   - Pure Go only: no `unsafe` and no hand-written machine code
+   - [x] Experimental register VM for eligible scalar functions, with closure fallback
 
 ### Editor support (owner request, 2026-10-26)
 
@@ -252,6 +256,16 @@ WebAssembly backend.
 - [x] Headless binding tests and two example games in `examples/native/`
 - [x] Browser build using raylib's WebAssembly backend with `build --target wasm`
 
+### Linux NASM graphics
+
+- [x] Emit native calls for `rune.gfx` windows, frames, drawing primitives,
+  and input. Graphics builds use the system Raylib shared library and report
+  `raylib not installed` when it is unavailable.
+- [x] Link command-line programs without a Raylib dependency.
+- [ ] Add native texture support and `rune.gui` widgets via Raygui.
+- [ ] Build and run [Snake](https://github.com/AurielSolaris/runescript/blob/main/examples/native/snake.rsc) with
+  `--target native` on Linux x86 and x86-64.
+
 ### Web compilation
 
 - [x] `build --target web` with separate HTML and JavaScript entries for static multi-page sites
@@ -268,7 +282,7 @@ Depends on: `use` (v0.3), floats (v0.5), and structs for colours and vectors (v0
 - [x] Typed nulls for all value types. Fields without an initializer start at `Type.null`. Check a value with `value.isNull`.
 - [x] Single inheritance with `extends`, explicit overrides, virtual dispatch and `super` on the VM and JavaScript targets
 - [x] Concrete interface variants and explicit `implements` on the VM and JavaScript targets
-- [ ] Inheritance and interface dispatch on NASM
+- [ ] Class and collection parity on NASM, including inheritance and interface dispatch
 - [ ] `static` members, methods as values, getters and setters
 - [ ] Objects across the JavaScript boundary
 - [x] `std:string` additions that need arrays: `split`, `splitN`, `splitAfter`, `splitAfterN`, `fields`, `fieldsFunc`, `join` (2026-10-16)
@@ -286,9 +300,23 @@ complex numbers, and Taylor and Fourier series.
 
 Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8), function values (v0.2).
 
+## Native compilation and performance
+
+- [x] Linux ELF32 and ELF64 NASM backends with embedded Rune libc.
+- [x] Dedicated browser WebAssembly runner with bundled project sources.
+- [ ] Profile remaining interpreter and native hot paths with the
+  [benchmark suite](https://github.com/AurielSolaris/runescript/blob/main/bench/README.md). Compare timing, allocation counts,
+  and code size on identical workloads.
+- [ ] Evaluate parse reuse for unchanged dependencies in web builds and
+  the language server. Measure cold and incremental builds separately.
+- [ ] Optimize checked native loops where range and alias analysis can
+  preserve bounds checks, evaluation order, and diagnostic locations.
+- [ ] Evaluate a precompiled WebAssembly input format against the bundled
+  source runner before adding a new artifact format.
+
 ## Later
 
 - [ ] Audio in `rune.gfx`
 - [ ] A `runescript` flag to resolve uses from a directory other than the working directory, if wanted
 - [ ] Better parser error recovery (report more than one syntax error)
-- [ ] Further performance work (bytecode VM, a native-binary build mode) only if the closure compiler is measured and found not fast enough
+- [ ] Evaluate further VM representation changes against the closure and register engines

@@ -21,9 +21,8 @@ for (const match of read(index).matchAll(/^\d+\. \[(.+?)\]\((\d+-(.+?)\.md)\)(.*
   }[slug] || title;
   add("docs/guide/" + file, slug, "Guide", title, summary);
 }
-add("docs/LANGUAGE_SPEC.md", "language-spec", "Reference", "Language specification", "Syntax, type rules and execution semantics.");
+add("docs/guide/sets.md", "sets", "Guide", "Sets with Set<T>", "Membership, iteration, and duplicate errors.");
 add("docs/ROADMAP.md", "roadmap", "Project", "Roadmap", "Milestones and implementation status.");
-add("docs/PERFORMANCE_PLAN.md", "performance-plan", "Project", "Performance and tree-shaking", "Compiler optimizations, benchmarks and runtime performance.");
 
 const expected = new Set();
 for (const [source, { slug, ...meta }] of pages) {

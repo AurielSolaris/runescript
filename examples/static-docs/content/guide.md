@@ -62,9 +62,8 @@ The following chapters use their planned chapter numbers.
 47. [Web CLI and bundle reports](web-cli.html) covers project creation, analysis and preview.
 48. [HMR, RuneScript DevTools and browser tests](browser-tools.html) covers live updates, inspection and smoke tests.
 
-For the precise rules, see the [language specification](language-spec.html).
-For what's coming next, see the [roadmap](roadmap.html).
+See also [Sets with `Set<T>`](sets.html) and the [roadmap](roadmap.html).
 
-> **Not yet available:** inheritance, interfaces, and `static` members of
-> classes. Objects, arrays, structs, and callbacks can't cross the
-> JavaScript boundary yet either.
+The VM and JavaScript target support [inheritance and concrete interface variants](classes.html).
+The roadmap lists planned features including static members and support for
+passing objects across the JavaScript boundary.

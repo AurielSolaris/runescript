@@ -30,6 +30,27 @@ go build -tags runescript_gfx -o runescript.exe ./cmd/runescript
 .\runescript.exe run examples/native/click-circle.rsc
 ```
 
+### Linux NASM executables
+
+The NASM target supports the window, frame, drawing and input functions
+of `rune.gfx`. Install the system Raylib shared library and development
+files for the target architecture, along with `pkg-config`, NASM and a
+glibc-targeting C compiler.
+
+Save the window example below as `hello.rsc` and build it with:
+
+```sh
+runescript build --target native -o hello hello.rsc
+./hello
+```
+
+`build --target asm` emits NASM source without requiring Raylib. The native
+build checks for system Raylib when the program uses graphics, and the
+resulting executable loads the same library ABI when it opens a window.
+A missing library reports `raylib not installed`. The NASM graphics
+bindings cover primitives and input. Textures and `rune.gui` are available
+in the Go and WebAssembly backends.
+
 ## Browser
 
 From the RuneScript checkout, build the game into a new directory:
@@ -98,6 +119,7 @@ an uncaught error. Drawing requires an active frame.
 | `keyDown(key)` | Tests a held key. Names are case-insensitive. Supported keys are letters, digits, arrows, Space, Enter, Escape, and Tab. |
 | `mousePosition()` | Returns the pointer position as a `Vector2` in window coordinates. |
 | `mousePressed(button)` | Tests the press for this frame. Use 0 for left, 1 for right, and 2 for middle. |
+| `mouseDown(button)` | Tests whether the button is held. Uses the same button numbers as `mousePressed`. |
 | `loadTexture(path)` | Loads an image between frames and returns a `Texture` handle. Paths resolve from the working directory. |
 | `drawTexture(texture, x, y, tint)` | Draws a loaded texture at integer coordinates. White with full alpha preserves the image colors. |
 | `unloadTexture(texture)` | Releases a texture between frames. Copies of the handle become invalid together. |

@@ -711,7 +711,6 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 ## Documentation
 
 - [Guide](docs/guide/README.md): tour of every feature, with examples (all compiled by the tests)
-- [Language specification](docs/LANGUAGE_SPEC.md): grammar and rules, with each rule's implementation status
 - [Standard library: std:string](docs/guide/10-std-string.md)
 - [Measuring time with `std:time`](docs/guide/27-std-time.md) covers timestamps, elapsed time, and sleep.
 - [Sets: `Set<T>`, membership, and duplicate errors](docs/guide/sets.md)
@@ -808,7 +807,7 @@ examples/              CLI programs, web templates, multi-page site, and games
 editors/               VS Code, Vim and Neovim, and Emacs integrations
 tests/                 End-to-end and documentation tests with testdata fixtures
 bench/                 rsbench runner, TypeScript suite, profiling, and web benchmark
-docs/                  Language specification, guide, and roadmap
+docs/                  Language guide and roadmap
 localization/          Bengali and Hebrew README and guide translations
 assets/                RuneScript SVGs and generated PNGs
 scripts/               Logo rendering and translation status

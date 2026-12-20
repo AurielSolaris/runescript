@@ -259,7 +259,6 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 ## ডকুমেন্টেশন
 
 - [গাইড](docs/guide/README.md): উদাহরণসহ প্রতিটি বৈশিষ্ট্যের পরিচয় (সবগুলো টেস্টে কম্পাইল হয়)
-- [ভাষার স্পেসিফিকেশন](../../docs/LANGUAGE_SPEC.md) (ইংরেজিতে): ব্যাকরণ ও নিয়ম, প্রতিটি নিয়ম কতটা বাস্তবায়িত তা সহ
 - [স্ট্যান্ডার্ড লাইব্রেরি: std:string](docs/guide/10-std-string.md)
 - [লেখা ও তালিকা: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
 - [টাইপযুক্ত null, নির্দিষ্ট টাইপ এবং জেনেরিক](docs/guide/17-typed-nulls.md)
@@ -335,7 +334,7 @@ examples/              CLI programs, web templates, multi-page site, and games
 editors/               VS Code, Vim and Neovim, and Emacs integrations
 tests/                 End-to-end and documentation tests with testdata fixtures
 bench/                 rsbench runner, TypeScript suite, profiling, and web benchmark
-docs/                  Language specification, guide, and roadmap
+docs/                  Language guide and roadmap
 localization/          Bengali and Hebrew README and guide translations
 assets/                RuneScript SVGs and generated PNGs
 scripts/               Logo rendering and translation status

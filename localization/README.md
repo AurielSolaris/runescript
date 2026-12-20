@@ -22,9 +22,7 @@ a pull request.
 ## What is translated
 
 - The README and every chapter of the guide.
-- Not the [language specification](../docs/LANGUAGE_SPEC.md) or the
-  [roadmap](../docs/ROADMAP.md): the specification is normative and changes
-  often, so it stays in English, and the translations link to it.
+- The translations link to the English [roadmap](../docs/ROADMAP.md).
 - Not code: programs, commands, file names, keywords, diagnostic codes, and
   compiler messages stay exactly as in English. Every code block in a
   translation must be identical to the English one, in the same order;

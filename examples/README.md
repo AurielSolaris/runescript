@@ -122,7 +122,7 @@ to load About on demand. [`html.rsc`](html.rsc) shows HTML escaping.
 RuneScript entry points. They generate static HTML and can share
 extracted CSS without loading JavaScript. [Web build guide](../docs/guide/11-javascript.md#build-a-multi-page-site)
 
-[`static-docs/`](static-docs/) builds the RuneScript guide, specification and project docs from
+[`static-docs/`](static-docs/) builds the RuneScript guide and roadmap from
 Markdown, with a shared HTML layout and stylesheet.
 
 [`scss-web/`](scss-web/) demonstrates a shared SCSS entry, a partial with
