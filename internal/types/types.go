@@ -87,8 +87,12 @@ type Type struct {
 	// is 0 for the generic 'int'/'sint' and 'uint' (32-bit for now,
 	// OQ-NUM-01), or 8, 16, 32, or 64 for the explicit-width types.
 	Bits int
-	// Super is the supertype of an error type other than Error.
+	// Super is the base of a class or built-in error subtype.
 	Super *Type
+	// Interface marks a reference contract. Interfaces never allocate objects.
+	Interface bool
+	// Implements contains a concrete class's explicitly implemented variants.
+	Implements []*Type
 	// Elem is the value type of a Signal or an Array.
 	Elem *Type
 	// Fields are the fields of a Struct or a Class, in declaration order.
@@ -272,17 +276,24 @@ var byName = map[string]*Type{
 var ErrorTypes = []*Type{ErrorT, RangeErrorT, TypeErrorT, ArgumentErrorT}
 
 // IsSubtype reports whether a value of type s can be used where t is
-// expected: s and t are identical, or s is an error type below t.
+// expected: s and t are identical, or s is a class or error type below t.
 func IsSubtype(s, t *Type) bool {
 	if Identical(s, t) {
 		return true
 	}
-	if s.Kind != Error || t.Kind != Error {
+	if s.Kind != t.Kind || (s.Kind != Error && s.Kind != Class) {
 		return false
 	}
 	for ; s != nil; s = s.Super {
 		if s == t {
 			return true
+		}
+		if t.Interface {
+			for _, implemented := range s.Implements {
+				if implemented == t {
+					return true
+				}
+			}
 		}
 	}
 	return false

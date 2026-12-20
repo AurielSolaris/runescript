@@ -41,9 +41,8 @@ protected int main() {
 }
 ```
 
-This chapter covers the first version of classes: fields, methods, and one
-constructor. Inheritance, interfaces, `static` members, and classes inside
-classes are not part of it yet (see [the end of this chapter](#not-yet-available)).
+A class can extend one base class. Constructors initialize the base first,
+and a call through a base reference uses the object’s actual implementation.
 
 ## Declaring a class
 
@@ -226,6 +225,110 @@ A struct may hold an object, and an object may hold a struct. The struct
 is still a value and the object still a reference: copying the struct
 copies its fields, and the copy holds the same object.
 
+## Inheritance
+
+The VM and JavaScript target support inheritance. Use `extends` to name the
+base class and `override` after a method’s access modifier to replace an
+accessible inherited method. A class has one direct base. Inheritance chains
+can span any number of classes and cannot contain cycles.
+
+```runescript
+package main;
+
+public class Entity {
+    protected int id;
+
+    public Entity(int id) {
+        this.id = id;
+    }
+
+    public string kind() {
+        return "entity";
+    }
+}
+
+public class Actor extends Entity {
+    public Actor(int id) {
+        super(id);
+    }
+
+    public override string kind() {
+        return super.kind() + "/actor";
+    }
+}
+
+protected int main() {
+    Entity entity = new Actor(7);
+    trace(entity.kind());  // entity/actor
+    return 0;
+}
+```
+
+A value of a derived class can be assigned, passed, or returned as any of its
+base types. It stays the same object. Virtual calls, including calls from a
+base method, use the most-derived override. `super.method(...)` calls the
+implementation found through the direct base.
+
+If written, `super(...)` must be the first statement in a constructor.
+The arguments can use constructor parameters, but the receiver is unavailable
+while those arguments are evaluated. Omitting `super(...)` requires an
+accessible no-argument base constructor. Field initializers and the constructor
+body run after the base constructor. Fields belonging to a derived class still
+hold their typed null values while the base constructor runs.
+
+Overrides keep the same parameter and return types and may widen visibility.
+Private methods cannot be overridden. Visibility still follows RuneScript’s
+file and package rules. A derived class cannot redeclare an inherited field.
+
+## Concrete interface variants
+
+Interfaces let unrelated classes provide the same behavior. Every interface
+declaration names one concrete selector, such as `Drawable<int>`. Declare
+`Drawable<string>` separately if you need it. A declaration introduces no
+type parameters, and a use must match a declared variant.
+
+```runescript
+package main;
+
+public interface Drawable<int> {
+    string draw(int value);
+}
+
+public interface Drawable<string> {
+    string draw(string value);
+}
+
+public class Tile implements Drawable<int> {
+    public string draw(int value) {
+        return "tile " + (string) value;
+    }
+}
+
+public class Label implements Drawable<string> {
+    public string draw(string value) {
+        return "label: " + value;
+    }
+}
+
+protected int main() {
+    Drawable<int> tile = new Tile();
+    Drawable<string> label = new Label();
+    trace(tile.draw(7), label.draw("ready"));
+    return 0;
+}
+```
+
+A class opts in with `implements`. Each required method must be public and
+match the declared parameter and return types exactly. A class can implement
+multiple variants when its methods satisfy each contract, and derived classes
+inherit the contracts of their bases. Calls through interface references use
+the concrete object's methods and preserve its identity.
+
+The VM and JavaScript target support variant declarations and calls.
+Interface types can be fields, parameters, results, and array elements.
+Use `Drawable<int>.null` for a typed null. Classes implement contracts
+in this version. Structs retain their value semantics.
+
 ## Showing objects
 
 `trace` shows an object as `[object Name]`, as ActionScript 3 does. To
@@ -234,7 +337,7 @@ be put in an interpolated string or converted with `(string)`.
 
 ## Not yet available
 
-- Inheritance (`extends`), interfaces, and abstract classes.
+- Abstract classes and interface inheritance.
 - `static` fields and methods.
 - Classes declared inside other classes or inside functions.
 - Methods used as values (`p.area` without a call): wrap the call in a

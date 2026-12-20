@@ -106,8 +106,10 @@ type FuncSym struct {
 	Proto *ast.FuncDecl // the prototype, if any
 	// For top-level functions, the file and package declaring them; nil
 	// for nested functions. Methods and constructors have them too.
-	File *loader.File
-	Pkg  *loader.Package
+	File      *loader.File
+	Pkg       *loader.Package
+	Owner     *MemberSet
+	Overrides *FuncSym
 }
 
 // TopLevel reports whether f is a top-level function.
@@ -143,15 +145,17 @@ type checker struct {
 	collections []*types.Type
 	// structs are the declared structs, in declaration order; fileQuals
 	// and fileBroken are each file's use qualifiers, bound once.
-	structs    []*StructSym
-	aggregates []*MemberSet
-	fileQuals  map[*loader.File]map[string]*binding
-	fileBroken map[*loader.File]bool
-	info       *Info
-	diags      []*diagnostics.Diagnostic
-	scopes     []*scope
-	pkgs       map[*loader.Package]*scope // public and protected top-level functions
-	files      map[*loader.File]*scope    // private top-level functions of each file
+	structs           []*StructSym
+	aggregates        []*MemberSet
+	interfaceFamilies map[*loader.Package]map[string][]*interfaceVariant
+	interfaceVariants []*interfaceVariant
+	fileQuals         map[*loader.File]map[string]*binding
+	fileBroken        map[*loader.File]bool
+	info              *Info
+	diags             []*diagnostics.Diagnostic
+	scopes            []*scope
+	pkgs              map[*loader.Package]*scope // public and protected top-level functions
+	files             map[*loader.File]*scope    // private top-level functions of each file
 	// domUsed holds the files that use rune:dom's types or signal(), so
 	// their use "rune:dom" is not reported as unused.
 	domUsed  map[*loader.File]bool
@@ -225,12 +229,13 @@ func Check(prog *loader.Program) (*Info, []*diagnostics.Diagnostic) {
 			TemplateElems: map[*ast.MElement]*dom.Element{},
 			TemplateAttrs: map[*ast.MAttr]*dom.Attr{},
 		},
-		pkgs:       map[*loader.Package]*scope{},
-		files:      map[*loader.File]*scope{},
-		fileQuals:  map[*loader.File]map[string]*binding{},
-		fileBroken: map[*loader.File]bool{},
-		domUsed:    map[*loader.File]bool{},
-		versions:   map[*loader.File]string{},
+		pkgs:              map[*loader.Package]*scope{},
+		files:             map[*loader.File]*scope{},
+		fileQuals:         map[*loader.File]map[string]*binding{},
+		fileBroken:        map[*loader.File]bool{},
+		domUsed:           map[*loader.File]bool{},
+		versions:          map[*loader.File]string{},
+		interfaceFamilies: map[*loader.Package]map[string][]*interfaceVariant{},
 	}
 	for _, p := range prog.Packages {
 		c.pkgs[p] = &scope{syms: map[string]*symbol{}}
@@ -258,9 +263,14 @@ func Check(prog *loader.Program) (*Info, []*diagnostics.Diagnostic) {
 		for _, d := range f.AST.Classes {
 			c.declareClass(d)
 		}
+		for _, d := range f.AST.Interfaces {
+			c.declareInterface(d)
+		}
 	}
+	c.interfaceSignatures()
 	c.structFields()
 	c.aggregateMembers()
+	c.checkImplementations()
 	sigs := map[*ast.FuncDecl]*types.Type{}
 	for _, f := range prog.Files {
 		c.enterFile(f)
@@ -503,6 +513,14 @@ func (c *checker) resolveTypeRef(ref *ast.TypeRef) *types.Type {
 		if b := c.quals[ref.Pkg.Name]; b != nil && b.std != nil {
 			return c.stdType(ref, b)
 		}
+		if t := c.interfaceType(ref); t != nil {
+			return t
+		}
+		if b := c.quals[ref.Pkg.Name]; b != nil && b.pkg != nil && len(ref.Args) > 0 {
+			b.used = true
+			c.errorf(diagnostics.TypeArgs, ref.Span, "no interface variant %s is declared", ref)
+			return types.InvalidT
+		}
 		if t := c.structType(ref); t != nil {
 			return t
 		}
@@ -530,6 +548,9 @@ func (c *checker) resolveTypeRef(ref *ast.TypeRef) *types.Type {
 	}
 	if ref.Name == "Array" {
 		return c.arrayType(ref)
+	}
+	if t := c.interfaceType(ref); t != nil {
+		return t
 	}
 	if len(ref.Args) > 0 {
 		c.errorf(diagnostics.TypeArgs, ref.Span, "type '%s' takes no type arguments", ref.Name)

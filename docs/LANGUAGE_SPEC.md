@@ -566,9 +566,10 @@ through the package's functions. Each opaque type is its own type.
 
 ### 5.1g Classes **[decided 2026-11-01, details provisional]**
 ```ebnf
-ClassDecl   = Visibility "class" Ident "{" { Member } "}" ;
+ClassDecl   = Visibility "class" Ident [ "extends" Type ] [ "implements" Type { "," Type } ]
+              "{" { Member } "}" ;
 Member      = Visibility ( Type Ident [ "=" Expr ] ";"        (* field *)
-                         | Type Ident "(" [ Params ] ")" Block  (* method *)
+                         | [ "override" ] Type Ident "(" [ Params ] ")" Block  (* method *)
                          | Ident "(" [ Params ] ")" Block ) ;   (* constructor: the class's name *)
 ```
 Owner decisions:
@@ -605,8 +606,45 @@ Provisional (owner to confirm):
 - Objects can't be converted or interpolated, and can't cross the
   JavaScript boundary. Objects of a class are array elements, struct
   fields, and class fields like any value.
-- **[undecided]** Inheritance, interfaces, abstract classes, `static`
-  members, getters and setters, methods as values, and generic classes.
+- A class may extend one accessible class. The base graph must be acyclic.
+  Assigning, passing, or returning a derived value as a base type preserves
+  its identity. Related class types may be compared by identity. Arrays
+  remain invariant in their element type.
+- Accessible inherited methods may be overridden using `override` with the
+  same signature and equal or wider visibility. Private methods are not
+  virtual. A call uses the actual object's override. `super.m(...)` calls
+  the base implementation directly. Inherited fields cannot be redeclared.
+- A derived constructor may start with `super(args)`. When omitted, an
+  accessible no-argument base constructor is required. One object is
+  allocated with typed-null fields. Each class initializes its declared
+  fields in order after the base constructor finishes and before its own
+  constructor body runs. Evaluating `super` arguments cannot access `this`.
+- **[undecided]** Interface inheritance, abstract classes, `static` members, getters
+  and setters, methods as values, and generic classes.
+
+### 5.1h Concrete interface variants
+
+```ebnf
+InterfaceDecl = Visibility "interface" Ident "<" Type ">" "{" { Signature } "}" ;
+Signature     = [ "public" ] Type Ident "(" [ Params ] ")" ";" ;
+```
+
+- Each declaration introduces one nominal interface variant identified by
+  its package, name and resolved selector type. The selector must be a
+  concrete value type. A declaration introduces no type parameters, and a
+  type use must name a declared variant. Aliases for the same type select
+  the same variant.
+- A class may list variants in `implements`, following an optional
+  `extends` clause. A required method must be public with the exact
+  parameter and result types. An inherited method can satisfy a contract,
+  and a subclass inherits its base's implemented variants.
+- An implementing object may be assigned, passed, returned or stored as
+  the interface variant. It retains its identity. Calls select the actual
+  class's method, including overrides. Interface values are references and
+  support typed nulls. Declaring a class with matching methods alone does
+  not establish conformance. Different variants remain distinct types.
+- This feature is implemented for the VM and JavaScript. Only classes
+  implement interfaces in this version.
 
 ### 5.2 Planned types **[planned/undecided]**
 Matrices are not a type: they are `Array<Array<float64>>` and the
@@ -964,7 +1002,7 @@ immediate-mode widgets. The same program runs in a browser when packaged
 with `build --target wasm`. See the [graphics guide](guide/25-native-graphics.md).
 
 AS3 and Apache Royale features that are **[undecided]** for RuneScript:
-class inheritance and interfaces, `static`, abstract classes,
+interface inheritance, `static`, abstract classes,
 metadata, E4X XML, `Vector.<T>` (vs. `Array<T>` generics), type inference,
 `?.`, `??`, import aliases, and verbatim strings.
 

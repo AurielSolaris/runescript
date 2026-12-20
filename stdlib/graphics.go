@@ -30,6 +30,7 @@ type graphicsBackend interface {
 	keyDown(string) bool
 	mousePosition() gfxPoint
 	mousePressed(int32) bool
+	mouseDown(int32) bool
 	loadTexture(string) (any, bool)
 	unloadTexture(any)
 	drawTexture(any, int32, int32, color.RGBA)
@@ -169,6 +170,14 @@ func gfxString(v any) string {
 	return s
 }
 
+func gfxMouseButton(v any) int32 {
+	button := gfxInt(v)
+	if button < 0 || button > 2 {
+		argFault("mouse button must be 0 (left), 1 (right), or 2 (middle)")
+	}
+	return button
+}
+
 func init() {
 	I, F, S, B, V := types.Int, types.Float32, types.StringT, types.BoolT, types.VoidT
 	U := types.Lookup("uint8")
@@ -244,11 +253,12 @@ func init() {
 			return []any{float64(p.x), float64(p.y)}
 		}),
 		envFn("mousePressed", B, func(e *Env, a []any) any {
-			button := gfxInt(a[0])
-			if button < 0 || button > 2 {
-				argFault("mouse button must be 0 (left), 1 (right), or 2 (middle)")
-			}
+			button := gfxMouseButton(a[0])
 			return e.window().backend.mousePressed(button)
+		}, I),
+		envFn("mouseDown", B, func(e *Env, a []any) any {
+			button := gfxMouseButton(a[0])
+			return e.window().backend.mouseDown(button)
 		}, I),
 		envFn("loadTexture", T, func(e *Env, a []any) any {
 			g := e.window()

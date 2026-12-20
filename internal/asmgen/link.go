@@ -2,6 +2,7 @@ package asmgen
 
 import (
 	"bytes"
+	"debug/elf"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/AurielSolaris/runescript/internal/asmgen/abi"
 	"github.com/AurielSolaris/runescript/internal/asmgen/arch/x86"
@@ -48,7 +50,9 @@ func Link(asm []byte, output string) error {
 		}
 		profile, asm = string(name), body
 	}
-	if bytes.HasPrefix(asm, []byte(x86.Header)) {
+	body := bytes.TrimPrefix(asm, []byte(abi.HostMarker))
+	graphics := bytes.HasPrefix(body, []byte(abi.GraphicsMarker))
+	if bytes.HasPrefix(bytes.TrimPrefix(body, []byte(abi.GraphicsMarker)), []byte(x86.Header)) {
 		profile, format = X86, "elf32"
 	}
 	flags, err := libc.Flags(profile)
@@ -81,10 +85,60 @@ func Link(asm []byte, output string) error {
 		}
 		args = append(args, "-O2", "-ffp-contract=off", "-fno-strict-aliasing", "-I", dir, filepath.Join(dir, "target", "native_runtime.c"))
 	}
+	if graphics {
+		gfxFlags, err := systemRaylib(dir, flags)
+		if err != nil {
+			return err
+		}
+		args = append(args, gfxFlags...)
+	}
 	if err := runTool("cc", args...); err != nil {
 		return err
 	}
 	return os.Rename(exe, output)
+}
+
+// Resolve the system library's actual ELF name for this target. The runtime
+// loads it explicitly so a missing library produces a RuneScript error.
+func systemRaylib(dir string, targetFlags []string) ([]string, error) {
+	pkgVariable := func(name string) (string, error) {
+		out, err := exec.Command("pkg-config", "--variable="+name, "raylib").Output()
+		if err != nil || len(bytes.TrimSpace(out)) == 0 {
+			return "", fmt.Errorf("raylib not installed")
+		}
+		return strings.TrimSpace(string(out)), nil
+	}
+	include, err := pkgVariable("includedir")
+	if err != nil {
+		return nil, err
+	}
+	lib, err := pkgVariable("libdir")
+	if err != nil {
+		return nil, err
+	}
+	probe := filepath.Join(dir, "raylib-probe")
+	args := append([]string{}, targetFlags...)
+	args = append(args, "-I", include, "-L", lib, "-x", "c", "-", "-o", probe, "-lraylib")
+	cmd := exec.Command("cc", args...)
+	cmd.Stdin = strings.NewReader("#include <raylib.h>\nint main(void) { return IsWindowReady(); }\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("raylib not installed: %w\n%s", err, out)
+	}
+	image, err := elf.Open(probe)
+	if err != nil {
+		return nil, err
+	}
+	defer image.Close()
+	libraries, err := image.ImportedLibraries()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range libraries {
+		if name == "libraylib.so" || strings.HasPrefix(name, "libraylib.so.") {
+			return []string{"-I", include, fmt.Sprintf("-DRS_RAYLIB_SONAME=%q", name), "-ldl"}, nil
+		}
+	}
+	return nil, fmt.Errorf("raylib not installed: a system shared library is required")
 }
 
 func runTool(name string, args ...string) error {

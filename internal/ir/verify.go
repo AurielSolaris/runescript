@@ -85,9 +85,8 @@ func (v *verifier) storable(t *types.Type, what string) {
 	v.fail("%s has type %s, which cannot hold a value", what, t)
 }
 
-// same requires e to have type want, or, for errors, a subtype of it.
-// Error values of every type share one representation, so a subtype
-// needs no conversion; every other value has exactly its type.
+// same accepts the destination type or a class or error subtype, whose
+// runtime representation is shared with its base.
 func (v *verifier) same(want *types.Type, e Expr, what string) {
 	got := v.expr(e)
 	if !types.IsSubtype(got, want) {
@@ -269,7 +268,7 @@ func (v *verifier) expr(e Expr) *types.Type {
 	case *GetField:
 		v.field(e.X, e.Index)
 	case *ObjectNew:
-		if e.T.Kind != types.Class || len(e.Fields) != len(e.T.Fields) {
+		if e.T.Kind != types.Class || e.T.Interface || len(e.Fields) != len(e.T.Fields) {
 			v.fail("new object of %s with %d fields", e.T, len(e.Fields))
 		}
 		for i, x := range e.Fields {
@@ -377,7 +376,8 @@ func (v *verifier) expr(e Expr) *types.Type {
 		x := v.expr(e.X)
 		v.wideOK = true
 		y := v.expr(e.Y)
-		if !types.Identical(x, y) {
+		if !types.Identical(x, y) && !(x.Kind == types.Class && y.Kind == types.Class &&
+			(types.IsSubtype(x, y) || types.IsSubtype(y, x))) {
 			v.fail("comparison %s of %s and %s", e.Op, x, y)
 		}
 		ordered := e.Op != OpEqual && e.Op != OpNotEqual
@@ -514,6 +514,10 @@ func Convertible(from, to *types.Type) bool {
 	}
 	integer := func(t *types.Type) bool { return t.Kind == types.Signed || t.Kind == types.Unsigned }
 	switch {
+	case from.Kind == types.Class && to.Kind == types.Class:
+		// Compiler-generated dispatch narrows the receiver after matching its
+		// concrete class tag. This conversion does not change object identity.
+		return types.IsSubtype(from, to) || types.IsSubtype(to, from)
 	case from.Kind == types.Char:
 		return to.Kind == types.Char || to.Kind == types.String || integer(to)
 	case to.Kind == types.Char:

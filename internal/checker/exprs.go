@@ -378,7 +378,7 @@ func (c *checker) binaryType(op string, x, y operand, xe, ye ast.Expr, opSpan di
 			return operand{typ: types.BoolT}
 		}
 		if x.typ.Kind == types.Class || y.typ.Kind == types.Class {
-			if !types.Identical(x.typ, y.typ) {
+			if !types.IsSubtype(x.typ, y.typ) && !types.IsSubtype(y.typ, x.typ) {
 				c.errorf(diagnostics.TypeBadOperand, opSpan, "operator '%s' compares '%s' with '%s'", op, x.typ, y.typ)
 				return invalid
 			}
@@ -645,6 +645,9 @@ func (c *checker) shift(op string, x, y operand, xe, ye ast.Expr, opSpan diagnos
 func (c *checker) call(e *ast.CallExpr) *types.Type {
 	switch {
 	case e.Pkg != nil:
+		if e.Pkg.Name == "super" && c.isSuperReceiver() {
+			return c.superMethod(e, e.Fn)
+		}
 		return c.qualifiedCall(e)
 	case e.Fn == nil:
 		if sel, ok := e.Callee.(*ast.SelectorExpr); ok && !c.isPackageRef(sel) {
@@ -681,6 +684,10 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 		}
 		t := c.expr(e.Callee).typ
 		return c.callValue(t, e, fmt.Sprintf("a value of type '%s'", t))
+	case e.Fn.Name == "super" && c.isSuperReceiver():
+		c.errorf(diagnostics.NameUndefined, e.Span, "super(...) must be the first statement of a derived class constructor")
+		c.exprs(e.Args)
+		return types.InvalidT
 	case e.Fn.Name == "trace":
 		for _, a := range e.Args {
 			if t := c.defaulted(a).typ; t.Kind == types.Array {

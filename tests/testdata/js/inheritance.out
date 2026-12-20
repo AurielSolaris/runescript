@@ -1,0 +1,6 @@
+entity 4
+score uninitialized true
+entity 13
+score uninitialized true
+entity/actor/enemy/boss entity/actor/enemy/boss true true
+9 3

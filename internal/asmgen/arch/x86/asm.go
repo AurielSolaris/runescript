@@ -14,7 +14,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/types"
 )
 
-const Header = abi.HostMarker + "bits 32\n"
+const Header = "bits 32\n"
 const prelude = `global main
 extern _GLOBAL_OFFSET_TABLE_
 extern rs_init, rs_exit, rs_host, rs_pending, rs_uncaught, rs_alloc_struct
@@ -75,6 +75,7 @@ type generator struct {
 	labels, words, handlers, finally, old int
 	loop                                  loopLabels
 	err                                   error
+	graphics                              bool
 }
 type loopLabels struct{ end, next, handlers, finally int }
 
@@ -92,7 +93,11 @@ func Emit(p *ir.Program) ([]byte, error) {
 	g.line("section .rodata")
 	g.code.Write(g.data.Bytes())
 	g.line("section .note.GNU-stack noalloc noexec nowrite progbits")
-	return g.code.Bytes(), nil
+	header := abi.HostMarker
+	if g.graphics {
+		header += abi.GraphicsMarker
+	}
+	return append([]byte(header), g.code.Bytes()...), nil
 }
 
 func (g *generator) functionID(f *ir.Func) int {

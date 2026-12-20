@@ -224,6 +224,8 @@ func (in *interp) convert(v Value, to *types.Type, span diagnostics.Span) Value 
 		in.raise(types.TypeErrorT, diagnostics.RunConversion, span, fmt.Sprintf("cannot convert %s to '%s': not %s", quoted(v), to, what))
 	}
 	switch to.Kind {
+	case types.Class:
+		return v
 	case types.String:
 		return Value{Kind: types.String, Str: v.String()}
 	case types.Char:

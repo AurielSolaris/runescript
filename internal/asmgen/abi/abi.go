@@ -7,6 +7,7 @@ import (
 )
 
 const HostMarker = "; RuneScript requires native_runtime.c\n"
+const GraphicsMarker = "; RuneScript requires system raylib\n"
 
 // Keep these IDs in sync with the native runtime's operation enum.
 const (
@@ -53,7 +54,29 @@ const (
 	HostSetNew
 	HostSetAppend
 	HostSetContains
+	HostGraphicsRGBA
+	HostGraphicsVector
+	HostGraphicsOpen
+	HostGraphicsClose
+	HostGraphicsShouldClose
+	HostGraphicsSetFPS
+	HostGraphicsDeltaTime
+	HostGraphicsBegin
+	HostGraphicsEnd
+	HostGraphicsClear
+	HostGraphicsRectangle
+	HostGraphicsCircle
+	HostGraphicsLine
+	HostGraphicsText
+	HostGraphicsKeyDown
+	HostGraphicsMousePosition
+	HostGraphicsMousePressed
+	HostGraphicsMouseDown
 )
+
+func UsesGraphics(op int) bool {
+	return op >= HostGraphicsRGBA && op <= HostGraphicsMouseDown
+}
 
 var HostFunctions = map[string]int{
 	"time.now": HostTimeNow, "time.nowNanoSec": HostTimeNano, "time.nowMilliSec": HostTimeMilli,
@@ -70,6 +93,15 @@ var HostFunctions = map[string]int{
 	"json.length": HostJSONLength, "json.items": HostJSONItems,
 	"json.get": HostJSONGet, "json.asInt": HostJSONInt,
 	"json.asFloat": HostJSONFloat, "json.asBool": HostJSONBool,
+	"rune.gfx.rgba": HostGraphicsRGBA, "rune.gfx.vector": HostGraphicsVector,
+	"rune.gfx.openWindow": HostGraphicsOpen, "rune.gfx.closeWindow": HostGraphicsClose,
+	"rune.gfx.shouldClose": HostGraphicsShouldClose, "rune.gfx.setFPS": HostGraphicsSetFPS,
+	"rune.gfx.deltaTime": HostGraphicsDeltaTime, "rune.gfx.beginFrame": HostGraphicsBegin,
+	"rune.gfx.endFrame": HostGraphicsEnd, "rune.gfx.clear": HostGraphicsClear,
+	"rune.gfx.rectangle": HostGraphicsRectangle, "rune.gfx.circle": HostGraphicsCircle,
+	"rune.gfx.line": HostGraphicsLine, "rune.gfx.text": HostGraphicsText,
+	"rune.gfx.keyDown": HostGraphicsKeyDown, "rune.gfx.mousePosition": HostGraphicsMousePosition,
+	"rune.gfx.mousePressed": HostGraphicsMousePressed, "rune.gfx.mouseDown": HostGraphicsMouseDown,
 }
 
 func Reference(t *types.Type) bool {

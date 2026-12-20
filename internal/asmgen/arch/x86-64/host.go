@@ -9,7 +9,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/types"
 )
 
-const hostHeader = abi.HostMarker + `%define RS_RUNTIME 1
+const hostHeader = `%define RS_RUNTIME 1
 extern rs_init, rs_host, rs_pending, rs_make_fault, rs_uncaught, rs_trace_value
 extern rs_alloc_struct
 `
@@ -213,11 +213,16 @@ func (g *generator) native(e *ir.CallNative) {
 		g.unsupported("native function %s.%s", f.Package, f.Name)
 		return
 	}
+	message := e.Pkg + "." + f.Name + ": %s"
+	if abi.UsesGraphics(op) {
+		g.graphics = true
+		message = "%s"
+	}
 	kind := 0
 	if op == abi.HostStringSlice {
 		kind = 1 // std:string slice faults are RangeError.
 	}
-	site := g.faultFormatKind(diagnostics.RunNativeFailed, e.Site, e.Pkg+"."+f.Name+": %s", kind)
+	site := g.faultFormatKind(diagnostics.RunNativeFailed, e.Site, message, kind)
 	if op == abi.HostStringJoin {
 		g.concatArray(e, site)
 		return

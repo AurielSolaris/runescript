@@ -32,6 +32,51 @@ func TestNASMBuild(t *testing.T) {
 	}
 }
 
+func TestNASMGraphicsDependency(t *testing.T) {
+	t.Setenv("PKG_CONFIG_PATH", "")
+	t.Setenv("PKG_CONFIG_LIBDIR", t.TempDir())
+	src := write(t, `package p;
+use "rune.gfx";
+protected int main() {
+    gfx.openWindow(320, 240, "Graphics");
+    gfx.beginFrame();
+    gfx.clear(gfx.rgba(10, 20, 30, 255));
+    gfx.endFrame();
+    gfx.closeWindow();
+    return 0;
+}`)
+	for _, arch := range []string{"x86-64", "x86"} {
+		t.Run(arch, func(t *testing.T) {
+			dir := t.TempDir()
+			out := filepath.Join(dir, "graphics.asm")
+			var stderr strings.Builder
+			if code := cli([]string{"build", "--target", "asm", "--arch", arch, "-o", out, src}, io.Discard, &stderr); code != 0 {
+				t.Fatalf("assembly exit %d: %s", code, &stderr)
+			}
+			asm, err := os.ReadFile(out)
+			if err != nil || !strings.Contains(string(asm), "requires system raylib") ||
+				!strings.Contains(string(asm), "call rs_host") {
+				t.Fatalf("missing graphics host call or link marker: %v", err)
+			}
+			if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "386") {
+				return
+			}
+			if _, err := exec.LookPath("nasm"); err != nil {
+				return
+			}
+			stderr.Reset()
+			out = filepath.Join(dir, "graphics")
+			code := cli([]string{"build", "--target", "native", "--arch", arch, "-o", out, src}, io.Discard, &stderr)
+			if code == 0 || strings.TrimSpace(stderr.String()) != "runescript: raylib not installed" {
+				t.Fatalf("missing Raylib exit %d: %s", code, &stderr)
+			}
+			if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("failed link produced an executable: %v", err)
+			}
+		})
+	}
+}
+
 func TestNativeMatchesVM(t *testing.T) {
 	for _, arch := range []string{"x86-64", "x86"} {
 		t.Run(arch, func(t *testing.T) { nativeMatchesVM(t, arch) })

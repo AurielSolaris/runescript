@@ -2,6 +2,10 @@
 
 See the [recursive Fibonacci comparison](fibonacci/README.md) and [Levenshtein comparison](levenshtein/README.md) for the cross-language benchmark, raw timings and videos.
 
+The [dispatch benchmark](dispatch/compare.py) measures direct calls and calls through base and interface references on the VM and JavaScript target.
+
+The [breadth-first search comparison](bfs/) measures RuneScript, Python and TypeScript on the maze used by the visualizer.
+
 The Go benchmarks measure execution of verified IR on the tree-walking
 reference, the default closure engine, and the experimental register VM.
 

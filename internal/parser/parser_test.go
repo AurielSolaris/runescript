@@ -126,7 +126,7 @@ func TestParseErrors(t *testing.T) {
 		{"member without modifier", "package p;\npublic class A {\n    int x;\n}", diagnostics.ParseUnexpected, "3:5"},
 		{"static member", "package p;\npublic class A {\n    static int x;\n}", diagnostics.ParseNotImplemented, "3:5"},
 		{"method prototype", "package p;\npublic class A {\n    public void f();\n}", diagnostics.ParseUnexpected, "3:20"},
-		{"inheritance", "package p;\npublic class A extends B {}", diagnostics.ParseNotImplemented, "2:16"},
+		{"interface needs a selector", "package p;\npublic interface Drawable {}", diagnostics.ParseUnexpected, "2:18"},
 		{"class in a function", "package p;\npublic void f() {\n    public class A {}\n}", diagnostics.ParseUnexpected, "3:5"},
 		{"use after function", "package p;\npublic void f() { }\nuse \"std:string\";", diagnostics.ParseUnexpected, "3:1"},
 		{"use without string", "package p;\nuse std;", diagnostics.ParseUnexpected, "2:5"},

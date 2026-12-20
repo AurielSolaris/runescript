@@ -11,13 +11,14 @@ type Node interface{ NodeSpan() Span }
 
 // File is one parsed source file.
 type File struct {
-	Package  *PackageDecl
-	Uses     []*UseDecl
-	Metadata []*ModuleMetadata
-	Funcs    []*FuncDecl
-	Externs  []*ExternDecl
-	Structs  []*StructDecl
-	Classes  []*ClassDecl
+	Package    *PackageDecl
+	Uses       []*UseDecl
+	Metadata   []*ModuleMetadata
+	Funcs      []*FuncDecl
+	Externs    []*ExternDecl
+	Structs    []*StructDecl
+	Classes    []*ClassDecl
+	Interfaces []*InterfaceDecl
 }
 
 // ModuleMetadata is a public version, author, or license declaration.
@@ -36,6 +37,8 @@ type ModuleMetadata struct {
 type ClassDecl struct {
 	Visibility Visibility
 	Name       *Ident
+	Base       *TypeRef
+	Implements []*TypeRef
 	Fields     []*MemberField
 	Methods    []*FuncDecl
 	Ctors      []*FuncDecl // `public Name(params) { … }`; Result is a made-up void
@@ -54,6 +57,17 @@ type MemberField struct {
 
 func (d *ClassDecl) NodeSpan() Span   { return d.Span }
 func (d *MemberField) NodeSpan() Span { return d.Span }
+
+// InterfaceDecl declares one concrete member of an interface family.
+type InterfaceDecl struct {
+	Visibility Visibility
+	Name       *Ident
+	Selector   *TypeRef
+	Methods    []*FuncDecl
+	Span       Span
+}
+
+func (d *InterfaceDecl) NodeSpan() Span { return d.Span }
 
 // StructDecl is `visibility struct Name { Type field; ... }` at the top
 // level of a file (OQ-STRUCT-01).
@@ -126,6 +140,7 @@ func (v Visibility) String() string {
 // level and, as a statement, inside blocks (nested functions).
 type FuncDecl struct {
 	Visibility Visibility
+	Override   bool
 	Result     *TypeRef
 	Name       *Ident
 	Params     []*Param
@@ -159,14 +174,15 @@ type FuncTypeRef struct {
 
 // String renders the type as written, e.g. "int(int, int)".
 func (t *TypeRef) String() string {
-	if t.Func == nil && t.Pkg != nil {
-		return t.Pkg.Name + "." + t.Name
-	}
 	if t.Func == nil {
-		if len(t.Args) == 0 {
-			return t.Name
+		name := t.Name
+		if t.Pkg != nil {
+			name = t.Pkg.Name + "." + name
 		}
-		s := t.Name + "<"
+		if len(t.Args) == 0 {
+			return name
+		}
+		s := name + "<"
 		for i, a := range t.Args {
 			if i > 0 {
 				s += ", "

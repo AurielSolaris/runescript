@@ -147,6 +147,9 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		}
 		return "-" + x, precUnary
 	case *ir.Convert:
+		if e.To.Kind == types.Class {
+			return g.expr(e.X, precAssign), precAssign
+		}
 		return fmt.Sprintf("%s(%s, %s, %s, %s, %d)", g.use("cast"), g.expr(e.X, precAssign),
 			quote(kindCode(e.X.Type())), quote(kindCode(e.To)), quote(e.To.Name), g.site(e.Site)), precCall
 	case *ir.NewError:

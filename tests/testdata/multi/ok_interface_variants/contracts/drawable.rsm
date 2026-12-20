@@ -1,0 +1,5 @@
+package contracts;
+public semver version = 1.0.0;
+
+public interface Drawable<int> { string draw(int value); }
+public interface Drawable<string> { string draw(string value); }

@@ -88,6 +88,11 @@ func (g *generator) native(e *ir.CallNative) {
 		g.unsupported("native function %s.%s", f.Package, f.Name)
 		return
 	}
+	message := e.Pkg + "." + f.Name + ": %s"
+	if abi.UsesGraphics(op) {
+		g.graphics = true
+		message = "%s"
+	}
 	kind := 0
 	if op == abi.HostStringSlice {
 		kind = 1
@@ -104,7 +109,7 @@ func (g *generator) native(e *ir.CallNative) {
 		g.jump("jmp", next)
 		g.mark(done)
 	}
-	g.host(op, len(e.Args), g.siteKind(diagnostics.RunNativeFailed, e.Site, e.Pkg+"."+f.Name+": %s", kind))
+	g.host(op, len(e.Args), g.siteKind(diagnostics.RunNativeFailed, e.Site, message, kind))
 	if f.Result.Kind == types.Signed && types.IntBits(f.Result) < 64 {
 		g.push()
 		g.integer(0, types.IntBits(f.Result), g.site(diagnostics.RunOverflow, e.Site, e.Pkg+"."+f.Name+" returned %lld, which does not fit in '"+f.Result.Name+"'"), 1)

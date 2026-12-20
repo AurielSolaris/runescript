@@ -84,6 +84,18 @@ func TestClassesRejected(t *testing.T) {
 		code      diagnostics.Code
 		msg       string // in the message or help
 	}{
+		{"inheritance cycle", classProgram("public class A extends B {} public class B extends A {}", ""), diagnostics.TypeMismatch, "inheritance cycle"},
+		{"inherits a struct", classProgram("public struct A { int x; } public class B extends A {}", ""), diagnostics.TypeMismatch, "is not a class"},
+		{"missing override", classProgram("public class A { public void f() {} } public class B extends A { public void f() {} }", ""), diagnostics.NameRedeclared, "requires 'override'"},
+		{"override with a different signature", classProgram("public class A { public void f() {} } public class B extends A { public override int f() { return 1; } }", ""), diagnostics.TypeMismatch, "must have type"},
+		{"override with narrower access", classProgram("public class A { public void f() {} } public class B extends A { protected override void f() {} }", ""), diagnostics.NameNotVisible, "cannot reduce its visibility"},
+		{"override without a base method", classProgram("public class A {} public class B extends A { public override void f() {} }", ""), diagnostics.TypeMismatch, "has no accessible base method"},
+		{"missing super arguments", classProgram("public class A { public A(int n) {} } public class B extends A {}", ""), diagnostics.TypeArgCount, "must begin with super"},
+		{"late super", classProgram("public class A {} public class B extends A { public B() { trace(1); super(); } }", ""), diagnostics.NameUndefined, "must be the first statement"},
+		{"uses this before super", classProgram("public class A { public A(int n) {} } public class B extends A { public int n = 1; public B() { super(this.n); } }", ""), diagnostics.NameUndefined, "'this' is only available"},
+		{"inherited field collision", classProgram("public class A { public int n; } public class B extends A { public int n; }", ""), diagnostics.NameRedeclared, "already has a field"},
+		{"implicit downcast", classProgram("public class A {} public class B extends A {}", "    A a = new B(); B b = a;"), diagnostics.TypeMismatch, "Cannot assign"},
+
 		{"this outside a class", classProgram("", "    trace(this);"), diagnostics.NameUndefined, "methods and the constructor"},
 		{"this in a lambda", classProgram("public class C {\n    public int n;\n    public void f() {\n        int() g = () => this.n;\n    }\n}\n", ""), diagnostics.NameAcrossBoundary, "pass the object"},
 		{"this in a nested function", classProgram("public class C {\n    public int n;\n    public void f() {\n        private int g() { return this.n; }\n    }\n}\n", ""), diagnostics.NameAcrossBoundary, "nested function"},

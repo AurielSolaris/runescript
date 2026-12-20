@@ -78,6 +78,20 @@ go run ./cmd/runescript dev examples/web/counter/app.rsc
 Node.js, clicks what its `// click:` comments name, and compares the HTML
 with `tests/testdata/web/<name>.out`.
 
+## Breadth-first search
+
+The [maze visualizer](bfs/) steps through the BFS queue on an 11 × 9 maze
+and highlights the shortest path once it reaches the exit.
+
+```sh
+cd examples/bfs
+go run ../../cmd/runescript dev
+```
+
+Play, pause, step in either direction, or drag the timeline. The
+[cross-language benchmark](../bench/bfs/) runs the same search in
+RuneScript, Python and TypeScript.
+
 ## Terminal and router
 
 The [terminal](browser/main.rsc) uses a checked element reference for focus,

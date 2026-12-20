@@ -266,7 +266,9 @@ Depends on: `use` (v0.3), floats (v0.5), and structs for colours and vectors (v0
 - [x] Simple classes (owner decisions, 2026-11-01): `public class Name { … }` with fields, methods, and one constructor `public Name(…) { … }`; objects made with `new` (`new pkg.Name(…)`), shared by reference, `==` by identity, traced as `[object Name]`; `this` required; no nested classes. Both targets, guide chapter 24 (2026-11-01)
 - [x] Visibility enforcement on members: `public` / `protected` (package) / `private` (file), as at the top level (2026-11-01)
 - [x] Typed nulls for all value types. Fields without an initializer start at `Type.null`. Check a value with `value.isNull`.
-- [ ] Inheritance / interfaces (design first)
+- [x] Single inheritance with `extends`, explicit overrides, virtual dispatch and `super` on the VM and JavaScript targets
+- [x] Concrete interface variants and explicit `implements` on the VM and JavaScript targets
+- [ ] Inheritance and interface dispatch on NASM
 - [ ] `static` members, methods as values, getters and setters
 - [ ] Objects across the JavaScript boundary
 - [x] `std:string` additions that need arrays: `split`, `splitN`, `splitAfter`, `splitAfterN`, `fields`, `fieldsFunc`, `join` (2026-10-16)

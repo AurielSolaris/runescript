@@ -91,6 +91,9 @@ func children(n node) []node {
 		for _, d := range n.Classes {
 			add(d)
 		}
+		for _, d := range n.Interfaces {
+			add(d)
+		}
 		for _, d := range n.Externs {
 			add(d)
 		}
@@ -113,13 +116,21 @@ func children(n node) []node {
 	case *ast.FieldDecl:
 		add(n.Type, n.Name)
 	case *ast.ClassDecl:
-		add(n.Name)
+		add(n.Name, n.Base)
+		for _, t := range n.Implements {
+			add(t)
+		}
 		for _, f := range n.Fields {
 			add(f)
 		}
 		for _, c := range n.Ctors {
 			add(c)
 		}
+		for _, m := range n.Methods {
+			add(m)
+		}
+	case *ast.InterfaceDecl:
+		add(n.Name, n.Selector)
 		for _, m := range n.Methods {
 			add(m)
 		}

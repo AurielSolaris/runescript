@@ -145,6 +145,10 @@ func (p *parser) file() *ast.File {
 			f.Classes = append(f.Classes, p.classDecl())
 			continue
 		}
+		if p.isInterfaceDecl() {
+			f.Interfaces = append(f.Interfaces, p.interfaceDecl())
+			continue
+		}
 		f.Funcs = append(f.Funcs, p.funcDecl())
 	}
 	return f
@@ -266,9 +270,19 @@ func (p *parser) classDecl() *ast.ClassDecl {
 	p.expectKeyword("class")
 	d.Name = p.ident("class name")
 	p.noTypeParams()
-	if t := p.tok(); t.Kind == lexer.Ident && (t.Text == "extends" || t.Text == "implements") {
-		p.failHelp(diagnostics.ParseNotImplemented, t.Span, "inheritance and interfaces are not designed yet",
-			"'%s' is not supported", t.Text)
+	if p.is(lexer.Ident, "extends") {
+		p.next()
+		d.Base = p.typeRef("base class")
+	}
+	if p.is(lexer.Ident, "implements") {
+		p.next()
+		for {
+			d.Implements = append(d.Implements, p.typeRef("interface variant"))
+			if !p.is(lexer.Comma, "") {
+				break
+			}
+			p.next()
+		}
 	}
 	p.expect(lexer.LBrace, "'{' to begin the class's members")
 	for !p.is(lexer.RBrace, "") {
@@ -305,6 +319,10 @@ func (p *parser) member(d *ast.ClassDecl) {
 			"a class member needs an access modifier, found %s", t.Describe())
 	}
 	p.next()
+	override := p.is(lexer.Ident, "override")
+	if override {
+		p.next()
+	}
 	if _, again := visibilities[p.tok().Text]; again && p.tok().Kind == lexer.Keyword {
 		p.fail(diagnostics.ParseUnexpected, p.tok().Span, "multiple access modifiers")
 	}
@@ -313,6 +331,9 @@ func (p *parser) member(d *ast.ClassDecl) {
 			"nested type declarations are not supported")
 	}
 	if n := p.tok(); n.Kind == lexer.Ident && n.Text == d.Name.Name && p.peekTok(1).Kind == lexer.LParen {
+		if override {
+			p.fail(diagnostics.ParseUnexpected, n.Span, "constructors cannot be overridden")
+		}
 		name := p.ident("constructor name")
 		fn := &ast.FuncDecl{Visibility: vis, Name: name, Result: &ast.TypeRef{Name: "void", Span: name.Span}}
 		d.Ctors = append(d.Ctors, p.funcRest(fn, start, false))
@@ -321,9 +342,12 @@ func (p *parser) member(d *ast.ClassDecl) {
 	typ := p.typeRef("member type")
 	name := p.ident("member name")
 	if p.is(lexer.LParen, "") {
-		fn := &ast.FuncDecl{Visibility: vis, Result: typ, Name: name}
+		fn := &ast.FuncDecl{Visibility: vis, Override: override, Result: typ, Name: name}
 		d.Methods = append(d.Methods, p.funcRest(fn, start, false))
 		return
+	}
+	if override {
+		p.fail(diagnostics.ParseUnexpected, name.Span, "only methods can be overridden")
 	}
 	f := &ast.MemberField{Visibility: vis, Type: typ, Name: name}
 	if p.is(lexer.Assign, "") {
@@ -510,14 +534,23 @@ var castTypes = map[string]bool{
 
 func (p *parser) isTypeStart() bool {
 	t := p.tok()
-	return (t.Kind == lexer.Keyword && typeKeywords[t.Text] && p.peekTok(1).Kind != lexer.Dot) ||
-		(t.Kind == lexer.Ident && p.peekTok(1).Kind == lexer.Ident) ||
-		(t.Kind == lexer.Ident && p.isNamedFuncType()) ||
-		(t.Kind == lexer.Ident && p.genericEnd(1) > 0 && p.peekTok(p.genericEnd(1)).Kind == lexer.Ident) ||
-		// a type of another package: geom.Point p
-		(t.Kind == lexer.Ident && p.peekTok(1).Kind == lexer.Dot && p.peekTok(2).Kind == lexer.Ident && p.peekTok(3).Kind == lexer.Ident) ||
-		// a function type returning one: json.Value(json.Value) f
-		(t.Kind == lexer.Ident && p.peekTok(1).Kind == lexer.Dot && p.peekTok(2).Kind == lexer.Ident && p.isNamedFuncTypeAt(3))
+	if t.Kind == lexer.Ident {
+		end := p.namedTypeEnd(0)
+		return p.peekTok(end).Kind == lexer.Ident || p.isNamedFuncTypeAt(end)
+	}
+	return t.Kind == lexer.Keyword && typeKeywords[t.Text] && p.peekTok(1).Kind != lexer.Dot
+}
+
+// namedTypeEnd finds the token after a named type and its concrete selector.
+func (p *parser) namedTypeEnd(start int) int {
+	end := start + 1
+	if p.peekTok(end).Kind == lexer.Dot && p.peekTok(end+1).Kind == lexer.Ident && p.peekTok(end+1).Text != "null" {
+		end += 2
+	}
+	if selected := p.genericEnd(end); selected > 0 {
+		return selected
+	}
+	return end
 }
 
 // genericEnd returns the index, relative to the current token, of the
@@ -555,14 +588,8 @@ func (p *parser) isOp(i int, op string) bool {
 	return t.Kind == lexer.Op && t.Text == op
 }
 
-// isNamedFuncType reports whether the tokens ahead are a function type
-// whose result is a named type, followed by a variable name, such as
-// `Error(string) make`. A call is never followed by a name, so this does
-// not mistake `f(x)` for a type.
-func (p *parser) isNamedFuncType() bool { return p.isNamedFuncTypeAt(1) }
-
-// isNamedFuncTypeAt is isNamedFuncType for parameter lists starting at
-// token i.
+// isNamedFuncTypeAt looks for a function type's parameter list followed
+// by a variable name. An ordinary call is not followed by a name.
 func (p *parser) isNamedFuncTypeAt(start int) bool {
 	i := start
 	for p.peekTok(i).Kind == lexer.LParen {
@@ -605,6 +632,26 @@ var reservedQualifiers = map[string]bool{"matrix": true}
 // type suffixes: `int(int, int)` is a function taking two ints and
 // returning int; `int(int)(string)` takes a string and returns an int(int).
 func (p *parser) typeRef(what string) *ast.TypeRef {
+	ref := p.namedTypeRef(what)
+	for p.is(lexer.LParen, "") {
+		p.next()
+		fn := &ast.FuncTypeRef{Result: ref}
+		if !p.is(lexer.RParen, "") {
+			for {
+				fn.Params = append(fn.Params, p.typeRef("parameter type"))
+				if !p.is(lexer.Comma, "") {
+					break
+				}
+				p.next()
+			}
+		}
+		end := p.expect(lexer.RParen, "')' to close function type")
+		ref = &ast.TypeRef{Func: fn, Span: span(ref.Span, end.Span)}
+	}
+	return ref
+}
+
+func (p *parser) namedTypeRef(what string) *ast.TypeRef {
 	t := p.tok()
 	if !((t.Kind == lexer.Keyword && typeKeywords[t.Text]) || t.Kind == lexer.Ident) {
 		p.unexpected(what)
@@ -631,21 +678,6 @@ func (p *parser) typeRef(what string) *ast.TypeRef {
 			p.unexpected("'>' to close the type arguments")
 		}
 		ref.Span = span(t.Span, p.next().Span)
-	}
-	for p.is(lexer.LParen, "") {
-		p.next()
-		fn := &ast.FuncTypeRef{Result: ref}
-		if !p.is(lexer.RParen, "") {
-			for {
-				fn.Params = append(fn.Params, p.typeRef("parameter type"))
-				if !p.is(lexer.Comma, "") {
-					break
-				}
-				p.next()
-			}
-		}
-		end := p.expect(lexer.RParen, "')' to close function type")
-		ref = &ast.TypeRef{Func: fn, Span: span(t.Span, end.Span)}
 	}
 	return ref
 }
@@ -1057,8 +1089,8 @@ func (p *parser) isLambdaStart() bool {
 	case t1.Kind == lexer.Keyword && typeKeywords[t1.Text]:
 		return t2.Kind != lexer.Dot // `(string.trim(x))` is a parenthesized call
 	case t1.Kind == lexer.Ident:
-		return t2.Kind == lexer.Ident || p.genericEnd(2) > 0 && p.peekTok(p.genericEnd(2)).Kind == lexer.Ident ||
-			t2.Kind == lexer.Dot && p.peekTok(3).Kind == lexer.Ident && p.peekTok(4).Kind == lexer.Ident // (geom.Point p)
+		end := p.namedTypeEnd(1)
+		return p.peekTok(end).Kind == lexer.Ident || p.isNamedFuncTypeAt(end)
 	}
 	return false
 }
@@ -1180,17 +1212,7 @@ func (p *parser) primary() ast.Expr {
 			p.next()
 			// A built-in type keyword is accepted here so that the checker
 			// can explain which types can be created.
-			nt := p.tok()
-			if nt.Kind != lexer.Ident && !(nt.Kind == lexer.Keyword && typeKeywords[nt.Text]) {
-				p.unexpected("type name after 'new'")
-			}
-			p.next()
-			typ := &ast.TypeRef{Name: nt.Text, Span: nt.Span}
-			if nt.Kind == lexer.Ident && p.is(lexer.Dot, "") { // new geom.Point(…)
-				p.next()
-				name := p.ident("class name after '" + nt.Text + ".'")
-				typ = &ast.TypeRef{Pkg: &ast.Ident{Name: nt.Text, Span: nt.Span}, Name: name.Name, Span: span(nt.Span, name.Span)}
-			}
+			typ := p.namedTypeRef("type name after 'new'")
 			call := p.callArgs(nil)
 			return &ast.NewExpr{Type: typ, Args: call.Args, Span: diagnostics.Span{Start: t.Span.Start, End: call.Span.End}}
 		}

@@ -813,6 +813,14 @@ func (s *Server) documentSymbols(uri string) []documentSymbol {
 		}
 		out = append(out, ds)
 	}
+	for _, id := range f.Interfaces {
+		name := id.Name.Name + "<" + id.Selector.String() + ">"
+		ds := sym(name, "interface variant", symbolInterface, id.Span, id.Name.Span)
+		for _, m := range id.Methods {
+			ds.Children = append(ds.Children, sym(m.Name.Name, declSig(m), symbolMethod, m.Span, m.Name.Span))
+		}
+		out = append(out, ds)
+	}
 	for _, e := range f.Externs {
 		out = append(out, sym(e.Name.Name, externDeclSig(e), symbolFunction, e.Span, e.Name.Span))
 	}

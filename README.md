@@ -73,9 +73,12 @@ conversion benchmarks](#rune-libc-allocation-and-number-conversion).
   targets ([guide](docs/guide/18-numbers.md))
 - Structs with value semantics, field-by-field equality, named-field
   literals, methods, and constructors. [Structs](docs/guide/19-structs.md)
-- Classes: fields, methods, one constructor, and `this`; objects are
-  created with `new`, shared by reference, and compared by identity. No
-  inheritance yet ([guide](docs/guide/24-classes.md))
+- Object-oriented programming on the VM and JavaScript target includes
+  reference classes, constructors, member visibility, single inheritance,
+  method overrides, `super`, and runtime method dispatch. Classes explicitly
+  implement concrete interface variants such as `Drawable<int>` and
+  `Drawable<string>`. Each variant is declared separately.
+  [Classes and interfaces](docs/guide/24-classes.md)
 - Text and lists for scripting: `+` and `$"{count} files"` for strings,
   `char`, and `Array<T>` with bounds-checked indexing, nested arrays,
   `for each (T x in a)` loops, slicing, searching, and stable sorting
@@ -156,9 +159,9 @@ TypeScript, which trusts its declarations and erases them, RuneScript
 checks every value that crosses in from JavaScript, and it has no `any`, no
 implicit conversions, and no unchecked casts.
 
-**Not yet implemented:** class inheritance, interfaces, and `static`
-members, `go:` packages, `std:symrs`, objects, arrays, structs, and
-callbacks across the JavaScript boundary, and component tags in templates.
+**Planned:** static members, interface inheritance, `go:` packages,
+`std:symrs`, objects, arrays, structs, and callbacks across the JavaScript
+boundary, and component tags in templates.
 See the [roadmap](docs/ROADMAP.md).
 
 ## Install
@@ -354,6 +357,22 @@ The suite includes:
   translations keep every code block of the English pages.
 
 ## Benchmarks
+
+### Object and interface dispatch
+
+Median time for 100,000 calls on Linux x86-64 with an Intel Core Ultra 7 155H.
+The benchmark rotates direct class calls, virtual calls through a base reference,
+and calls through a concrete interface reference. Each lane verifies the same
+checksum over 12 measured batches after two warm-ups.
+
+| Runtime | Direct | Base reference | Interface reference |
+|---|---:|---:|---:|
+| RuneScript VM | 91.715 ms | 110.701 ms | 112.639 ms |
+| RuneScript → JavaScript, Node 26.15.0 | 3.860 ms | 3.950 ms | 3.979 ms |
+
+Run `python3 bench/dispatch/compare.py` to reproduce these measurements.
+The [BFS benchmark](bench/bfs/README.md) compares RuneScript's JavaScript and
+x86-64 NASM targets with Python and TypeScript on the same maze.
 
 ### LeetCode examples across three languages
 

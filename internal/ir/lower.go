@@ -31,11 +31,17 @@ func lowerProgram(info *checker.Info, statementSpans bool) *Program {
 	}
 	l := &lowerer{info: info, prog: p, funcs: map[*ast.FuncDecl]*Func{}, syms: map[*checker.FuncSym]*Func{},
 		externs: map[*checker.ExternSym]*Extern{}, aggregateOf: map[*ast.Ident]*checker.MemberSet{},
-		methodOf: map[*ast.FuncDecl]*checker.MemberSet{}, ctors: map[*checker.MemberSet]*Func{}}
+		methodOf: map[*ast.FuncDecl]*checker.MemberSet{}, ctors: map[*checker.MemberSet]*Func{},
+		initializers: map[*checker.MemberSet]*Func{}, dispatchers: map[*checker.FuncSym]*Func{}}
 	for _, cs := range info.Members {
 		l.aggregateOf[cs.Name] = cs
 		for _, m := range cs.Methods {
 			l.methodOf[m.Def] = cs
+		}
+	}
+	for _, file := range info.Program.Files {
+		for _, d := range file.AST.Classes {
+			l.classes = append(l.classes, l.aggregateOf[d.Name])
 		}
 	}
 	for _, file := range info.Program.Files {
@@ -80,10 +86,13 @@ type lowerer struct {
 	// Classes: the class of each declaration and method, the constructor
 	// of each class, and, while lowering a constructor's body, its object
 	// (a bare return returns it).
-	aggregateOf map[*ast.Ident]*checker.MemberSet
-	methodOf    map[*ast.FuncDecl]*checker.MemberSet
-	ctors       map[*checker.MemberSet]*Func
-	ctorThis    *Var
+	aggregateOf  map[*ast.Ident]*checker.MemberSet
+	methodOf     map[*ast.FuncDecl]*checker.MemberSet
+	ctors        map[*checker.MemberSet]*Func
+	initializers map[*checker.MemberSet]*Func
+	dispatchers  map[*checker.FuncSym]*Func
+	classes      []*checker.MemberSet
+	ctorThis     *Var
 }
 
 func (l *lowerer) ice(format string, args ...any) {
@@ -136,7 +145,12 @@ func (l *lowerer) lowerMembers(cs *checker.MemberSet) {
 	}
 	if cs.Ctor != nil {
 		f := l.ctor(cs)
-		l.buildCtor(cs, f)
+		if cs.ClassTag != 0 {
+			l.buildDerivedConstructor(cs, f)
+			l.buildInitializer(cs)
+		} else {
+			l.buildCtor(cs, f)
+		}
 		f.Pkg = cs.Pkg.Name
 		l.prog.Funcs = append(l.prog.Funcs, f)
 	}
@@ -766,12 +780,24 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 		return call
 	}
 	if mc, ok := l.info.MethodCalls[e]; ok {
-		args := []Expr{l.value(mc.Recv)} // the object, then the arguments
+		var receiver Expr
+		if mc.Super {
+			receiver = &Load{Var: l.lookup("this")}
+		} else {
+			receiver = l.value(mc.Recv)
+		}
+		args := []Expr{receiver}
 		for _, a := range e.Args {
 			args = append(args, l.expr(a))
 		}
 		if mc.Method != nil {
-			return &CallFunc{Func: l.fn(mc.Method), Args: args, Site: e.Span}
+			var target *Func
+			if !mc.Super && receiver.Type().Kind == types.Class {
+				target = l.dispatch(mc.Method)
+			} else {
+				target = l.fn(mc.Method)
+			}
+			return &CallFunc{Func: target, Args: args, Site: e.Span}
 		}
 		if args[0].Type().Kind == types.Struct {
 			return &CallValue{Callee: requireValue(&GetField{X: args[0], Index: mc.Field}, e.Span), Args: args[1:], Site: e.Span}

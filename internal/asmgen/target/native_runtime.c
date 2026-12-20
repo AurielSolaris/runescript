@@ -42,7 +42,10 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        STRING_LEN, RUNE_COUNT, STRING_INDEX, STRING_LAST_INDEX, STRING_COUNT, STRING_SUFFIX,
        STRING_FIELDS, STRING_JOIN, STRING_REPLACE, STRING_SLICE, FORMAT_VALUE, JSON_PARSE, JSON_STRINGIFY, JSON_LENGTH, JSON_ITEMS,
        JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL, TIME_NOW, TIME_NANO, TIME_MILLI, TIME_SLEEP, TIME_LAST, PARSE_FLOAT,
-       SET_NEW, SET_APPEND, SET_CONTAINS };
+       SET_NEW, SET_APPEND, SET_CONTAINS,
+       GFX_RGBA, GFX_VECTOR, GFX_OPEN, GFX_CLOSE, GFX_SHOULD_CLOSE, GFX_SET_FPS,
+       GFX_DELTA_TIME, GFX_BEGIN, GFX_END, GFX_CLEAR, GFX_RECTANGLE, GFX_CIRCLE,
+       GFX_LINE, GFX_TEXT, GFX_KEY_DOWN, GFX_MOUSE_POSITION, GFX_MOUSE_PRESSED, GFX_MOUSE_DOWN };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -579,6 +582,10 @@ static bool set_append(Set *set, Slot value) {
     return true;
 }
 
+#ifdef RS_RAYLIB_SONAME
+#include "native_graphics.h"
+#endif
+
 // Arguments are in reverse order on the generated stack.
 Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     collect((uintptr_t *)stack);
@@ -587,6 +594,14 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     Bytes *a = (Bytes *)(uintptr_t)first;
     Bytes *b = (Bytes *)(uintptr_t)second;
     switch (operation) {
+#ifdef RS_RAYLIB_SONAME
+    case GFX_RGBA: case GFX_VECTOR: case GFX_OPEN: case GFX_CLOSE:
+    case GFX_SHOULD_CLOSE: case GFX_SET_FPS: case GFX_DELTA_TIME:
+    case GFX_BEGIN: case GFX_END: case GFX_CLEAR: case GFX_RECTANGLE:
+    case GFX_CIRCLE: case GFX_LINE: case GFX_TEXT: case GFX_KEY_DOWN:
+    case GFX_MOUSE_POSITION: case GFX_MOUSE_PRESSED: case GFX_MOUSE_DOWN:
+        return graphics_host(operation, stack + count, site);
+#endif
     case JSON_PARSE: case JSON_STRINGIFY: case JSON_LENGTH: case JSON_ITEMS:
     case JSON_GET: case JSON_INT: case JSON_FLOAT: case JSON_BOOL:
         return json_host(operation, first, second, site);

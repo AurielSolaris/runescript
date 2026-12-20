@@ -19,18 +19,23 @@ import (
 // everywhere, protected is this package, private is this file. Objects
 // are made with `new Name(args)`. Inside methods and the constructor the
 // object is `this`, which is required to reach its fields and methods.
-// There is no inheritance, no static member, and no nested class yet.
 
 // MemberSet holds the members of a declared struct or class.
 type MemberSet struct {
-	Type        *types.Type
-	Name        *ast.Ident
-	Span        ast.Span
-	Visibility  ast.Visibility
-	MethodDecls []*ast.FuncDecl
-	CtorDecls   []*ast.FuncDecl
-	File        *loader.File
-	Pkg         *loader.Package
+	Type          *types.Type
+	Name          *ast.Ident
+	Span          ast.Span
+	Visibility    ast.Visibility
+	MethodDecls   []*ast.FuncDecl
+	CtorDecls     []*ast.FuncDecl
+	File          *loader.File
+	Pkg           *loader.Package
+	BaseRef       *ast.TypeRef
+	InterfaceRefs []*ast.TypeRef
+	Base          *MemberSet
+	ClassTag      int64 // nonzero for classes that participate in inheritance
+	OwnStart      int
+	SuperCall     *ast.CallExpr
 	// Fields are the field declarations, in the order of Type.Fields.
 	Fields     []*ast.MemberField
 	FieldDecls []*ast.MemberField
@@ -53,6 +58,7 @@ type MethodCall struct {
 	Recv   ast.Expr
 	Method *FuncSym
 	Field  int
+	Super  bool
 }
 
 // declareClass declares d's name like a struct's.
@@ -70,7 +76,7 @@ func (c *checker) declareClass(d *ast.ClassDecl) {
 		c.errorf(diagnostics.NameRedeclared, d.Name.Span, "'%s' is already declared in package %s", name, c.file.Package.Name)
 		return
 	}
-	cs := &MemberSet{Type: types.NewClass(name), Name: d.Name, Span: d.Span, Visibility: d.Visibility, MethodDecls: d.Methods, CtorDecls: d.Ctors, File: c.file, Pkg: c.file.Package, Methods: map[string]*FuncSym{}}
+	cs := &MemberSet{Type: types.NewClass(name), Name: d.Name, Span: d.Span, Visibility: d.Visibility, MethodDecls: d.Methods, CtorDecls: d.Ctors, File: c.file, Pkg: c.file.Package, Methods: map[string]*FuncSym{}, BaseRef: d.Base, InterfaceRefs: d.Implements}
 	c.info.Members[cs.Type] = cs
 	s.add(name, &symbol{cl: cs, typ: cs.Type})
 	c.aggregates = append(c.aggregates, cs)
@@ -79,6 +85,18 @@ func (c *checker) declareClass(d *ast.ClassDecl) {
 
 func (c *checker) classFields(cs *MemberSet) {
 	seen := map[string]bool{}
+	if cs.Base != nil {
+		cs.Fields = append(cs.Fields, cs.Base.Fields...)
+		cs.Type.Fields = append(cs.Type.Fields, cs.Base.Type.Fields...)
+	} else if cs.ClassTag != 0 {
+		name := &ast.Ident{Name: "$class"}
+		cs.Fields = append(cs.Fields, &ast.MemberField{Name: name})
+		cs.Type.Fields = append(cs.Type.Fields, &types.Field{Name: name.Name, Type: types.Int})
+	}
+	cs.OwnStart = len(cs.Fields)
+	for _, f := range cs.Fields {
+		seen[f.Name.Name] = true
+	}
 
 	for _, fd := range cs.FieldDecls {
 		t := c.resolveType(fd.Type)
@@ -94,6 +112,10 @@ func (c *checker) classFields(cs *MemberSet) {
 			c.errorf(diagnostics.NameRedeclared, fd.Name.Span, "class %s already has a field %q", cs.Type, fd.Name.Name)
 			continue
 		}
+		if baseMethod := cs.Base.method(fd.Name.Name); baseMethod != nil && c.canAccess(baseMethod.Owner, baseMethod.visibility()) {
+			c.errorf(diagnostics.NameRedeclared, fd.Name.Span, "field %q conflicts with inherited method", fd.Name.Name)
+			continue
+		}
 		seen[fd.Name.Name] = true
 		cs.Type.Fields = append(cs.Type.Fields, &types.Field{Name: fd.Name.Name, Type: t})
 		cs.Fields = append(cs.Fields, fd)
@@ -102,6 +124,7 @@ func (c *checker) classFields(cs *MemberSet) {
 
 // aggregateMembers resolves method and constructor signatures after fields.
 func (c *checker) aggregateMembers() {
+	c.orderClasses()
 	for _, cs := range c.aggregates {
 		c.enterFile(cs.File)
 		if cs.Type.Kind == types.Class {
@@ -124,7 +147,11 @@ func (c *checker) aggregateMembers() {
 				continue
 			}
 			names[md.Name.Name] = md.Name.Span
-			cs.Methods[md.Name.Name] = &FuncSym{Name: md.Name.Name, Type: t, Def: md, File: cs.File, Pkg: cs.Pkg}
+			method := &FuncSym{Name: md.Name.Name, Type: t, Def: md, File: cs.File, Pkg: cs.Pkg, Owner: cs}
+			if cs.Type.Kind == types.Class {
+				c.checkOverride(cs, method)
+			}
+			cs.Methods[md.Name.Name] = method
 		}
 		for _, extra := range cs.CtorDecls[min(1, len(cs.CtorDecls)):] {
 			c.errorf(diagnostics.NameRedeclared, extra.Name.Span, "%s %s already has a constructor, at %s", aggregateKind(cs.Type), cs.Type, cs.CtorDecls[0].Name.Span.Start.Where(c.file.Source)).
@@ -146,7 +173,15 @@ func (c *checker) aggregateMembers() {
 	for _, cs := range c.aggregates {
 		c.enterFile(cs.File)
 		if cs.Ctor != nil {
-			c.firstValues(cs)
+			if cs.ClassTag == 0 {
+				c.firstValues(cs)
+			} else if cs.Ctor.Def != nil && len(cs.Ctor.Def.Body.Stmts) != 0 {
+				if st, ok := cs.Ctor.Def.Body.Stmts[0].(*ast.ExprStmt); ok {
+					if st.Call.Pkg == nil && st.Call.Fn != nil && st.Call.Fn.Name == "super" {
+						cs.SuperCall = st.Call
+					}
+				}
+			}
 		}
 	}
 }
@@ -224,7 +259,8 @@ func (c *checker) aggregateBodies() {
 		if cs.File != c.file {
 			continue
 		}
-		for i, fd := range cs.Fields {
+		for i := cs.OwnStart; i < len(cs.Fields); i++ {
+			fd := cs.Fields[i]
 			if fd.Init == nil {
 				continue
 			}
@@ -247,6 +283,8 @@ func (c *checker) aggregateBodies() {
 		}
 		if cs.Ctor != nil && cs.Ctor.Def != nil {
 			c.memberBody(cs.Ctor.Def, types.NewFunc(cs.Ctor.Type.Params, types.VoidT), cs, fmt.Sprintf("the constructor of %s", cs.Type))
+		} else if cs.Base != nil {
+			c.checkSuperConstructor(cs, cs.Name.Span)
 		}
 	}
 }
@@ -263,7 +301,14 @@ func (c *checker) memberBody(fn *ast.FuncDecl, t *types.Type, cs *MemberSet, wha
 	for i, p := range fn.Params {
 		c.declareVar(p.Name, t.Params[i], true)
 	}
-	c.stmts(fn.Body.Stmts)
+	stmts := fn.Body.Stmts
+	if cs.ClassTag != 0 && cs.Ctor.Def == fn {
+		c.checkSuperConstructor(cs, fn.Name.Span)
+		if cs.SuperCall != nil {
+			stmts = stmts[1:]
+		}
+	}
+	c.stmts(stmts)
 	c.pop()
 	c.checkReturns(fn.Body)
 }
@@ -298,12 +343,17 @@ func (c *checker) memberVisible(cs *MemberSet, vis ast.Visibility, what, name st
 	return true
 }
 
+func (c *checker) canAccess(cs *MemberSet, vis ast.Visibility) bool {
+	return vis == ast.VisPublic || vis == ast.VisProtected && c.file.Package == cs.Pkg ||
+		vis == ast.VisPrivate && c.file == cs.File
+}
+
 // classField checks x.name on an object of class t: a field.
 func (c *checker) classField(e *ast.SelectorExpr, t *types.Type) *types.Type {
 	cs := c.info.Members[t]
 	i := types.FieldIndex(t, e.Name.Name)
 	if i < 0 {
-		if cs.Methods[e.Name.Name] != nil {
+		if cs.method(e.Name.Name) != nil {
 			c.errorf(diagnostics.NameNotAValue, e.Name.Span, "method '%s' of class %s can only be called", e.Name.Name, t).
 				WithHelp(fmt.Sprintf("call it: %s(...); to pass it on, wrap the call in a lambda", e.Name.Name))
 			return types.InvalidT
@@ -312,7 +362,7 @@ func (c *checker) classField(e *ast.SelectorExpr, t *types.Type) *types.Type {
 			WithHelp(memberHelp(cs))
 		return types.InvalidT
 	}
-	c.memberVisible(cs, cs.Fields[i].Visibility, "field", e.Name.Name, e.Name.Span)
+	c.memberVisible(cs.fieldOwner(i), cs.Fields[i].Visibility, "field", e.Name.Name, e.Name.Span)
 	return t.Fields[i].Type
 }
 
@@ -320,13 +370,13 @@ func (c *checker) classField(e *ast.SelectorExpr, t *types.Type) *types.Type {
 // a field holding a function.
 func (c *checker) methodCall(e *ast.CallExpr, recv ast.Expr, name *ast.Ident, t *types.Type) *types.Type {
 	cs := c.info.Members[t]
-	if m := cs.Methods[name.Name]; m != nil {
-		c.memberVisible(cs, m.Def.Visibility, "method", name.Name, name.Span)
+	if m := cs.method(name.Name); m != nil {
+		c.memberVisible(m.Owner, m.Def.Visibility, "method", name.Name, name.Span)
 		c.info.MethodCalls[e] = &MethodCall{Recv: recv, Method: m}
 		return c.checkArgs(m.Type, e, fmt.Sprintf("method '%s.%s'", t, name.Name))
 	}
 	if i := types.FieldIndex(t, name.Name); i >= 0 {
-		c.memberVisible(cs, cs.Fields[i].Visibility, "field", name.Name, name.Span)
+		c.memberVisible(cs.fieldOwner(i), cs.Fields[i].Visibility, "field", name.Name, name.Span)
 		ft := t.Fields[i].Type
 		if ft.Kind == types.Func {
 			c.info.MethodCalls[e] = &MethodCall{Recv: recv, Field: i}
@@ -369,10 +419,19 @@ func (c *checker) newObject(e *ast.NewExpr, t *types.Type) *types.Type {
 func memberHelp(cs *MemberSet) string {
 	var fields, methods []string
 	for _, f := range cs.Type.Fields {
+		if f.Name == "$class" {
+			continue
+		}
 		fields = append(fields, f.Name)
 	}
-	for name := range cs.Methods {
-		methods = append(methods, name+"()")
+	seen := map[string]bool{}
+	for parent := cs; parent != nil; parent = parent.Base {
+		for name := range parent.Methods {
+			if !seen[name] {
+				methods = append(methods, name+"()")
+				seen[name] = true
+			}
+		}
 	}
 	sort.Strings(methods)
 	switch {

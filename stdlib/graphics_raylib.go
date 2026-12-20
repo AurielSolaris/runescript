@@ -72,6 +72,10 @@ func (raylibBackend) mousePressed(button int32) bool {
 	return rl.IsMouseButtonPressed(rl.MouseButton(button))
 }
 
+func (raylibBackend) mouseDown(button int32) bool {
+	return rl.IsMouseButtonDown(rl.MouseButton(button))
+}
+
 func (raylibBackend) loadTexture(path string) (any, bool) {
 	t := rl.LoadTexture(path)
 	return t, rl.IsTextureValid(t)
