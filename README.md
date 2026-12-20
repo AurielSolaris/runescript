@@ -38,131 +38,108 @@ protected int main() {
 }
 ```
 
-## Status: v0.7 in progress (early development)
+## Status and features
 
-**New in native builds** — RuneScript now has separate 32-bit and 64-bit
-NASM backends and an embedded [Rune libc](libc/README.md). The library
-has Linux, Windows and BSD adapters across six CPU profiles. Native
-RuneScript executables currently target Linux. See the [new memory
-benchmark](#rune-libc-memory-benchmark) and the [allocator and number
-conversion benchmarks](#rune-libc-allocation-and-number-conversion).
+The CLI reports `0.7.0-dev`. The current development build includes tested
+language features from the classes milestone, including inheritance and
+concrete interface variants on the VM and JavaScript targets.
+[Roadmap](docs/ROADMAP.md)
 
-**Works now**, and is covered by tests:
+### Language and object model
 
-- Packages; functions declared `public|private|protected <type> <name>(…)`; recursion;
-  the entry point `protected int main()`, whose result is the exit status
-- Nested functions, prototypes, function types (`int(int, int)`), callbacks, and lambdas (`(int a) => a * 2`)
-- `int`/`sint`, `uint`, `bool`, `string`, `void`
-- Variables, `=`, `+= -= *= /= %=`, `++`/`--`; `int n;` starts at `int.null` and `n.isNull` checks
-  for absence. Shadowing in nested blocks produces a warning
-- Arithmetic, comparison, and logical operators
-- `if`/`else if`/`else`, `while`, `for`, `break`, `continue`, `return`
-- `trace(...)`
-- Standard library: `use "std:string";` gives Go's `strings` functions as `string.toUpper(s)` and so on
-- Multi-file programs use packages such as `use "geom";` or direct file
-  imports such as `use "./lib/x.rsc";`. Each `.rsm` module declares its
-  SemVer version and may declare its author and license.
+- **Functions and modules.** Programs enter through `protected int main()`
+  and return an exit status. Functions support recursion, prototypes, nested
+  definitions, function types, callbacks, and lambdas. Import packages with
+  `use "geom";` or individual files with `use "./lib/x.rsc";`. Each
+  `.rsm` module declares a SemVer version and can declare an author and
+  license. [Functions](docs/guide/06-functions.md) ·
   [Packages and files](docs/guide/12-packages-and-files.md)
-- `float` (float32 by default, widening without loss), `float32`, `float64`;
-  IEEE 754 with `NaN` and `Infinity`, as in ActionScript
-- Checked C-style conversions: `(int) 64.3`, `(float) "64.7"`, `(uint) n`
-  ([guide](docs/guide/13-floats-and-conversions.md))
-- Exact-width integers `int8` … `uint64` (64-bit values are BigInts in
-  JavaScript), hex/binary/octal literals with `_` separators, bit
-  operators, and `std:math`, whose results are bit-identical on both
-  targets ([guide](docs/guide/18-numbers.md))
-- Structs with value semantics, field-by-field equality, named-field
-  literals, methods, and constructors. [Structs](docs/guide/19-structs.md)
-- Object-oriented programming on the VM and JavaScript target includes
-  reference classes, constructors, member visibility, single inheritance,
-  method overrides, `super`, and runtime method dispatch. Classes explicitly
-  implement concrete interface variants such as `Drawable<int>` and
-  `Drawable<string>`. Each variant is declared separately.
+- **Checked types.** RuneScript supports `int`/`sint`, `uint`, exact-width
+  integers from `int8` to `uint64`, IEEE 754 floats, `bool`, `char`, `string`,
+  and `void`. Generic `float` starts at 32-bit precision and widens when
+  needed. C-style conversions are checked, integer overflow and division by
+  zero raise errors, and intermediate `int`/`uint` expressions can widen
+  exactly. A declaration such as `int n;` starts at `int.null`, which can
+  be tested with `n.isNull`. [Numbers](docs/guide/18-numbers.md) ·
+  [Conversions](docs/guide/13-floats-and-conversions.md) ·
+  [Typed nulls](docs/guide/17-typed-nulls.md)
+- **Structs and object-oriented programming.** Structs are value types with
+  named fields, constructors, methods, and field-by-field equality.
+  Classes on the VM and JavaScript targets have reference semantics, member
+  visibility, single inheritance, overrides, `super`, and runtime method
+  dispatch. Classes explicitly implement separately declared contracts such
+  as `Drawable<int>` and `Drawable<string>`.
+  [Structs](docs/guide/19-structs.md) ·
   [Classes and interfaces](docs/guide/24-classes.md)
-- Text and lists for scripting: `+` and `$"{count} files"` for strings,
-  `char`, and `Array<T>` with bounds-checked indexing, nested arrays,
-  `for each (T x in a)` loops, slicing, searching, and stable sorting
-  ([guide](docs/guide/16-text-and-arrays.md)); `std:string` covers Go's
-  `strings` package, including `split`, `fields`, `join`, and callbacks
-  ([guide](docs/guide/10-std-string.md))
-- ActionScript-style errors: `throw new RangeError("…")`,
-  `try`/`catch (Error e)`/`catch (e)`/`finally`; runtime errors are catchable
-  ([guide](docs/guide/14-errors.md))
-- Compile-time type checking with located diagnostics, including rejection
-  of signed → unsigned assignment
-- Integer overflow and division by zero are reported as runtime errors and
-  never wrap silently; intermediate `int`/`uint` results widen exactly, so
-  `big * big / big` works ([guide](docs/guide/04-operators.md#overflow-never-wraps-silently))
-- [`std:time`](docs/guide/27-std-time.md) provides timestamps, elapsed time and millisecond sleeps
-- Files, input, and output on both targets: `std:io` (print without a
-  newline, red error and yellow warning lines, standard input), `std:process`
-  (arguments, environment), `std:fs` (text and binary files, directories), and `std:path`
-  (Node.js's path rules, implemented in RuneScript's runtimes)
-  ([guide](docs/guide/20-files-and-input.md))
-- JSON with `std:json`: `json.parse`, checked reading (`json.get`,
-  `json.asInt`, …), building, and `json.stringify`, with the same parser and
-  error messages on both targets ([guide](docs/guide/21-json.md))
-- CSV, matrices, and versions: `std:csv` (RFC 4180 reading and writing),
-  `std:matrix` (products, determinants, inverses, and linear systems on
-  `Array<Array<float64>>`, bit-identical on both targets), and `std:semver`
-  (SemVer 2.0.0 versions compared and matched like npm)
-  ([guide](docs/guide/22-csv-matrix-semver.md))
-- `build --target js` emits a standalone ES module with optional source
-  maps. It emits reachable RuneScript functions and selects the runtime
-  helpers and standard-library methods they use. `build --target web`
-  splits shared runtime helpers into a cacheable module and loads the
-  remaining helpers per page. [Page styles](docs/guide/46-styling.md)
-  support public CSS, built-in SCSS compilation and automatic rule
-  sharing with `--extract-css`. Use `--analyze` to inspect each page.
-  [JavaScript and web builds](docs/guide/11-javascript.md) · [SCSS example](examples/scss-web/)
-- [Static HTML and hydration](docs/guide/45-static-generation.md). The
-  [two-page example](examples/multi-page/) ships zero JavaScript. Mixed
-  pages reuse static elements and attach bindings in the browser. Markdown
-  trees can publish nested pages directly from existing README files.
-- Web pages with `rune:dom`: components with HTML and SVG templates whose
-  every element and attribute is checked at compile time, escaped `{{ }}`
-  text, `$if`/`$elseif`/`$else`, `$foreach`, events, and runes (signals) that update
-  exactly what read them, with no virtual DOM
-  ([guide](docs/guide/15-web-pages.md), [examples](examples/web/))
-- [Reactive arrays, maps and sets](docs/guide/32-collections.md),
-  [children, named slots and context providers](docs/guide/33-composition.md),
-  and [window, document, history, clipboard and storage](docs/guide/35-browser-apis.md).
-  Try the [notebook](examples/web-platform/) with
-  `runescript build --target web --minify --split-routes --analyze examples/web-platform`.
-  [Route splitting](docs/guide/37-routing.md) defers eligible components until navigation.
-  [Minification](docs/guide/47-web-cli.md) runs in the compiler and preserves source maps.
-- [Typed events](docs/guide/28-browser-events.md), [element references](docs/guide/29-element-refs.md),
-  [lifecycle hooks](docs/guide/30-lifecycle.md) and [two-way bindings](docs/guide/34-bindings.md)
-- [Routing with `rune:router`](docs/guide/37-routing.md) supports hash, history and
-  multi-page navigation. Try the [terminal](examples/browser/main.rsc) with
-  `runescript dev examples/browser/main.rsc`. Enter `help` to open a chapter.
-- Calling JavaScript through `extern` declarations, including the
-  host-neutral `rune:fs`. Every value that comes back from JavaScript is
-  checked against its declared type
-- Warnings for unused variables, parameters, and uses, unreachable code,
-  discarded results, and shadowing, with `-Werror` and `--allow <code>`;
-  errors in red and warnings in yellow on a terminal (`--color`)
-- Editor support: a language server, `runescript lsp`, with diagnostics,
-  navigation, signature help, local rename, formatting, and quick fixes, plus packages
-  for VS Code, Vim and Neovim, and Emacs ([guide](docs/guide/23-editors.md),
-  [editors/](editors/README.md))
-- Graphics through `rune.gfx` and `rune.gui` on desktop and in the browser
-  with `build --target wasm`. [Graphics guide](docs/guide/25-native-graphics.md)
-- [Computed signals and effects](docs/guide/31-reactivity.md), [automatic timer cleanup](docs/guide/41-scheduling.md)
-  and [component styling](docs/guide/46-styling.md)
-- [Hot module replacement and RuneScript DevTools](docs/guide/48-browser-tools.md)
-  for web apps. `runescript run --watch` re-runs a command-line program
+- **Control flow and errors.** Use the C-family operators and control flow,
+  including `if`, `while`, `for`, and `for each`. Use `trace(...)` for output
+  and `throw`, `try`, `catch`, and `finally` to handle errors. Runtime errors
+  such as integer overflow are catchable. [Control flow](docs/guide/05-control-flow.md) ·
+  [Errors](docs/guide/14-errors.md)
 
-**On JavaScript compatibility:** RuneScript does not yet promise full
-JavaScript compatibility. What it promises is strict code: unlike
-TypeScript, which trusts its declarations and erases them, RuneScript
-checks every value that crosses in from JavaScript, and it has no `any`, no
-implicit conversions, and no unchecked casts.
+### Standard library
 
-**Planned:** static members, interface inheritance, `go:` packages,
-`std:symrs`, objects, arrays, structs, and callbacks across the JavaScript
-boundary, and component tags in templates.
-See the [roadmap](docs/ROADMAP.md).
+- **Text and collections.** Strings support concatenation and interpolation.
+  Arrays support nesting, bounds-checked indexing, iteration, slicing,
+  searching, and stable sorting. Sets provide membership and set operations.
+  `std:string` includes splitting, joining, and callback-based operations.
+  [Text and arrays](docs/guide/16-text-and-arrays.md) ·
+  [Sets](docs/guide/sets.md) · [String library](docs/guide/10-std-string.md)
+- **I/O, data, and time.** The VM and JavaScript targets provide streams,
+  process arguments and environment variables, file and directory operations,
+  and Node.js-style path utilities. The standard library also covers checked
+  JSON reading and writing, CSV, matrix operations, SemVer matching,
+  timestamps, and sleep. [Files and I/O](docs/guide/20-files-and-input.md) ·
+  [JSON](docs/guide/21-json.md) ·
+  [CSV, matrices, and versions](docs/guide/22-csv-matrix-semver.md) ·
+  [Time](docs/guide/27-std-time.md)
+
+### Build targets and graphics
+
+| Target | What it runs or produces |
+|---|---|
+| VM | `runescript run` executes source locally. Use `--watch` to rerun it on save. |
+| JavaScript | `build --target js` emits a standalone ES module with optional source maps, including reachable code and the runtime helpers it uses. |
+| Web | `build --target web` builds multi-page sites with shared runtime modules, CSS or SCSS, static HTML, and optional hydration. |
+| Linux native | `build --target asm` emits NASM source. `build --target native` links supported programs as Linux x86 or x86-64 executables. |
+| Browser graphics | `build --target wasm` bundles the Go VM with Raylib's WebAssembly backend. |
+
+The native compiler embeds [Rune libc](libc/README.md), whose C library
+adapters cover Linux, Windows, and BSD. Desktop and WebAssembly graphics
+provide `rune.gfx` drawing and input plus `rune.gui` widgets. Linux NASM
+builds use system Raylib for the supported window, drawing, and input
+primitives. [Native compilation](docs/guide/26-native-compilation.md) ·
+[Graphics](docs/guide/25-native-graphics.md)
+
+### Web development and tools
+
+- **Components and browser APIs.** `rune:dom` provides checked HTML and SVG
+  templates, escaped interpolation, conditionals, lists, signals, and
+  reactive collections. It also supports typed events, element references,
+  two-way bindings, slots, context, lifecycle hooks, and timers with
+  automatic cleanup. [Web pages](docs/guide/15-web-pages.md) ·
+  [Reactivity](docs/guide/31-reactivity.md) ·
+  [Browser APIs](docs/guide/35-browser-apis.md)
+- **Publishing and navigation.** Generate static HTML with selective
+  hydration, publish Markdown trees, or use hash, history, and multi-page
+  routing. Web builds support CSS extraction, route splitting, minification,
+  and bundle analysis. The dev server provides hot module replacement and
+  RuneScript DevTools. [Static generation](docs/guide/45-static-generation.md) ·
+  [Routing](docs/guide/37-routing.md) · [Web CLI](docs/guide/47-web-cli.md) ·
+  [Browser tools](docs/guide/48-browser-tools.md)
+- **Interop and editors.** Use `extern` to call JavaScript. RuneScript
+  checks returned values against their declared types. `runescript lsp`
+  provides diagnostics, navigation, signature help, local rename, formatting,
+  and quick fixes. Use `-Werror` or `--allow <code>` to configure warnings.
+  [JavaScript interop](docs/guide/11-javascript.md#calling-javascript-extern-functions) ·
+  [Diagnostics](docs/guide/08-diagnostics.md) · [Editors](editors/README.md)
+
+For examples, try the [BFS visualizer](examples/bfs/), the
+[web notebook](examples/web-platform/), or the
+[terminal router demo](examples/browser/).
+
+The [roadmap](docs/ROADMAP.md) tracks static members, interface inheritance,
+NASM object dispatch, and richer JavaScript interop.
 
 ## Install
 
