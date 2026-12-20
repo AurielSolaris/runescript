@@ -71,7 +71,7 @@ function createRuntime() {
     return e;
   };
   // FAULTS are the error types of runtime errors that can be caught.
-  const FAULTS = { [CODES.overflow]: "RangeError", [CODES.divideByZero]: "RangeError", [CODES.nativeFailed]: "Error", [CODES.externThrew]: "Error", [CODES.noMountTarget]: "Error", [CODES.index]: "RangeError", [CODES.shift]: "RangeError", [CODES.domValue]: "TypeError", [CODES.nullValue]: "TypeError" };
+  const FAULTS = { [CODES.overflow]: "RangeError", [CODES.divideByZero]: "RangeError", [CODES.nativeFailed]: "Error", [CODES.externThrew]: "Error", [CODES.noMountTarget]: "Error", [CODES.setDuplicate]: "Error", [CODES.index]: "RangeError", [CODES.shift]: "RangeError", [CODES.domValue]: "TypeError", [CODES.nullValue]: "TypeError" };
 
   // at returns the file, line, and column of a call site.
   const at = (site) => {
@@ -315,6 +315,16 @@ function createRuntime() {
   //
   // Arrays are JavaScript arrays, held by reference as in RuneScript.
   // Every access is bounds-checked, in the interpreter's order.
+
+  function setAppend(set, value, site) {
+    if (set.has(value)) fail(CODES.setDuplicate, site, "duplicate value in set");
+    set.add(value);
+  }
+  function setNew(values, site) {
+    const set = new Set();
+    for (const value of values) setAppend(set, value, site);
+    return set;
+  }
 
   function checkIndex(a, i, site) {
     if (!(i >= 0 && i < a.length)) fail(CODES.index, site, `index ${i} is out of range for an array of length ${a.length}`);
@@ -4083,6 +4093,8 @@ function createRuntime() {
     aget,
     aset,
     aupd,
+    setNew,
+    setAppend,
     apop,
     ainsert,
     aremove,

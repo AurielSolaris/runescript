@@ -94,9 +94,13 @@ func (a *analysis) describeIdent(n *ast.Ident, parent, grand node) string {
 				return code("bool " + info.Builtins[p] + "(float x)")
 			case p.Pkg == nil && n.Name == "trace" && info.VarRefs[n] == nil:
 				return code("void trace(...)") + "\n\nWrites its arguments, separated by spaces, and a line break."
-			case info.ArrayCalls[p] != "":
+			case info.CollectionCalls[p] != "":
 				if t := info.Types[p]; t != nil {
-					return code(t.String()+" "+info.ArrayCalls[p]+"(...)") + "\n\nArray method"
+					kind := "Array method"
+					if receiver := info.Types[p.Pkg]; receiver != nil && receiver.Kind == types.Set {
+						kind = "Set method"
+					}
+					return code(t.String()+" "+info.CollectionCalls[p]+"(...)") + "\n\n" + kind
 				}
 			}
 			if t := info.Types[n]; t != nil {
@@ -649,6 +653,9 @@ func (a *analysis) memberItems(q string, off int, add func(string, int, string))
 			for _, m := range []string{"push", "pop", "insert", "removeAt", "slice", "indexOf", "contains", "reverse", "sort"} {
 				add(m, kindMethod, "Array method")
 			}
+		case t.Kind == types.Set:
+			add("append", kindMethod, "void append("+t.Elem.String()+")")
+			add("contains", kindMethod, "bool contains("+t.Elem.String()+")")
 		case t.Kind == types.Struct:
 			for _, f := range t.Fields {
 				add(f.Name, kindField, f.Type.String())

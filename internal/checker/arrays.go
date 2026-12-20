@@ -123,7 +123,7 @@ const arrayHelp = "arrays have the field length and the methods push, pop, inser
 //	sort()           sort in place, ascending       void (T a number, char, or string)
 //	sort(less)       sort in place by less          void (less is bool(T, T))
 func (c *checker) arrayMethod(e *ast.CallExpr, name *ast.Ident, t *types.Type) *types.Type {
-	c.info.ArrayCalls[e] = name.Name
+	c.info.CollectionCalls[e] = name.Name
 	argc := func(n int, what string) bool {
 		if len(e.Args) == n {
 			return true
@@ -192,7 +192,7 @@ func (c *checker) arrayMethod(e *ast.CallExpr, name *ast.Ident, t *types.Type) *
 		}
 		return types.VoidT
 	}
-	delete(c.info.ArrayCalls, e)
+	delete(c.info.CollectionCalls, e)
 	c.errorf(diagnostics.TypeNoField, name.Span, "'%s' has no method '%s'", t, name.Name).WithHelp(arrayHelp)
 	c.exprs(e.Args)
 	return types.InvalidT

@@ -355,6 +355,25 @@ The suite includes:
 
 ## Benchmarks
 
+### LeetCode examples across three languages
+
+The [LeetCode benchmark](examples/leetcode/README.md) compares eight examples
+in the RuneScript VM, Python, and TypeScript compiled to JavaScript for Node.
+The table reports median elapsed time per process, including startup.
+All eight examples produced matching output. See the linked benchmark for
+tool versions, algorithm differences, and reproduction steps.
+
+| Example | RuneScript VM (ms) | Python (ms) | TypeScript/Node (ms) | Output |
+|---|---:|---:|---:|---|
+| add-binary | 9.435 | 16.075 | 36.031 | match |
+| add-numbers | 8.615 | 14.121 | 34.131 | match |
+| contains-duplicate-set | 7.900 | 14.818 | 31.799 | match |
+| contains-duplicate | 8.294 | 14.004 | 30.296 | match |
+| count-valid-selections | 8.797 | 12.115 | 28.366 | match |
+| my-atoi | 8.817 | 15.461 | 36.963 | match |
+| pow | 8.582 | 14.121 | 34.078 | match |
+| three-sum-closest | 8.211 | 13.587 | 30.838 | match |
+
 <h3>Recursive Fibonacci at n = 24</h3>
 
 <p>All 12 configurations returned <strong>46,368</strong> for <code>fibonacci(24)</code>.
@@ -619,6 +638,10 @@ that generate full reports, and instructions for adding a benchmark.
 
 ## Examples
 
+[LeetCode examples](examples/leetcode/) includes RuneScript, Python, and
+TypeScript solutions for eight problems. The duplicate detection example
+uses the built-in [`Set<T>`](docs/guide/sets.md) type.
+
 [`rcat`](examples/rcat.rsc) is a command-line utility written entirely in
 RuneScript. Run `runescript run examples/rcat.rsc file.txt` to copy a file
 or pipe input into it. It supports `-` for stdin, `-u`, and `--`.
@@ -695,6 +718,7 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [Language specification](docs/LANGUAGE_SPEC.md): grammar and rules, with each rule's implementation status
 - [Standard library: std:string](docs/guide/10-std-string.md)
 - [Measuring time with `std:time`](docs/guide/27-std-time.md) covers timestamps, elapsed time, and sleep.
+- [Sets: `Set<T>`, membership, and duplicate errors](docs/guide/sets.md)
 - [Text and lists: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
 - [Typed nulls, concrete types, and generics](docs/guide/17-typed-nulls.md)
 - [Numbers in depth: widths, literals, bits, std:math](docs/guide/18-numbers.md)

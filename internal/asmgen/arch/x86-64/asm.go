@@ -189,6 +189,8 @@ func (g *generator) stmt(s ir.Stmt) {
 		g.expr(s.X)
 	case *ir.IndexSet:
 		g.indexSet(s)
+	case *ir.ObjectSet:
+		g.objectSet(s)
 	case *ir.Try:
 		g.try(s)
 	case *ir.Return:
@@ -306,6 +308,11 @@ func (g *generator) expr(e ir.Expr) {
 		g.line("    lea rax, [rs_fn_%d]", g.functionID(e.Func))
 	case *ir.StructLit:
 		g.structLiteral(e)
+	case *ir.ObjectNew:
+		g.objectNew(e)
+	case *ir.ObjectGet:
+		g.expr(e.X)
+		g.line("    mov rax, [rax+%d]", 8*e.Index)
 	case *ir.GetField:
 		g.expr(e.X)
 		g.line("    mov rax, [rax+%d]", 8*e.Index)
@@ -330,6 +337,18 @@ func (g *generator) expr(e ir.Expr) {
 		g.index(e)
 	case *ir.IndexOld:
 		g.line("    mov rax, [rsp+%d]", 8*(g.words-g.oldIndexWord))
+	case *ir.SetLit:
+		site := g.faultFormat(diagnostics.RunSetDuplicate, e.Site, "%s")
+		args := append([]ir.Expr{&ir.IntConst{T: types.Int, Value: int64(abi.SetLayout(e.T.Elem))}}, e.Elems...)
+		g.hostCall(abi.HostSetNew, args, &site)
+	case *ir.SetCall:
+		args := []ir.Expr{e.X, e.Value}
+		if e.Method == "contains" {
+			g.hostCall(abi.HostSetContains, args, nil)
+		} else {
+			site := g.faultFormat(diagnostics.RunSetDuplicate, e.Site, "%s")
+			g.hostCall(abi.HostSetAppend, args, &site)
+		}
 	case *ir.ArrayLit:
 		g.arrayLiteral(e)
 	case *ir.ArrayPush:

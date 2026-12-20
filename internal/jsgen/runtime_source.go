@@ -105,6 +105,7 @@ func fillRuntime(tables map[string]bool, source string) string {
 		"noMountTarget": diagnostics.RunNoMountTarget.String(),
 		"domValue":      diagnostics.RunDOMValue.String(),
 		"index":         diagnostics.RunIndex.String(),
+		"setDuplicate":  diagnostics.RunSetDuplicate.String(),
 		"nullValue":     diagnostics.RunNullValue.String(),
 		"shift":         diagnostics.RunShift.String(),
 	})

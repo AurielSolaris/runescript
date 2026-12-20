@@ -41,7 +41,8 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        READ_FILE, WRITE, CLOSE, INDEX, PARSE_SIGNED, ARRAY_NEW, ARRAY_PUSH, ARRAY_SET,
        STRING_LEN, RUNE_COUNT, STRING_INDEX, STRING_LAST_INDEX, STRING_COUNT, STRING_SUFFIX,
        STRING_FIELDS, STRING_JOIN, STRING_REPLACE, STRING_SLICE, FORMAT_VALUE, JSON_PARSE, JSON_STRINGIFY, JSON_LENGTH, JSON_ITEMS,
-       JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL, TIME_NOW, TIME_NANO, TIME_MILLI, TIME_SLEEP, TIME_LAST, PARSE_FLOAT };
+       JSON_GET, JSON_INT, JSON_FLOAT, JSON_BOOL, TIME_NOW, TIME_NANO, TIME_MILLI, TIME_SLEEP, TIME_LAST, PARSE_FLOAT,
+       SET_NEW, SET_APPEND, SET_CONTAINS };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -513,6 +514,71 @@ static Bytes *format_value(Slot value, int kind) {
 
 #include "native_json.h"
 
+enum { SET_WORD, SET_STRING, SET_FLOAT };
+typedef struct { Slot key; Slot occupied; } SetEntry;
+typedef struct { SetEntry *entries; size_t size, capacity; int layout; } Set;
+
+static Slot set_key(Set *set, Slot value) {
+    if (set->layout == SET_FLOAT) {
+        Slot magnitude = value & UINT64_C(0x7fffffffffffffff);
+        if (!magnitude)
+            return 0;
+        if (magnitude > UINT64_C(0x7ff0000000000000))
+            return UINT64_C(0x7ff8000000000000);
+    }
+    return value;
+}
+
+static SetEntry *set_entry(Set *set, Slot key) {
+    Slot hash = key;
+    Bytes *str = (Bytes *)(uintptr_t)key;
+    if (set->layout == SET_STRING) {
+        hash = UINT64_C(14695981039346656037);
+        for (size_t i = 0; i < str->size; i++)
+            hash = (hash ^ str->data[i]) * UINT64_C(1099511628211);
+    }
+    hash ^= hash >> 33;
+    hash *= UINT64_C(0xff51afd7ed558ccd);
+    hash ^= hash >> 33;
+    size_t mask = set->capacity - 1;
+    for (size_t i = (size_t)hash & mask; ; i = (i + 1) & mask) {
+        SetEntry *entry = &set->entries[i];
+        if (!entry->occupied || entry->key == key)
+            return entry;
+        if (set->layout == SET_STRING) {
+            Bytes *other = (Bytes *)(uintptr_t)entry->key;
+            if (str->size == other->size && !rune_memcmp(str->data, other->data, str->size))
+                return entry;
+        }
+    }
+}
+
+static void set_grow(Set *set) {
+    SetEntry *previous = set->entries;
+    size_t old_capacity = set->capacity;
+    if (old_capacity > SIZE_MAX / 2 / sizeof(SetEntry))
+        no_memory();
+    set->capacity = old_capacity ? old_capacity * 2 : 8;
+    size_t bytes = set->capacity * sizeof(SetEntry);
+    size_t roots = set->layout == SET_STRING ? bytes / sizeof(uintptr_t) : 0;
+    set->entries = allocate(bytes, roots, 0);
+    rune_memset(set->entries, 0, bytes);
+    for (size_t i = 0; i < old_capacity; i++)
+        if (previous[i].occupied)
+            *set_entry(set, previous[i].key) = previous[i];
+}
+
+static bool set_append(Set *set, Slot value) {
+    Slot key = set_key(set, value);
+    if (set->capacity && set_entry(set, key)->occupied)
+        return false;
+    if (set->size >= set->capacity / 2)
+        set_grow(set);
+    *set_entry(set, key) = (SetEntry){.key = key, .occupied = 1};
+    set->size++;
+    return true;
+}
+
 // Arguments are in reverse order on the generated stack.
 Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     collect((uintptr_t *)stack);
@@ -681,6 +747,22 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     }
     case FORMAT_VALUE:
         return (uintptr_t)format_value(first, (int)second);
+    case SET_NEW: {
+        Set *set = allocate(sizeof(*set), 1, 0);
+        *set = (Set){.layout = (int)first};
+        for (size_t i = count - 1; i > 0; i--)
+            if (!set_append(set, stack[i - 1]))
+                return fail(site, "duplicate value in set");
+        return (uintptr_t)set;
+    }
+    case SET_APPEND:
+        if (!set_append((Set *)(uintptr_t)first, second))
+            return fail(site, "duplicate value in set");
+        return 0;
+    case SET_CONTAINS: {
+        Set *set = (Set *)(uintptr_t)first;
+        return set->capacity && set_entry(set, set_key(set, second))->occupied;
+    }
     case ARRAY_NEW: {
         Array *array = array_new(count - 1, first);
         for (size_t i = 0; i < array->size; i++)

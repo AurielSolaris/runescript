@@ -79,7 +79,7 @@ func (v *verifier) fn(f *Func) {
 func (v *verifier) storable(t *types.Type, what string) {
 	switch t.Kind {
 	case types.Signed, types.Unsigned, types.Bool, types.String, types.Func, types.Float, types.Error,
-		types.Element, types.Signal, types.Computed, types.Char, types.Array, types.Struct, types.Opaque, types.Class:
+		types.Element, types.Signal, types.Computed, types.Char, types.Array, types.Set, types.Struct, types.Opaque, types.Class:
 		return
 	}
 	v.fail("%s has type %s, which cannot hold a value", what, t)
@@ -280,6 +280,20 @@ func (v *verifier) expr(e Expr) *types.Type {
 	case *WithField:
 		t := v.field(e.X, e.Index)
 		v.same(t.Fields[e.Index].Type, e.Value, "field "+t.Fields[e.Index].Name)
+	case *SetLit:
+		if e.T.Kind != types.Set || e.T.Elem == nil || !types.IsSetElem(e.T.Elem) {
+			v.fail("set literal of type %s", e.T)
+		}
+		for _, x := range e.Elems {
+			v.same(e.T.Elem, x, "set element")
+		}
+	case *SetCall:
+		t := v.expr(e.X)
+		if t.Kind != types.Set || t.Elem == nil || !types.IsSetElem(t.Elem) ||
+			(e.Method != "append" && e.Method != "contains") {
+			v.fail("invalid set operation %s on %s", e.Method, t)
+		}
+		v.same(t.Elem, e.Value, "set argument")
 	case *ArrayLit:
 		if e.T.Kind != types.Array || !types.IsElemType(e.T.Elem) {
 			v.fail("array literal of type %s", e.T)

@@ -70,10 +70,10 @@ type Info struct {
 	QualRefs map[*ast.SelectorExpr]*FuncSym
 	// TypeRefs holds the type every written type resolved to.
 	TypeRefs map[*ast.TypeRef]*types.Type
-	// ArrayCalls maps calls of array methods (a.push(v), a.pop()) to the
-	// method's name. The array is e.Pkg, or the X of the SelectorExpr
+	// CollectionCalls maps built-in array and set calls to the
+	// method's name. The receiver is e.Pkg, or the X of the SelectorExpr
 	// callee.
-	ArrayCalls map[*ast.CallExpr]string
+	CollectionCalls map[*ast.CallExpr]string
 	// TemplateElems and TemplateAttrs map the elements and attributes of
 	// templates to their entries in the element list.
 	TemplateElems map[*ast.MElement]*dom.Element
@@ -207,20 +207,20 @@ func Check(prog *loader.Program) (*Info, []*diagnostics.Diagnostic) {
 			FuncDecls: map[*ast.FuncDecl]*FuncSym{},
 			Natives:   map[*ast.CallExpr]*stdlib.Func{},
 
-			FloatConsts:  map[ast.Expr]float64{},
-			StringConsts: map[ast.Expr]string{},
-			CatchTypes:   map[*ast.CatchClause]*types.Type{},
-			Builtins:     map[*ast.CallExpr]string{},
-			Externs:      map[*ast.CallExpr]*ExternSym{},
-			Signals:      map[*ast.CallExpr]SignalOp{},
-			DOMCalls:     map[*ast.CallExpr]string{},
-			QualRefs:     map[*ast.SelectorExpr]*FuncSym{},
-			ArrayCalls:   map[*ast.CallExpr]string{},
-			TypeRefs:     map[*ast.TypeRef]*types.Type{},
-			VarRefs:      map[*ast.Ident]*ast.Ident{},
-			Structs:      map[*types.Type]*StructSym{},
-			Members:      map[*types.Type]*MemberSet{},
-			MethodCalls:  map[*ast.CallExpr]*MethodCall{},
+			FloatConsts:     map[ast.Expr]float64{},
+			StringConsts:    map[ast.Expr]string{},
+			CatchTypes:      map[*ast.CatchClause]*types.Type{},
+			Builtins:        map[*ast.CallExpr]string{},
+			Externs:         map[*ast.CallExpr]*ExternSym{},
+			Signals:         map[*ast.CallExpr]SignalOp{},
+			DOMCalls:        map[*ast.CallExpr]string{},
+			QualRefs:        map[*ast.SelectorExpr]*FuncSym{},
+			CollectionCalls: map[*ast.CallExpr]string{},
+			TypeRefs:        map[*ast.TypeRef]*types.Type{},
+			VarRefs:         map[*ast.Ident]*ast.Ident{},
+			Structs:         map[*types.Type]*StructSym{},
+			Members:         map[*types.Type]*MemberSet{},
+			MethodCalls:     map[*ast.CallExpr]*MethodCall{},
 
 			TemplateElems: map[*ast.MElement]*dom.Element{},
 			TemplateAttrs: map[*ast.MAttr]*dom.Attr{},
@@ -524,6 +524,9 @@ func (c *checker) resolveTypeRef(ref *ast.TypeRef) *types.Type {
 	}
 	if ref.Name == "Element" || ref.Name == "Signal" || (ref.Name == "Computed" && len(ref.Args) > 0) {
 		return c.domType(ref)
+	}
+	if ref.Name == "Set" {
+		return c.setType(ref)
 	}
 	if ref.Name == "Array" {
 		return c.arrayType(ref)

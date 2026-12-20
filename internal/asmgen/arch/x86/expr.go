@@ -115,6 +115,18 @@ func (g *generator) expr(e ir.Expr) {
 		g.host(abi.HostIndex, 2, g.site(diagnostics.RunIndex, e.Site, "%s"))
 	case *ir.IndexOld:
 		g.load("esp", 8*(g.words-g.old))
+	case *ir.SetLit:
+		g.constant(uint64(abi.SetLayout(e.T.Elem)))
+		g.push()
+		g.args(e.Elems)
+		g.host(abi.HostSetNew, 1+len(e.Elems), g.site(diagnostics.RunSetDuplicate, e.Site, "%s"))
+	case *ir.SetCall:
+		g.args([]ir.Expr{e.X, e.Value})
+		if e.Method == "contains" {
+			g.host(abi.HostSetContains, 2, "")
+		} else {
+			g.host(abi.HostSetAppend, 2, g.site(diagnostics.RunSetDuplicate, e.Site, "%s"))
+		}
 	case *ir.ArrayLit:
 		if !abi.SlotArray(e.T) {
 			g.unsupported("array literal %s", e.T)

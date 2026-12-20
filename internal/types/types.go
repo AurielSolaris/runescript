@@ -47,6 +47,8 @@ const (
 	// Array is Array<Elem>: a growable list, held by reference
 	// (OQ-TYPE-02a).
 	Array
+	// Set is Set<Elem>: a collection of unique scalar values, held by reference.
+	Set
 	// Struct is a user-defined struct: a value type with named Fields
 	// (OQ-STRUCT-01). Each declaration is its own type.
 	Struct
@@ -164,11 +166,19 @@ func NewArray(elem *Type) *Type {
 	return &Type{Kind: Array, Name: "Array<" + elem.Name + ">", Elem: elem}
 }
 
+func NewSet(elem *Type) *Type {
+	return &Type{Kind: Set, Name: "Set<" + elem.Name + ">", Elem: elem}
+}
+
+func IsSetElem(t *Type) bool {
+	return IsScalar(t) || t.Kind == Char
+}
+
 // IsElemType reports whether an array can hold values of type t: any
 // value type except the rune:dom types, which belong to the web layer.
 func IsElemType(t *Type) bool {
 	switch t.Kind {
-	case Signed, Unsigned, Float, Bool, String, Char, Func, Error, Array, Struct, Opaque, Class:
+	case Signed, Unsigned, Float, Bool, String, Char, Func, Error, Array, Set, Struct, Opaque, Class:
 		return true
 	}
 	return false
@@ -302,7 +312,7 @@ func Identical(a, b *Type) bool {
 		return a.Bits == b.Bits
 	case Error, Struct, Opaque, Class:
 		return a == b
-	case Signal, Computed, Array:
+	case Signal, Computed, Array, Set:
 		return Identical(a.Elem, b.Elem)
 	case Func:
 	default:

@@ -32,7 +32,7 @@ func (c *checker) assign(dst *types.Type, e ast.Expr, verb string) {
 	} else if lit, ok := unparen(e).(*ast.ArrayLit); ok && dst.Kind == types.Invalid {
 		c.exprs(lit.Elems) // the destination's type was already reported
 		return
-	} else if lit, ok := unparen(e).(*ast.ArrayLit); ok && dst.Kind == types.Array {
+	} else if lit, ok := unparen(e).(*ast.ArrayLit); ok && (dst.Kind == types.Array || dst.Kind == types.Set) {
 		src = operand{typ: c.arrayLit(lit, dst)}
 		c.info.Types[e] = src.typ
 	} else if lam, ok := unparen(e).(*ast.LambdaExpr); ok && dst.Kind == types.Func {
@@ -669,6 +669,9 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 			if t.Kind == types.Array {
 				return c.arrayMethod(e, sel.Name, t)
 			}
+			if t.Kind == types.Set {
+				return c.setMethod(e, sel.Name, t)
+			}
 			if c.info.Members[t] != nil {
 				return c.methodCall(e, sel.X, sel.Name, t)
 			}
@@ -683,6 +686,8 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 			if t := c.defaulted(a).typ; t.Kind == types.Array {
 				c.errorf(diagnostics.TypeBadOperand, a.NodeSpan(), "arrays cannot be traced").
 					WithHelp(`join the elements first, e.g. trace(string.join(names, ", "))`)
+			} else if t.Kind == types.Set {
+				c.errorf(diagnostics.TypeBadOperand, a.NodeSpan(), "sets cannot be traced directly")
 			} else if t.Kind == types.Struct && !types.Traceable(t) {
 				c.errorf(diagnostics.TypeBadOperand, a.NodeSpan(), "structs of type %s cannot be traced: a field is an array or a function", t).
 					WithHelp("trace the fields you need")
@@ -838,6 +843,9 @@ func (c *checker) qualifiedCall(e *ast.CallExpr) *types.Type {
 		}
 		if t.Kind == types.Array {
 			return c.arrayMethod(e, e.Fn, t)
+		}
+		if t.Kind == types.Set {
+			return c.setMethod(e, e.Fn, t)
 		}
 		if c.info.Members[t] != nil {
 			return c.methodCall(e, e.Pkg, e.Fn, t)

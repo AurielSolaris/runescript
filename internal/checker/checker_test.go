@@ -158,6 +158,7 @@ func TestRejected(t *testing.T) {
 		{"push wrong type", program("    Array<int> a = [];\n    a.push(\"x\");", ""), diagnostics.TypeMismatch, "4:12"},
 		{"push arity", program("    Array<int> a = [];\n    a.push();", ""), diagnostics.TypeArgCount, "4:5"},
 		{"matrix without use", program("    trace(matrix.rows([[1.0]]));", ""), diagnostics.NamePackageNotUsed, "3:11"},
+		{"wrong set element type", program("    Set<int> values = [];\n    values.append(\"wrong\");", ""), diagnostics.TypeMismatch, "4:19"},
 		{"matrix of ints", dataProgram("    Array<Array<int>> a = [[1]];\n    trace(matrix.det(a));"), diagnostics.TypeMismatch, "7:22"},
 		{"csv separator string", dataProgram("    trace(csv.parseWith(\"a\", \";\"));"), diagnostics.TypeMismatch, "6:30"},
 		{"semver unknown function", dataProgram("    trace(semver.inc(\"1.0.0\"));"), diagnostics.NameNotInPackage, "6:18"},

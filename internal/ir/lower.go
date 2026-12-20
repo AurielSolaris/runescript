@@ -540,7 +540,7 @@ func (l *lowerer) value(e ast.Expr) Expr {
 func requireValue(e Expr, site Span) Expr {
 	switch e.(type) {
 	case *IntConst, *FloatConst, *StringConst, *BoolConst, *CharConst,
-		*FuncRef, *Lambda, *ArrayLit, *StructLit, *ObjectNew, *NewError,
+		*FuncRef, *Lambda, *ArrayLit, *SetLit, *StructLit, *ObjectNew, *NewError,
 		*RequireValue, *IsNull, *Arith, *Bits, *Complement, *Shift, *Neg,
 		*Not, *Logic, *Compare, *Concat, *Convert, *ArrayLen:
 		return e
@@ -632,7 +632,15 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 		}
 		return lit
 	case *ast.ArrayLit:
-		lit := &ArrayLit{T: l.concrete(e, l.info.Types[e])}
+		t := l.concrete(e, l.info.Types[e])
+		if t.Kind == types.Set {
+			lit := &SetLit{T: t, Site: e.Span}
+			for _, x := range e.Elems {
+				lit.Elems = append(lit.Elems, l.value(x))
+			}
+			return lit
+		}
+		lit := &ArrayLit{T: t}
 		for _, x := range e.Elems {
 			lit.Elems = append(lit.Elems, l.expr(x))
 		}
@@ -730,7 +738,7 @@ func concat(parts ...Expr) *Concat {
 }
 
 func (l *lowerer) call(e *ast.CallExpr) Expr {
-	if method, ok := l.info.ArrayCalls[e]; ok {
+	if method, ok := l.info.CollectionCalls[e]; ok {
 		var recv Expr
 		if e.Pkg != nil {
 			recv = &Load{Var: l.lookup(e.Pkg.Name)}
@@ -738,6 +746,9 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 			recv = l.expr(e.Callee.(*ast.SelectorExpr).X)
 		}
 		recv = requireValue(recv, e.Span)
+		if recv.Type().Kind == types.Set {
+			return &SetCall{X: recv, Value: l.value(e.Args[0]), Method: method, Site: e.Span}
+		}
 		switch method {
 		case "push":
 			return &ArrayPush{X: recv, V: l.expr(e.Args[0])}

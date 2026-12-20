@@ -32,6 +32,7 @@ type Value struct {
 	// Arr is an array. Arrays are held by reference: copying the Value
 	// shares the elements.
 	Arr *ArrayValue
+	Set map[setKey]struct{}
 	// St is a struct. A StructValue is never changed after it is built
 	// (a field assignment builds a changed copy), so sharing one between
 	// Values is the same as copying it.

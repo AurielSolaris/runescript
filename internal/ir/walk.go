@@ -99,6 +99,10 @@ func (w walker) node(node any) bool {
 		return walkEach(w, n.Fields)
 	case *WithField:
 		return w.node(n.X) && w.node(n.Value)
+	case *SetLit:
+		return walkEach(w, n.Elems)
+	case *SetCall:
+		return w.node(n.X) && w.node(n.Value)
 	case *ArrayLit:
 		return walkEach(w, n.Elems)
 	case *Index:

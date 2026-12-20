@@ -123,6 +123,8 @@ const (
 	RunShift            Code = "RUN-012"  // a shift count outside 0 to the width minus 1
 	RunNullValue        Code = "RUN-013"  // an operation requires a non-null value
 
+	RunSetDuplicate Code = "RUN-014" // appending a duplicate set value
+
 	// Warnings. A warning does not stop a program from running unless
 	// warnings are treated as errors (-Werror).
 	WarnUnusedVar     Code = "WARN-001" // a local variable that is never read

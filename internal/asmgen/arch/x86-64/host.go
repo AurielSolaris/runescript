@@ -131,6 +131,36 @@ func (g *generator) structLiteral(e *ir.StructLit) {
 	}
 }
 
+func (g *generator) objectNew(e *ir.ObjectNew) {
+	for _, field := range e.Fields {
+		g.expr(field)
+		g.push()
+	}
+	g.allocStruct(len(e.Fields))
+	for i := len(e.Fields) - 1; i >= 0; i-- {
+		g.pop("rcx")
+		g.line("    mov [rax+%d], rcx", 8*i)
+	}
+}
+
+func (g *generator) objectSet(s *ir.ObjectSet) {
+	g.expr(s.X)
+	g.push()
+	if s.Compound {
+		g.line("    mov rax, [rax+%d]", 8*s.Index)
+		g.push()
+		old := g.oldIndexWord
+		g.oldIndexWord = g.words
+		g.expr(s.Value)
+		g.oldIndexWord = old
+		g.pop("rcx")
+	} else {
+		g.expr(s.Value)
+	}
+	g.pop("rcx")
+	g.line("    mov [rcx+%d], rax", 8*s.Index)
+}
+
 func (g *generator) structWith(e *ir.WithField, reuse bool) {
 	g.expr(e.X)
 	g.push()

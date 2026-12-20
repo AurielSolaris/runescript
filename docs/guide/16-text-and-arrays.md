@@ -352,3 +352,5 @@ protected int main() {
 > ([chapter 20](20-files-and-input.md)).
 
 Next: [Typed nulls, concrete types, and generics](17-typed-nulls.md)
+
+For unique values and membership lookup, see [Sets with `Set<T>`](sets.md).

@@ -37,6 +37,44 @@ func TestNativeMatchesVM(t *testing.T) {
 		t.Run(arch, func(t *testing.T) { nativeMatchesVM(t, arch) })
 	}
 }
+
+func TestNativeClassObjects(t *testing.T) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("native linking requires Linux amd64")
+	}
+	for _, tool := range []string{"nasm", "cc"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is unavailable", tool)
+		}
+	}
+	src := write(t, `package p;
+public class Counter {
+    public int value = 1;
+    public Counter(int n) { this.value = n; }
+    public void add(int n) { this.value += n; }
+}
+protected int main() {
+    Counter a = new Counter(4);
+    Counter b = a;
+    b.add(3);
+    trace(a.value, a == b);
+    Counter c = new Counter(9);
+    trace(a == c, c.value);
+    return 0;
+}`)
+	var want, vmErr, buildErr strings.Builder
+	if code := cli([]string{"run", "--color=never", src}, &want, &vmErr); code != 0 {
+		t.Fatalf("VM: %s", &vmErr)
+	}
+	out := filepath.Join(t.TempDir(), "native")
+	if code := cli([]string{"build", "--target", "native", "-o", out, src}, io.Discard, &buildErr); code != 0 {
+		t.Fatalf("build: %s", &buildErr)
+	}
+	got, err := exec.Command(out).CombinedOutput()
+	if err != nil || string(got) != want.String() {
+		t.Fatalf("native: %q (%v), VM: %q", got, err, &want)
+	}
+}
 func nativeMatchesVM(t *testing.T, arch string) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("native linking requires Linux amd64")
@@ -227,6 +265,18 @@ protected int main() {
     time.sleep(5);
     trace(time.nowMilliSec() >= ns / 1000000, time.last(s) >= 0.004);
     time.sleep(-1);
+    return 0;
+}`},
+		{"sets grow, share references, and reject duplicates", `
+protected int main() {
+    Set<string> keys = ["first", "second"];
+    Set<string> alias = keys;
+    for (int i = 0; i < 100; i++) { alias.append((string) i); }
+    trace(keys.contains("first"), keys.contains("99"), keys.contains("absent"));
+    try { alias.append("99"); } catch (Error error) { trace(error.message); }
+    try { Set<int> dup = [1, 1]; trace(dup.isNull); }
+    catch (Error error) { trace(error.message); }
+    trace(keys.contains("99"));
     return 0;
 }`},
 		{"array compound bounds check runs before the value", `

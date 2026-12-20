@@ -1,5 +1,8 @@
 # Examples
 
+[LeetCode examples](leetcode/) compares the RuneScript, Python, and TypeScript solutions.
+
+
 Run any example with:
 
 ```sh

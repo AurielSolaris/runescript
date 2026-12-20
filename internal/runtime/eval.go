@@ -241,6 +241,22 @@ func (in *interp) expr(f *frame, e ir.Expr) Value {
 		}
 		fmt.Fprintln(in.out, strings.Join(parts, " "))
 		return Value{Kind: types.Void}
+	case *ir.SetLit:
+		values := in.exprs(f, e.Elems)
+		set := make(map[setKey]struct{}, len(values))
+		for _, value := range values {
+			in.setAppend(set, value, e.Site)
+		}
+		return Value{Kind: types.Set, Set: set}
+	case *ir.SetCall:
+		set := in.expr(f, e.X).Set
+		value := in.expr(f, e.Value)
+		if e.Method == "append" {
+			in.setAppend(set, value, e.Site)
+			return Value{Kind: types.Void}
+		}
+		_, found := set[keyForSet(value)]
+		return Value{Kind: types.Bool, Bool: found}
 	case *ir.ArrayLit:
 		a := newArray(e.T.Elem, len(e.Elems))
 		for i, elem := range e.Elems {

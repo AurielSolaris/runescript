@@ -43,6 +43,7 @@ var faultTypes = map[diagnostics.Code]*types.Type{
 	diagnostics.RunOverflow:     types.RangeErrorT,
 	diagnostics.RunDivideByZero: types.RangeErrorT,
 	diagnostics.RunNativeFailed: types.ErrorT,
+	diagnostics.RunSetDuplicate: types.ErrorT,
 	diagnostics.RunIndex:        types.RangeErrorT,
 	diagnostics.RunShift:        types.RangeErrorT,
 	diagnostics.RunNullValue:    types.TypeErrorT,

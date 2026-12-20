@@ -50,6 +50,9 @@ const (
 	HostTimeSleep
 	HostTimeLast
 	HostParseFloat
+	HostSetNew
+	HostSetAppend
+	HostSetContains
 )
 
 var HostFunctions = map[string]int{
@@ -71,7 +74,7 @@ var HostFunctions = map[string]int{
 
 func Reference(t *types.Type) bool {
 	switch t.Kind {
-	case types.String, types.Error, types.Func, types.Struct:
+	case types.String, types.Error, types.Func, types.Struct, types.Class, types.Set:
 		return true
 	case types.Opaque:
 		return t.Name == "io.Reader" || t.Name == "json.Value"
@@ -116,6 +119,19 @@ func SlotArray(t *types.Type) bool {
 	}
 	return Scalar(elem) || elem.Kind == types.String ||
 		(elem.Kind == types.Opaque && elem.Name == "json.Value")
+}
+
+// SetLayout must match the native runtime layouts. The rest of the
+// native ABI still determines which scalar types can be emitted.
+func SetLayout(t *types.Type) int {
+	switch t.Kind {
+	case types.String:
+		return 1
+	case types.Float:
+		return 2
+	default:
+		return 0
+	}
 }
 
 func Supported(t *types.Type) bool { return Scalar(t) || Reference(t) }

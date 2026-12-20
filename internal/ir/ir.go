@@ -241,6 +241,18 @@ type (
 		T     *types.Type
 		Elems []Expr
 	}
+	// SetLit evaluates its elements left to right, then constructs a unique set.
+	SetLit struct {
+		T     *types.Type
+		Elems []Expr
+		Site  Span
+	}
+	// SetCall inserts a value or tests membership.
+	SetCall struct {
+		X, Value Expr
+		Method   string
+		Site     Span
+	}
 	// Index reads element I of the array X; a bad index is a RangeError
 	// reported at Site.
 	Index struct {
@@ -463,17 +475,24 @@ func (e *IntConst) Type() *types.Type    { return e.T }
 func (e *StringConst) Type() *types.Type { return types.StringT }
 func (e *BoolConst) Type() *types.Type   { return types.BoolT }
 func (e *CharConst) Type() *types.Type   { return types.CharT }
-func (e *ArrayLit) Type() *types.Type    { return e.T }
-func (e *StructLit) Type() *types.Type   { return e.T }
-func (e *GetField) Type() *types.Type    { return e.X.Type().Fields[e.Index].Type }
-func (e *WithField) Type() *types.Type   { return e.X.Type() }
-func (e *Index) Type() *types.Type       { return e.X.Type().Elem }
-func (e *IndexOld) Type() *types.Type    { return e.T }
-func (e *ObjectNew) Type() *types.Type   { return e.T }
-func (e *ObjectGet) Type() *types.Type   { return e.X.Type().Fields[e.Index].Type }
-func (e *ArrayLen) Type() *types.Type    { return types.Int }
-func (e *ArrayPush) Type() *types.Type   { return types.VoidT }
-func (e *ArrayPop) Type() *types.Type    { return e.X.Type().Elem }
+func (e *SetLit) Type() *types.Type      { return e.T }
+func (e *SetCall) Type() *types.Type {
+	if e.Method == "contains" {
+		return types.BoolT
+	}
+	return types.VoidT
+}
+func (e *ArrayLit) Type() *types.Type  { return e.T }
+func (e *StructLit) Type() *types.Type { return e.T }
+func (e *GetField) Type() *types.Type  { return e.X.Type().Fields[e.Index].Type }
+func (e *WithField) Type() *types.Type { return e.X.Type() }
+func (e *Index) Type() *types.Type     { return e.X.Type().Elem }
+func (e *IndexOld) Type() *types.Type  { return e.T }
+func (e *ObjectNew) Type() *types.Type { return e.T }
+func (e *ObjectGet) Type() *types.Type { return e.X.Type().Fields[e.Index].Type }
+func (e *ArrayLen) Type() *types.Type  { return types.Int }
+func (e *ArrayPush) Type() *types.Type { return types.VoidT }
+func (e *ArrayPop) Type() *types.Type  { return e.X.Type().Elem }
 func (e *ArrayCall) Type() *types.Type {
 	switch e.Method {
 	case "removeAt":

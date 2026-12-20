@@ -92,6 +92,17 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 	case *ir.WithField:
 		return fmt.Sprintf("%s(%s, %s, %s)", g.use("withField"), g.expr(e.X, precAssign),
 			quote(fieldKey(e.X.Type().Fields[e.Index].Name)), g.expr(e.Value, precAssign)), precCall
+	case *ir.SetLit:
+		parts := make([]string, len(e.Elems))
+		for i, x := range e.Elems {
+			parts[i] = g.expr(x, precAssign)
+		}
+		return fmt.Sprintf("%s([%s], %d)", g.use("setNew"), strings.Join(parts, ", "), g.site(e.Site)), precCall
+	case *ir.SetCall:
+		if e.Method == "append" {
+			return fmt.Sprintf("%s(%s, %s, %d)", g.use("setAppend"), g.expr(e.X, precAssign), g.expr(e.Value, precAssign), g.site(e.Site)), precCall
+		}
+		return g.expr(e.X, precCall) + ".has(" + g.expr(e.Value, precAssign) + ")", precCall
 	case *ir.ArrayLit:
 		parts := make([]string, len(e.Elems))
 		for i, x := range e.Elems {
