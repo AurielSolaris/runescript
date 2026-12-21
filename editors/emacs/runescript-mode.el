@@ -4,7 +4,8 @@
 ;; SPDX-License-Identifier: MIT
 
 ;; Author: RuneScript contributors
-;; Version: 0.6.0
+;; Version: 1.0.0-snapshot
+;; This Emacs package corresponds to RuneScript 1.0.0-dev.
 ;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: languages
 ;; URL: https://github.com/AurielSolaris/runescript

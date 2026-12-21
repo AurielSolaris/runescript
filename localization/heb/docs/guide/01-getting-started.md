@@ -50,7 +50,7 @@ irm https://raw.githubusercontent.com/AurielSolaris/runescript/main/install.ps1 
 
 ```text
 $ runescript version
-runescript 0.7.0-dev (commit …, go1.25.11 linux/amd64)
+runescript 1.0.0-dev (commit …, go1.25.11 linux/amd64)
 ```
 
 <div dir="rtl">

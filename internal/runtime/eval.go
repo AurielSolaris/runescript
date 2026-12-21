@@ -41,6 +41,9 @@ func (in *interp) stmt(f *frame, s ir.Stmt) control {
 		in.expr(f, s.X)
 	case *ir.IndexSet:
 		in.indexSet(f, s)
+	case *ir.StaticSet:
+		in.staticGet(s.Init, s.Site)
+		in.staticFields[s.Init] = staticValue{value: in.expr(f, s.Value)}
 	case *ir.ObjectSet:
 		in.objectSet(f, s)
 	case *ir.Return:
@@ -141,6 +144,11 @@ func (in *interp) expr(f *frame, e ir.Expr) Value {
 			ice("variable %s read before its declaration", e.Var.Name)
 		}
 		return v
+	case *ir.StaticGet:
+		return in.staticGet(e.Init, e.Site)
+	case *ir.BoundMethod:
+		receiver := in.expr(f, e.Receiver)
+		return Value{Kind: types.Func, Fn: e.Func, Obj: receiver.Obj, St: receiver.St}
 	case *ir.FuncRef:
 		return Value{Kind: types.Func, Fn: e.Func}
 	case *ir.Lambda:
@@ -230,7 +238,7 @@ func (in *interp) expr(f *frame, e ir.Expr) Value {
 	case *ir.CallValue:
 		callee := in.expr(f, e.Callee) // before the arguments
 		defer f.releaseArgs(len(f.args))
-		return in.call(callee.Fn, in.evalArgs(f, e.Args), e.Site)
+		return in.callValue(callee, in.evalArgs(f, e.Args), e.Site)
 	case *ir.CallNative:
 		defer f.releaseArgs(len(f.args))
 		return in.native(e, in.evalArgs(f, e.Args))

@@ -30,24 +30,24 @@ import (
 )
 
 // Version is the language/implementation version.
-const Version = "0.7.0-dev"
+const Version = "1.0.0-dev"
 
 const usage = `usage:
   runescript run [flags] [--watch] [--register-vm] <file> [args...]
-                             check and run a program, passing it args
-                             (process.args() in std:process); --watch
-                             runs it again whenever one of its files
-                             changes
+                             check and execute a program on the RuneScript VM
+                             read arguments with std:process process.args()
+                             use --watch to rerun after source changes
   runescript check [flags] <file>   check a program without running it
   runescript build [flags] [--target js] [-o <out.js>] [--source-map] [--minify] <file>
                              emit JavaScript (the default target)
   runescript build [flags] --target wasm [-o <directory>] [--asset <file>] <file>
   runescript build [flags] --target web [-o <directory>] [--source-map] [--extract-css] [--minify] [--split-routes] [project]
+                             build static and hydrated pages with rune:dom
                              --analyze, --report-size or --explain-deps
   runescript build [flags] --target asm [--arch <cpu>] [-o <out.asm>] <file>
                              emit Linux x86 or x86-64 NASM
   runescript build [flags] --target native [--arch <cpu>] [-o <executable>] <file>
-                             assemble and link using NASM and cc
+                             assemble and link a supported program using NASM and cc
                              CPUs: x86, x86-64 (default), x86-64-v2,
                              x86-64-v3, x86-64-v4, native
   runescript init web [--template minimal|dashboard|docs|desktop] [directory]

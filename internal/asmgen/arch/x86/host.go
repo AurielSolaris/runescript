@@ -44,17 +44,26 @@ func (g *generator) indexSet(s *ir.IndexSet) {
 }
 
 func (g *generator) trace(e *ir.Trace) {
-	g.args(e.Args)
+	kinds := make([]int, len(e.Args))
+	for i, arg := range e.Args {
+		t := arg.Type()
+		if t.Kind == types.Struct {
+			g.args(abi.StructTraceArgs(arg))
+			g.host(abi.HostFormatStruct, 2, "")
+		} else {
+			if !abi.TraceSupported(t) {
+				g.unsupported("trace argument type %s", t)
+				return
+			}
+			kinds[i] = abi.TraceKind(t)
+			g.expr(arg)
+		}
+		g.push()
+	}
 	if len(e.Args) == 0 {
 		g.helper("rs_print", "ebx", "-3", "10", "0")
 	}
-	for i, arg := range e.Args {
-		t := arg.Type()
-		if !abi.Scalar(t) && t.Kind != types.String {
-			g.unsupported("trace argument type %s", t)
-			return
-		}
-		kind := abi.TraceKind(t)
+	for i, kind := range kinds {
 		sep := 32
 		if i == len(e.Args)-1 {
 			sep = 10
@@ -94,12 +103,15 @@ func (g *generator) native(e *ir.CallNative) {
 		message = "%s"
 	}
 	kind := 0
+	if op == abi.HostStringReplacer {
+		kind = 3
+	}
 	if op == abi.HostStringSlice {
 		kind = 1
 	}
-	if op == abi.HostStringJoin {
+	if op == abi.HostStringJoin || op == abi.HostStringReplacer {
 		next, done := g.label(), g.label()
-		g.line("    mov eax, [esp+8]\n    mov ecx, [eax]\n    mov eax, [eax+4]")
+		g.line("    mov eax, [esp+%d]\n    mov ecx, [eax]\n    mov eax, [eax+4]", 8*(len(e.Args)-1))
 		g.mark(next)
 		g.line("    test ecx, ecx")
 		g.jump("jz", done)
@@ -114,4 +126,40 @@ func (g *generator) native(e *ir.CallNative) {
 		g.push()
 		g.integer(0, types.IntBits(f.Result), g.site(diagnostics.RunOverflow, e.Site, e.Pkg+"."+f.Name+" returned %lld, which does not fit in '"+f.Result.Name+"'"), 1)
 	}
+}
+
+func (g *generator) staticKey(init *ir.Func) ir.Expr {
+	return &ir.IntConst{T: types.Int, Value: int64(g.functionID(init))}
+}
+
+func (g *generator) staticGet(init *ir.Func, site ir.Span) {
+	key := g.staticKey(init)
+	ready, raised, done := g.label(), g.label(), g.label()
+	g.expr(key)
+	g.push()
+	g.host(abi.HostStaticPrepare, 1, g.site(diagnostics.RunNativeFailed, site, "%s"))
+	g.line("    test eax, eax")
+	g.jump("jnz", ready)
+	g.pushHandler(raised)
+	g.expr(key)
+	g.push()
+	g.call(init, nil, site)
+	g.push()
+	g.host(abi.HostStaticWrite, 2, "")
+	g.popHandler()
+	g.jump("jmp", done)
+	g.mark(ready)
+	g.expr(key)
+	g.push()
+	g.host(abi.HostStaticRead, 1, "")
+	g.jump("jmp", done)
+	g.mark(raised)
+	g.push()
+	g.expr(key)
+	g.push()
+	g.host(abi.HostStaticReset, 1, "")
+	g.load("esp", 0)
+	g.drop(1)
+	g.line("    jmp raise")
+	g.mark(done)
 }

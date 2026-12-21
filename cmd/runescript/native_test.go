@@ -121,6 +121,30 @@ protected int main() {
 	}
 }
 func nativeMatchesVM(t *testing.T, arch string) {
+	requireNativeExecution(t, arch)
+	for _, name := range []string{"inheritance", "interface_variants", "classes", "class_members", "array_methods", "string_objects"} {
+		t.Run(name, func(t *testing.T) {
+			fixture := filepath.Join("..", "..", "tests", "testdata", "js", name)
+			want, err := os.ReadFile(fixture + ".out")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(t.TempDir(), "native")
+			var buildErr strings.Builder
+			if code := cli([]string{"build", "--target", "native", "--arch", arch, "-o", out, fixture + ".rsc"}, io.Discard, &buildErr); code != 0 {
+				t.Fatalf("native build exit %d: %s", code, &buildErr)
+			}
+			got, err := exec.Command(out).CombinedOutput()
+			if err != nil || strings.TrimSuffix(string(got), "\n") != strings.TrimSuffix(string(want), "\n") {
+				t.Fatalf("native: %q (%v)\nwant: %q", got, err, want)
+			}
+		})
+	}
+	nativeCoreCases(t, arch)
+}
+
+func requireNativeExecution(t *testing.T, arch string) {
+	t.Helper()
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("native linking requires Linux amd64")
 	}
@@ -140,6 +164,9 @@ func nativeMatchesVM(t *testing.T, arch string) {
 			t.Skipf("cannot execute ELF32: %v", err)
 		}
 	}
+}
+
+func nativeCoreCases(t *testing.T, arch string) {
 	for _, tc := range []struct{ name, src string }{
 		{"control flow and calls", `
 public int step(int n, int offset) { return n * 2 + offset; }

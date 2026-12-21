@@ -124,7 +124,7 @@ func TestParseErrors(t *testing.T) {
 		{"class without modifier", "package p;\nclass Foo {}", diagnostics.ParseUnexpected, "2:1"},
 		{"nested class", "package p;\npublic class A {\n    public class B {}\n}", diagnostics.ParseUnexpected, "3:5"},
 		{"member without modifier", "package p;\npublic class A {\n    int x;\n}", diagnostics.ParseUnexpected, "3:5"},
-		{"static member", "package p;\npublic class A {\n    static int x;\n}", diagnostics.ParseNotImplemented, "3:5"},
+		{"static member without visibility", "package p;\npublic class A {\n    static int x;\n}", diagnostics.ParseUnexpected, "3:5"},
 		{"method prototype", "package p;\npublic class A {\n    public void f();\n}", diagnostics.ParseUnexpected, "3:20"},
 		{"interface needs a selector", "package p;\npublic interface Drawable {}", diagnostics.ParseUnexpected, "2:18"},
 		{"class in a function", "package p;\npublic void f() {\n    public class A {}\n}", diagnostics.ParseUnexpected, "3:5"},

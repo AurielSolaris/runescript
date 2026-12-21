@@ -85,6 +85,7 @@ func init() {
 	for _, f := range funcs {
 		p.Funcs[f.Name] = f
 	}
+	addStringObjects(p)
 	register(p)
 }
 

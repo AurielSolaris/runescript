@@ -21,7 +21,7 @@ a pull request.
 
 ## What is translated
 
-- The README and every chapter of the guide.
+- The README, guide index, and chapters 1 through 23 in both languages.
 - The translations link to the English [roadmap](../docs/ROADMAP.md).
 - Not code: programs, commands, file names, keywords, diagnostic codes, and
   compiler messages stay exactly as in English. Every code block in a

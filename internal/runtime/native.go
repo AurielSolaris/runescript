@@ -86,6 +86,10 @@ func (in *interp) native(e *ir.CallNative, args []Value) Value {
 		for i, v := range out.([]any) {
 			t := f.Result.Fields[i].Type
 			switch {
+			case t.Kind == types.String:
+				fields[i] = Value{Kind: types.String, Str: v.(string)}
+			case t.Kind == types.Bool:
+				fields[i] = boolean(v.(bool))
 			case t.Kind == types.Float:
 				fields[i] = Value{Kind: types.Float, F: v.(float64), Bits: t.Bits}
 			case types.IsInteger(t):
@@ -214,11 +218,11 @@ func (in *interp) goFunc(v Value, t *types.Type, site diagnostics.Span) any {
 	switch {
 	case len(t.Params) == 1 && t.Params[0].Kind == types.Char && t.Result.Kind == types.Bool:
 		return func(r rune) bool {
-			return in.requireValue(in.call(v.Fn, []Value{{Kind: types.Char, Int: int64(r)}}, site), site).Bool
+			return in.requireValue(in.callValue(v, []Value{{Kind: types.Char, Int: int64(r)}}, site), site).Bool
 		}
 	case len(t.Params) == 1 && t.Params[0].Kind == types.Char && t.Result.Kind == types.Char:
 		return func(r rune) rune {
-			return rune(in.requireValue(in.call(v.Fn, []Value{{Kind: types.Char, Int: int64(r)}}, site), site).Int)
+			return rune(in.requireValue(in.callValue(v, []Value{{Kind: types.Char, Int: int64(r)}}, site), site).Int)
 		}
 	}
 	ice("no Go form for function type %s", t)

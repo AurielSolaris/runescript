@@ -7,7 +7,8 @@ registers the language server, `runescript lsp`, with Eglot and lsp-mode,
 for diagnostics as you type, hover, go to definition, completion, and
 `imenu`-style document symbols.
 
-Emacs 27.1 or later. Eglot is built into Emacs 29.
+Emacs 27.1 or later. Eglot is built into Emacs 29. The package uses
+Emacs’s `1.0.0-snapshot` spelling for RuneScript `1.0.0-dev`.
 
 ## Installing
 

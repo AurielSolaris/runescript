@@ -56,7 +56,7 @@ protected int main() {
 | `var u:uint = -1;` | Becomes 4294967295 | Compile error `ASX-TYPE-007` |
 | `uint` ← `int` variable | Converted silently | Compile error `ASX-TYPE-004` |
 | `int + uint` | Converted silently | Compile error `ASX-TYPE-011` |
-| `int.MAX_VALUE + 1` | Wraps to a negative number | Never wraps silently (v0.1: runtime error `ASX-RUN-002`) |
+| `int.MAX_VALUE + 1` | Wraps to a negative number | Raises runtime error `ASX-RUN-002` |
 | `7 / 2` | `3.5` (a `Number`) | `3` (integer division) |
 
 ## Stricter conditions
@@ -93,18 +93,18 @@ top-level `protected int main()` function, and no class is needed.
 ## The same as AS3
 
 - `trace(a, b, c)` prints its arguments separated by spaces.
-- `public`, `protected`, and `private` are visibility modifiers (their exact
-  rules are still being designed).
+- `public`, `protected`, and `private` control visibility. RuneScript uses
+  `protected` for package visibility and `private` for file visibility.
 - `int` and `uint` are the familiar integer names, and `int` is 32-bit by
   default.
 - C-style `if`, `while`, `for`, `break`, `continue`, `&&`, `||`, and `!`.
 
-## Not yet available
+## Classes and graphics
 
-Class inheritance, interfaces, `static`, AS3 annotations, and E4X XML
-remain on the [roadmap](../ROADMAP.md). In RuneScript classes, use `this`
-to reach a field or method. Constructors look like
-`public Point(int x, int y) { ... }`. [Classes](24-classes.md)
+RuneScript classes support single inheritance, concrete interface variants,
+and static members. Use `this` to reach an instance field or method.
+Constructors look like `public Point(int x, int y) { ... }`. AS3 annotations
+and E4X XML syntax remain unavailable. [Classes](24-classes.md)
 
 Desktop games use `rune.gfx` and `rune.gui`. To run the same game in a
 browser, build it with `--target wasm`. [Graphics guide](25-native-graphics.md)

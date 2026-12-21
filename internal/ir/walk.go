@@ -141,6 +141,12 @@ func (w walker) node(node any) bool {
 		return w.node(n.X) && w.node(n.Y)
 	case *Not:
 		return w.node(n.X)
+	case *StaticGet:
+		return true
+	case *StaticSet:
+		return w.node(n.Value)
+	case *BoundMethod:
+		return w.node(n.Receiver)
 	case *CallFunc:
 		return walkEach(w, n.Args)
 	case *CallValue:
@@ -164,6 +170,9 @@ func (w walker) node(node any) bool {
 	case *Trace:
 		return walkEach(w, n.Args)
 	case *TElement:
+		if e := n.Component; e != nil {
+			return w.node(e)
+		}
 		for _, a := range n.Attrs {
 			if !w.node(a.Value) {
 				return false
@@ -183,7 +192,7 @@ func (w walker) node(node any) bool {
 		}
 		return walkEach(w, n.Else)
 	case *TForEach:
-		return w.node(n.X) && walkEach(w, n.Body)
+		return w.node(n.X) && (n.Key == nil || w.node(n.Key)) && walkEach(w, n.Body)
 	default:
 		panic(fmt.Sprintf("ir walk: unknown node %T", node))
 	}

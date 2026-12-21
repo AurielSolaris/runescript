@@ -43,7 +43,8 @@ func TestStaticAndHydratedEntries(t *testing.T) {
  const button=document.querySelector("button");
  button.click();
  if(original && original===document.querySelector("h1") &&
- document.querySelector("p").textContent==="Before 1 after" && button.textContent==="1")
+ document.querySelector("p").textContent==="Before 1 after" && button.textContent==="1" &&
+ document.querySelector("strong").textContent==="Count: 1")
  document.body.dataset.result="passed";
  });
  </script>`,
@@ -51,9 +52,10 @@ func TestStaticAndHydratedEntries(t *testing.T) {
  public Element App(){template {<p>{{ "<script>" }}</p>}}
  protected int main(){dom.renderApp(App,"#app");return 0;}`,
 		"app.rsc": `package main; use "rune:dom";
+ public Element Label(int count){template {<strong>Count: {{ count }}</strong>}}
  public Element App(){
  Signal<int> count=signal(0);
- template {<section><h1>Static title</h1><p>Before {{ count() }} after</p><button onclick={{ () => count.set(count()+1) }}>{{ count() }}</button></section>}
+ template {<section><h1>Static title</h1><p>Before {{ count() }} after</p><button onclick={{ () => count.set(count()+1) }}>{{ count() }}</button><Label count={{ count() }}/></section>}
  }
  protected int main(){dom.renderApp(App,"#app");return 0;}`,
 	})

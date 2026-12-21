@@ -16,29 +16,22 @@ extern rs_alloc_struct
 
 func (g *generator) emitNull(t *types.Type) {
 	g.host = true
-	switch {
-	case abi.Reference(t):
-		g.line("    xor eax, eax")
-	case t.Kind == types.Bool:
-		g.line("    mov rax, 0x8000000000000000")
-	default:
+	if bits, ok := abi.NullBits(t); ok {
+		g.line("    mov rax, 0x%x", bits)
+	} else {
 		g.unsupported("nullable %s", t)
 	}
 }
 
 // testNull emits a comparison if this representation can contain null.
-// Signed intermediates can use every int64 bit pattern. This target
-// rejects nullable signed values and reserves an unused payload for bool.
 func (g *generator) testNull(t *types.Type) bool {
-	switch {
-	case abi.Reference(t):
+	bits, ok := abi.NullBits(t)
+	if bits == 0 {
 		g.line("    test rax, rax")
-	case t.Kind == types.Bool:
-		g.line("    mov rdx, 0x8000000000000000\n    cmp rax, rdx")
-	default:
-		return false
+	} else {
+		g.line("    mov rdx, 0x%x\n    cmp rax, rdx", bits)
 	}
-	return true
+	return ok
 }
 
 func (g *generator) require(t *types.Type, site ir.Span) {
@@ -132,15 +125,7 @@ func (g *generator) structLiteral(e *ir.StructLit) {
 }
 
 func (g *generator) objectNew(e *ir.ObjectNew) {
-	for _, field := range e.Fields {
-		g.expr(field)
-		g.push()
-	}
-	g.allocStruct(len(e.Fields))
-	for i := len(e.Fields) - 1; i >= 0; i-- {
-		g.pop("rcx")
-		g.line("    mov [rax+%d], rcx", 8*i)
-	}
+	g.hostCall(abi.HostObjectNew, abi.ObjectArgs(e), nil)
 }
 
 func (g *generator) objectSet(s *ir.ObjectSet) {
@@ -219,12 +204,15 @@ func (g *generator) native(e *ir.CallNative) {
 		message = "%s"
 	}
 	kind := 0
+	if op == abi.HostStringReplacer {
+		kind = 3
+	}
 	if op == abi.HostStringSlice {
 		kind = 1 // std:string slice faults are RangeError.
 	}
 	site := g.faultFormatKind(diagnostics.RunNativeFailed, e.Site, message, kind)
-	if op == abi.HostStringJoin {
-		g.concatArray(e, site)
+	if op == abi.HostStringJoin || op == abi.HostStringReplacer {
+		g.stringArrayCall(op, e, site)
 		return
 	}
 	g.hostCall(op, e.Args, &site)
@@ -238,7 +226,7 @@ func (g *generator) native(e *ir.CallNative) {
 }
 
 // The VM checks each array element when crossing a stdlib boundary.
-func (g *generator) concatArray(e *ir.CallNative, site int) {
+func (g *generator) stringArrayCall(op int, e *ir.CallNative, site int) {
 	g.host = true
 	for _, arg := range e.Args {
 		g.expr(arg)
@@ -246,7 +234,7 @@ func (g *generator) concatArray(e *ir.CallNative, site int) {
 	}
 	next, done := g.label(), g.label()
 	fault := g.fault(diagnostics.RunNullValue, e.Site, "operation requires a non-null value")
-	g.line("    mov rax, [rsp+8]\n    mov rcx, [rax]\n    mov rax, [rax+8]")
+	g.line("    mov rax, [rsp+%d]\n    mov rcx, [rax]\n    mov rax, [rax+8]", 8*(len(e.Args)-1))
 	g.mark(next)
 	g.line("    test rcx, rcx")
 	g.jump("jz", done)
@@ -255,7 +243,7 @@ func (g *generator) concatArray(e *ir.CallNative, site int) {
 	g.line("    add rax, 8\n    dec rcx")
 	g.jump("jmp", next)
 	g.mark(done)
-	g.invokeHost(abi.HostStringJoin, len(e.Args), &site)
+	g.invokeHost(op, len(e.Args), &site)
 }
 
 func (g *generator) hostCall(op int, args []ir.Expr, site *int) {
@@ -275,12 +263,16 @@ func (g *generator) slotAccess(op, layout int) {
 			g.line("    movsxd rax, dword [rdx+rcx*4]")
 		case abi.ArrayUnsigned32:
 			g.line("    mov eax, [rdx+rcx*4]")
+		case abi.ArrayAdaptiveByte:
+			g.line("    movzx eax, byte [rdx+rcx]")
 		default:
 			g.line("    mov rax, [rdx+rcx*8]")
 		}
 		return
 	}
-	if layout == abi.ArraySigned32 || layout == abi.ArrayUnsigned32 {
+	if layout == abi.ArrayAdaptiveByte {
+		g.line("    mov [rdx+rcx], al")
+	} else if layout == abi.ArraySigned32 || layout == abi.ArrayUnsigned32 {
 		g.line("    mov [rdx+rcx*4], eax")
 	} else {
 		g.line("    mov [rdx+rcx*8], rax")
@@ -295,15 +287,23 @@ func (g *generator) access(op, layout, site int) {
 	slow, done := g.label(), g.label()
 	g.line("    cmp rcx, [rdx]")
 	g.jump("jae", slow) // unsigned comparison rejects negative indices too
-	if layout == abi.ArrayAdaptive64 {
+	if layout == abi.ArrayAdaptive64 || layout == abi.ArrayAdaptiveUnsigned || layout == abi.ArrayAdaptiveByte {
 		wide := g.label()
-		g.line("    cmp byte [rdx+24], %d", abi.ArrayAdaptive64)
+		g.line("    cmp byte [rdx+24], %d", layout)
 		g.jump("jne", wide)
+		packed := abi.ArraySigned32
+		move := "movsxd r8, eax"
+		switch layout {
+		case abi.ArrayAdaptiveUnsigned:
+			packed, move = abi.ArrayUnsigned32, "mov r8d, eax"
+		case abi.ArrayAdaptiveByte:
+			packed, move = abi.ArrayAdaptiveByte, "movzx r8d, al"
+		}
 		if op == abi.HostArraySet {
-			g.line("    movsxd r8, eax\n    cmp r8, rax")
+			g.line("    %s\n    cmp r8, rax", move)
 			g.jump("jne", slow)
 		}
-		g.slotAccess(op, abi.ArraySigned32)
+		g.slotAccess(op, packed)
 		g.jump("jmp", done)
 		g.mark(wide)
 		layout = abi.ArrayWord
@@ -381,4 +381,34 @@ func (g *generator) dataLiteral(s string, header ...int) int {
 	}
 	g.data.WriteString("    db 0\n")
 	return id
+}
+
+func (g *generator) staticKey(init *ir.Func) ir.Expr {
+	return &ir.IntConst{T: types.Int, Value: int64(g.functionID(init))}
+}
+
+func (g *generator) staticGet(init *ir.Func, site ir.Span) {
+	key := g.staticKey(init)
+	at := g.faultFormat(diagnostics.RunNativeFailed, site, "%s")
+	ready, raised, done := g.label(), g.label(), g.label()
+	g.hostCall(abi.HostStaticPrepare, []ir.Expr{key}, &at)
+	g.line("    test rax, rax")
+	g.jump("jnz", ready)
+	g.pushHandler(raised)
+	g.expr(key)
+	g.push()
+	g.call(&ir.CallFunc{Func: init, Site: site})
+	g.push()
+	g.invokeHost(abi.HostStaticWrite, 2, nil)
+	g.popHandler()
+	g.jump("jmp", done)
+	g.mark(ready)
+	g.hostCall(abi.HostStaticRead, []ir.Expr{key}, nil)
+	g.jump("jmp", done)
+	g.mark(raised)
+	g.push()
+	g.hostCall(abi.HostStaticReset, []ir.Expr{key}, nil)
+	g.pop("rax")
+	g.line("    jmp rs_raise")
+	g.mark(done)
 }

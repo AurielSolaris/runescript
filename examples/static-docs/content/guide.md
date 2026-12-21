@@ -25,7 +25,7 @@ complete program in these pages is compiled by the test suite
 12. [Packages and files](packages-and-files.html): `use`, multi-file programs, visibility
 13. [Floats and conversions](floats-and-conversions.html): `float`, `float32`, `float64`, `(int) x`
 14. [Errors](errors.html): `throw`, `try`, `catch`, `finally`, and catching runtime errors
-15. [Web pages with `rune:dom`](web-pages.html): components, checked HTML and SVG templates, runes, events, `$if`, `renderApp`
+15. [Web pages with `rune:dom`](web-pages.html): typed component tags, checked HTML and SVG, keyed `$foreach`, and runes
 16. [Text and lists](text-and-arrays.html): joining strings with `+`, interpolated strings `$"…"`, `char`, and `Array<T>`
 17. [Typed nulls, concrete types, and generics](typed-nulls.html): how each type represents absence and how to check it
 18. [Numbers in depth](numbers.html): `int8` … `uint64`, hex and binary literals, bit operations, `std:math`
@@ -34,7 +34,7 @@ complete program in these pages is compiled by the test suite
 21. [JSON](json.html): `std:json`: parsing, reading with checked functions, building, and writing JSON
 22. [CSV, matrices, and versions](csv-matrix-semver.html): `std:csv`, `std:matrix`, and `std:semver`
 23. [Editors](editors.html): VS Code, Vim, Neovim, and Emacs, and the language server `runescript lsp`
-24. [Classes](classes.html): fields, methods, constructors, `this`, and objects as references
+24. [Classes](classes.html): inheritance, concrete interfaces, static members, bound methods, and accessors
 25. [Native graphics](native-graphics.html): windows, drawing, input, textures, and widgets
 26. [Compiling to x86 and x86-64](native-compilation.html): NASM, GNU libc, and building `rcat`
 27. [Measuring time with `std:time`](std-time.html) covers timestamps, elapsed time, and sleep.
@@ -64,6 +64,6 @@ The following chapters use their planned chapter numbers.
 
 See also [Sets with `Set<T>`](sets.html) and the [roadmap](roadmap.html).
 
-The VM and JavaScript target support [inheritance and concrete interface variants](classes.html).
-The roadmap lists planned features including static members and support for
-passing objects across the JavaScript boundary.
+See [native target coverage](native-compilation.html#supported-language-features)
+and [JavaScript object interop](javascript.html#what-crosses-the-boundary)
+for the features available at each boundary.

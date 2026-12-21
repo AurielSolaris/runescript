@@ -433,6 +433,28 @@ function createRuntime() {
   // Objects are references, compared with ===. fupd is a compound field
   // assignment (o.x += v): f computes the new value from the old one.
 
+  const staticFields = new Map();
+  function staticGet(init, site) {
+    const entry = staticFields.get(init);
+    if (entry) {
+      if (entry.initializing) fail(CODES.nativeFailed, site, "cyclic static field initialization");
+      return entry.value;
+    }
+    staticFields.set(init, { initializing: true });
+    try {
+      const value = init(site);
+      staticFields.set(init, { value });
+      return value;
+    } catch (error) {
+      staticFields.delete(init);
+      throw error;
+    }
+  }
+  function staticSet(init, site, value) {
+    staticGet(init, site);
+    staticFields.set(init, { value: value() });
+  }
+
   class Obj {}
   function fupd(o, k, f) {
     o[k] = f(o[k]);
@@ -567,6 +589,32 @@ function createRuntime() {
   const fromJS = (e) =>
     newError(e.name === "RangeError" || e.name === "TypeError" ? e.name : "Error", toWellFormed(String(e.message)), 0);
 
+  // Class objects cross extern calls as immutable views of their public
+  // fields. Only views issued by this runtime can cross back as objects.
+  const externObjects = new WeakMap();
+  const externViews = new WeakMap();
+  function registerExternObject(object, types, fields) {
+    externObjects.set(object, { object, types, fields, view: null });
+  }
+  function externObjectArgument(object) {
+    if (object === null) return null;
+    const meta = externObjects.get(object);
+    if (meta.view) return meta.view;
+    const view = Object.create(null);
+    for (const [name, slot, nested] of meta.fields) {
+      Object.defineProperty(view, name, { enumerable: true,
+        get: () => nested ? externObjectArgument(object[slot]) : object[slot] });
+    }
+    meta.view = Object.freeze(view);
+    externViews.set(meta.view, meta);
+    return meta.view;
+  }
+  function externObjectResult(value, type, bad) {
+    if (value === null) return null;
+    const meta = externViews.get(value);
+    return meta && meta.types.indexOf(type) >= 0 ? meta.object : bad();
+  }
+
   // ext calls the extern function name of module. kind is the result's
   // conversion code (i, u, f, f32, b, s), "v" for void, or an error type's
   // name; type is the result type as written.
@@ -587,6 +635,7 @@ function createRuntime() {
       fail(CODES.externThrew, site, `${name} threw ${what}`);
     }
     const bad = () => fail(CODES.externResult, site, `${name} returned ${describe(r)}, but its result type is '${type}'`, "TypeError");
+    if (typeof kind === "function") return kind(r, bad);
     switch (kind) {
       case "i":
         return typeof r === "number" && Number.isInteger(r) && r >= INT_MIN && r <= INT_MAX ? r + 0 : bad();
@@ -749,7 +798,7 @@ function createRuntime() {
   function domUntrack(fn, site) {
     const prev = rx.tracking;
     rx.tracking = false;
-    try { fn(site); }
+    try { return fn(site); }
     finally { rx.tracking = prev; }
   }
   function domEffect(fn, site) {
@@ -798,13 +847,24 @@ function createRuntime() {
 
   // bindNode keeps the element {{ fn() }} (a child component) in place.
   function bindNode(parent, fn) {
+    const start = parent.appendChild(document.createComment(""));
     const anchor = parent.appendChild(document.createComment(""));
-    let node = null;
     bind(() => {
       const n = fn();
-      if (node) node.remove();
-      node = n;
+      for (let node = start.nextSibling; node !== anchor;) {
+        const following = node.nextSibling;
+        node.remove();
+        node = following;
+      }
       anchor.parentNode.insertBefore(n, anchor);
+    });
+    return parent;
+  }
+
+  function bindComponent(parent, props, render) {
+    return bindNode(parent, () => {
+      const args = props();
+      return domUntrack(() => render(...args));
     });
   }
 
@@ -894,6 +954,88 @@ function createRuntime() {
       });
       nodes = Array.from(frag.childNodes);
       anchor.parentNode.insertBefore(frag, anchor);
+    });
+  }
+
+  // Each keyed row owns a DOM range, including any dynamic children added
+  // after its first render. Reconciliation retains the range and scope
+  // for matching items and moves them as a unit when the order changes.
+  function keyedEach(parent, items, key, equal, site, build) {
+    const anchor = parent.appendChild(document.createComment(""));
+    const holder = scope(rx.owner);
+    let rows = new Map();
+    const release = row => {
+      row.scope.dead = true;
+      const i = holder.kids.indexOf(row.scope);
+      if (i !== -1) holder.kids.splice(i, 1);
+      try {
+        dispose(row.scope);
+      } finally {
+        const stop = row.end.nextSibling;
+        for (let node = row.start; node && node !== stop;) {
+          const next = node.nextSibling;
+          node.remove();
+          node = next;
+        }
+      }
+    };
+    bind(() => {
+      const incoming = new Map();
+      const a = items();
+      for (let i = 0; i < a.length; i++) {
+        const item = a[i];
+        const id = key(item);
+        if (id === null || incoming.has(id)) {
+          fail(CODES.domValue, site, id === null ? "$foreach key is null" : "duplicate $foreach key");
+        }
+        incoming.set(id, item);
+      }
+      const next = new Map(), created = [];
+      try {
+        for (const [id, item] of incoming) {
+          const prior = rows.get(id);
+          if (prior && equal(prior.item, item)) {
+            next.set(id, prior);
+            continue;
+          }
+          const fragment = document.createDocumentFragment();
+          const start = fragment.appendChild(document.createComment(""));
+          const end = document.createComment("");
+          const owner = scope(holder);
+          const row = { item, start, end, scope: owner };
+          created.push(row);
+          try { within(owner, () => build(item, fragment)); }
+          finally { fragment.appendChild(end); }
+          next.set(id, row);
+        }
+      } catch (error) {
+        for (const row of created) {
+          try { release(row); } catch (_) {}
+        }
+        throw error;
+      }
+      let failure;
+      for (const [id, row] of rows) {
+        if (next.get(id) !== row) {
+          try { release(row); } catch (error) { failure = failure || error; }
+        }
+      }
+      let before = anchor;
+      for (const row of Array.from(next.values()).reverse()) {
+        if (row.end.nextSibling !== before) {
+          const stop = row.end.nextSibling;
+          const fragment = document.createDocumentFragment();
+          for (let node = row.start; node !== stop;) {
+            const following = node.nextSibling;
+            fragment.appendChild(node);
+            node = following;
+          }
+          anchor.parentNode.insertBefore(fragment, before);
+        }
+        before = row.start;
+      }
+      rows = next;
+      if (failure) throw failure;
     });
   }
 
@@ -1409,6 +1551,42 @@ function createRuntime() {
   let utf8Encoder = null;
   let utf8Decoder = null;
   const string = {
+    cut: (s, separator) => {
+      const i = s.indexOf(separator);
+      return i < 0 ? { before: s, after: "", found: false } :
+        { before: s.slice(0, i), after: s.slice(i + separator.length), found: true };
+    },
+    builder: () => ({ chunks: [], len: 0 }),
+    writeString: (builder, value) => { builder.chunks.push(value); builder.len += utf8Len(value); },
+    builderString: builder => builder.chunks.join(""),
+    builderLen: builder => builder.len,
+    resetBuilder: builder => { builder.chunks.length = 0; builder.len = 0; },
+    replacer: values => {
+      if (values.length % 2 !== 0) throw new Fault("ArgumentError", "replacer needs an even number of strings");
+      return values.slice();
+    },
+    replaceWith: (pairs, s) => {
+      let result = "", previousEmpty = false;
+      for (let offset = 0; offset <= s.length;) {
+        let matched = false;
+        for (let i = 0; i < pairs.length; i += 2) {
+          const old = pairs[i];
+          if ((old === "" && previousEmpty) || !s.startsWith(old, offset)) continue;
+          result += pairs[i + 1];
+          offset += old.length;
+          previousEmpty = old === "";
+          matched = true;
+          break;
+        }
+        if (matched) continue;
+        if (offset === s.length) break;
+        const count = width(s.codePointAt(offset));
+        result += s.slice(offset, offset + count);
+        offset += count;
+        previousEmpty = false;
+      }
+      return result;
+    },
     bytes(s) {
       if (utf8Encoder === null) utf8Encoder = new TextEncoder();
       return Array.from(utf8Encoder.encode(s));
@@ -4019,6 +4197,7 @@ function createRuntime() {
   // Running the module with Node.js passes Node's own (see the end of
   // the module).
   function run(program, options = {}) {
+    staticFields.clear();
     callState.files = program.files;
     callState.sites = program.sites;
     const stdout = options.stdout ?? lineWriter(options.trace ?? ((line) => console.log(line)));
@@ -4106,9 +4285,14 @@ function createRuntime() {
     withField,
     structEq,
     Obj,
+    staticGet,
+    staticSet,
     fupd,
     //@section extern
     ext,
+    registerExternObject,
+    externObjectArgument,
+    externObjectResult,
     //@end
     std,
     //@section dom
@@ -4179,10 +4363,12 @@ function createRuntime() {
     attr,
     bindText,
     bindNode,
+    bindComponent,
     bindAttr,
     on,
     when,
     each,
+    keyedEach,
     renderApp,
     domUnmount,
     domRef,

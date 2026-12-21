@@ -101,6 +101,10 @@ func TestStdStringMatchesGo(t *testing.T) {
 	var cases []stdCase
 	for _, name := range names {
 		f := pkg.Funcs[name]
+		if f.Result.Kind == types.Opaque || f.Result.Kind == types.Struct ||
+			(len(f.Params) != 0 && f.Params[0].Kind == types.Opaque) {
+			continue // these are covered by end-to-end string object tests
+		}
 		for i := 0; i < 300; i++ {
 			args := make([]any, len(f.Params))   // for JSON
 			goArgs := make([]any, len(f.Params)) // for Impl

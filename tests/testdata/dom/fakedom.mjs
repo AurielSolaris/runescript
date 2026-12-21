@@ -12,6 +12,11 @@ class Node {
   get firstChild() {
     return this.childNodes[0] || null;
   }
+  get nextSibling() {
+    if (!this.parentNode) return null;
+    const siblings = this.parentNode.childNodes;
+    return siblings[siblings.indexOf(this) + 1] || null;
+  }
   appendChild(n) {
     return this.insertBefore(n, null);
   }

@@ -3,6 +3,9 @@ package x86
 import (
 	"fmt"
 
+	"github.com/AurielSolaris/runescript/internal/asmgen/abi"
+	"github.com/AurielSolaris/runescript/internal/diagnostics"
+
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
@@ -20,13 +23,49 @@ func (g *generator) stmt(s ir.Stmt) {
 	case *ir.Decl:
 		g.expr(s.Init)
 		g.store(s.Var)
+	case *ir.StaticSet:
+		g.staticGet(s.Init, s.Site)
+		g.args([]ir.Expr{g.staticKey(s.Init), s.Value})
+		g.host(abi.HostStaticWrite, 2, "")
 	case *ir.Assign:
 		g.expr(s.Value)
 		g.store(s.Var)
 	case *ir.Eval:
 		g.expr(s.X)
+	case *ir.ObjectSet:
+		g.expr(s.X)
+		g.push()
+		if s.Compound {
+			g.load("eax", 8*s.Index)
+			g.push()
+			old := g.old
+			g.old = g.words
+			g.expr(s.Value)
+			g.old = old
+			g.drop(1)
+		} else {
+			g.expr(s.Value)
+		}
+		g.line("    mov ecx, [esp]\n    mov [ecx+%d], eax\n    mov [ecx+%d], edx", 8*s.Index, 8*s.Index+4)
+		g.drop(1)
 	case *ir.IndexSet:
 		g.indexSet(s)
+	case *ir.Throw:
+		g.expr(s.X)
+		g.push()
+		g.host(abi.HostThrow, 1, g.site(diagnostics.RunUncaught, s.Site, "uncaught %s"))
+	case *ir.ConstructorBody:
+		g.constructorEnd = g.label()
+		g.stmt(s.Body)
+		g.mark(g.constructorEnd)
+		g.constructorEnd = 0
+	case *ir.ConstructorReturn:
+		if g.finally != 0 {
+			g.unsupported("constructor return crossing a finally clause")
+			return
+		}
+		g.unwind(0)
+		g.jump("jmp", g.constructorEnd)
 	case *ir.Try:
 		g.try(s)
 	case *ir.Return:
@@ -106,8 +145,8 @@ func (g *generator) tryCatch(s *ir.Try) {
 		case types.RangeErrorT:
 			g.line("    cmp dword [eax+8], 1")
 			g.jump("jne", next)
-		case types.TypeErrorT:
-			g.line("    cmp dword [eax+8], 2")
+		case types.TypeErrorT, types.ArgumentErrorT:
+			g.line("    cmp dword [eax+8], %d", abi.ErrorTypeKind(clause.T))
 			g.jump("jne", next)
 		default:
 			g.unsupported("catch of %s", clause.T)

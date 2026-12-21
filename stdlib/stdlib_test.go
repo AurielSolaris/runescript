@@ -2,6 +2,7 @@ package stdlib
 
 import (
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/AurielSolaris/runescript/internal/types"
@@ -28,11 +29,15 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 				case types.Float:
 					args[i] = 0.0
 				case types.Opaque:
-					switch p {
-					case JSONValue:
+					switch p.Name {
+					case JSONValue.Name:
 						args[i] = jsonNull
-					case fileReaderType:
+					case fileReaderType.Name:
 						args[i] = &fileReader{path: "closed"}
+					case "string.Builder":
+						args[i] = new(strings.Builder)
+					case "string.Replacer":
+						args[i] = []replacement{}
 					default:
 						t.Fatalf("std:%s.%s: unsupported opaque parameter type %s", path, name, p)
 					}
@@ -78,12 +83,19 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 			case types.Float:
 				_, ok = out.(float64)
 			case types.Opaque:
-				switch f.Result {
-				case JSONValue:
+				switch f.Result.Name {
+				case JSONValue.Name:
 					_, ok = out.(*jsonValue)
-				case fileReaderType:
+				case fileReaderType.Name:
 					_, ok = out.(*fileReader)
+				case "string.Builder":
+					_, ok = out.(*strings.Builder)
+				case "string.Replacer":
+					_, ok = out.([]replacement)
 				}
+			case types.Struct:
+				fields, isStruct := out.([]any)
+				ok = isStruct && len(fields) == len(f.Result.Fields)
 			case types.Array:
 				switch e := f.Result.Elem; {
 				case e.Kind == types.String:
@@ -144,6 +156,7 @@ func TestStringPackageIsComplete(t *testing.T) {
 		"hasPrefix", "hasSuffix", "index", "indexAny", "lastIndex", "lastIndexAny",
 		"repeat", "replace", "replaceAll", "toLower", "toTitle", "toUpper",
 		"toValidUTF8", "trim", "trimLeft", "trimPrefix", "trimRight", "trimSpace", "trimSuffix",
+		"cut", "builder", "writeString", "builderString", "builderLen", "resetBuilder", "replacer", "replaceWith",
 	}
 	p := Lookup("string")
 	if p == nil || p.Qualifier != "string" {

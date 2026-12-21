@@ -77,7 +77,7 @@ func (c *checker) boundaryType(ref *ast.TypeRef, result bool) *types.Type {
 		return types.InvalidT
 	}
 	switch t.Kind {
-	case types.Invalid, types.Signed, types.Unsigned, types.Float, types.Bool, types.String, types.Error:
+	case types.Invalid, types.Signed, types.Unsigned, types.Float, types.Bool, types.String, types.Error, types.Class:
 		return t
 	case types.Void:
 		if result {
@@ -86,7 +86,7 @@ func (c *checker) boundaryType(ref *ast.TypeRef, result bool) *types.Type {
 		c.errorf(diagnostics.TypeVoidValue, ref.Span, "extern function parameters cannot be 'void'")
 	default:
 		c.errorf(diagnostics.TypeExternType, ref.Span, "type '%s' cannot cross the JavaScript boundary", t).
-			WithHelp("extern functions take and return int, uint, float, float32, float64, bool, string, and error types")
+			WithHelp("extern functions accept scalars, errors, and class or interface object references")
 	}
 	return types.InvalidT
 }

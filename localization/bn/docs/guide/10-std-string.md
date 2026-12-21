@@ -272,6 +272,22 @@ protected int main() {
 }
 ```
 
+## ভাগ করা, তৈরি করা ও প্রতিস্থাপন
+
+`string.cut` প্রথম বিভাজক ধরে ইনপুট ভাগ করে এবং `before`, `after`, ও `found` ফিল্ড ফেরায়। বিল্ডার দিয়ে লেখা জমা করুন এবং একাধিক প্রতিস্থাপনের জন্য রিপ্লেসার ব্যবহার করুন।
+
+```actionscript
+string.Cut parts = string.cut("name=value", "=");
+string.Builder b = string.builder();
+string.writeString(b, parts.before);
+string.writeString(b, ": ");
+string.writeString(b, parts.after);
+trace(string.builderString(b)); // name: value
+
+string.Replacer swap = string.replacer(["red", "blue", "green", "gold"]);
+trace(string.replaceWith(swap, "red and green")); // blue and gold
+```
+
 ## এখনো নেই
 
 Go-র `strings`-এর এই ফাংশনগুলোর জন্য এমন ভাষা-বৈশিষ্ট্য লাগে যা RuneScript-এ এখনো
@@ -279,11 +295,11 @@ Go-র `strings`-এর এই ফাংশনগুলোর জন্য এ�
 
 | Go ফাংশন | যা লাগবে |
 |---|---|
-| `Cut`, `CutPrefix`, `CutSuffix` | একাধিক রিটার্ন মান |
+| `CutPrefix`, `CutSuffix` | একাধিক রিটার্ন মান |
 | `IndexByte`, `LastIndexByte` | একটি বাইট টাইপ |
 | `Lines`, `SplitSeq`, `SplitAfterSeq`, `FieldsSeq`, `FieldsFuncSeq` | ইটারেটর |
 | `ToUpperSpecial`, `ToLowerSpecial`, `ToTitleSpecial` | একটি `unicode.SpecialCase` মান |
-| `Builder`, `Reader`, `Replacer`, `NewReader`, `NewReplacer` | ক্লাস |
+| `Reader`, `NewReader` | ক্লাস |
 | `Title` | পরিকল্পনায় নেই: Go-তে এটি অপ্রচলিত, কারণ এটি Unicode শব্দের সীমানা ভুলভাবে সামলায় |
 
 পরবর্তী: [JavaScript-এ কম্পাইল](11-javascript.md)

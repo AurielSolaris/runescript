@@ -1,6 +1,7 @@
 package x64
 
 import (
+	"github.com/AurielSolaris/runescript/internal/asmgen/abi"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
@@ -55,8 +56,8 @@ func (g *generator) tryCatch(s *ir.Try) {
 		case types.RangeErrorT:
 			g.line("    cmp qword [rax+16], 1")
 			g.jump("jne", next)
-		case types.TypeErrorT:
-			g.line("    cmp qword [rax+16], 2")
+		case types.TypeErrorT, types.ArgumentErrorT:
+			g.line("    cmp qword [rax+16], %d", abi.ErrorTypeKind(clause.T))
 			g.jump("jne", next)
 		default:
 			g.unsupported("catch of %s", clause.T)

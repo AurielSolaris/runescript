@@ -104,7 +104,7 @@ func TestClassesRejected(t *testing.T) {
 		{"bare method name", classProgram("public class C {\n    public int n;\n    public int f() { return 1; }\n    public int g() { return f(); }\n}\n", ""), diagnostics.NameUndefined, "'f'"},
 		{"unknown field", classProgram(pointClass, "    trace(new Point(1, 2).z);"), diagnostics.TypeNoField, "its fields are x, y, tag"},
 		{"unknown method", classProgram(pointClass, "    new Point(1, 2).jump();"), diagnostics.TypeNoField, "sum()"},
-		{"method as a value", classProgram(pointClass, "    int() f = new Point(1, 2).sum;"), diagnostics.NameNotAValue, "can only be called"},
+		{"method assignment", classProgram(pointClass, "    Point p = new Point(1, 2); p.sum = () => 1;"), diagnostics.NameAssignToParam, "cannot assign to a method"},
 		{"wrong constructor arguments", classProgram(pointClass, "    Point p = new Point(1);"), diagnostics.TypeArgCount, "expects 2"},
 		{"constructor argument type", classProgram(pointClass, "    Point p = new Point(1, \"2\");"), diagnostics.TypeMismatch, ""},
 		{"implicit constructor takes nothing", classProgram("public class C {\n    public int n;\n}\n", "    C c = new C(1);"), diagnostics.TypeArgCount, "expects 0"},

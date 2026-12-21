@@ -153,7 +153,7 @@ func (g *gen) class(t *types.Type) string {
 		params[i] = "f" + strconv.Itoa(i)
 		sets[i] = " this." + fieldKey(f.Name) + " = " + params[i] + ";"
 	}
-	fmt.Fprintf(&g.fmts, "  class %s extends %s { constructor(%s) { super();%s } }\n", name, g.use("Obj"), strings.Join(params, ", "), strings.Join(sets, ""))
+	fmt.Fprintf(&g.fmts, "  class %s extends %s { constructor(%s) { super();%s } }\n", name, g.use("Obj"), strings.Join(params, ", "), strings.Join(sets, "")+g.externObjectRegistration(t))
 	return g.routeRef(name)
 }
 

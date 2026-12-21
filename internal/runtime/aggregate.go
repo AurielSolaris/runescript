@@ -96,8 +96,8 @@ func (in *interp) arrayCall(f *frame, e *ir.ArrayCall) Value {
 			return compare(ir.OpLess, in.requireValue(x, e.Site), in.requireValue(y, e.Site))
 		}
 		if len(args) == 1 {
-			fn := args[0].Fn
-			less = func(x, y Value) bool { return in.requireValue(in.call(fn, []Value{x, y}, e.Site), e.Site).Bool }
+			fn := args[0]
+			less = func(x, y Value) bool { return in.requireValue(in.callValue(fn, []Value{x, y}, e.Site), e.Site).Bool }
 		}
 		a.sort(less)
 		return void

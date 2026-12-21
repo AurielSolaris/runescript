@@ -18,8 +18,8 @@ a statically typed, ActionScript-inspired language implemented in Go.
 
 ## Requirements
 
-Everything except highlighting comes from the RuneScript language server,
-`runescript lsp`, which is part of the `runescript` command. Install
+Diagnostics, navigation, completion, and symbols use the language server,
+`runescript lsp`, which ships with the `runescript` command. Install
 RuneScript (see the project's README), and check that `runescript version`
 works in a terminal. If `runescript` is not on your `PATH`, set
 **RuneScript › Server: Path** (`runescript.server.path`) to the command's
@@ -45,8 +45,8 @@ example after installing a new version of RuneScript.
 ```sh
 cd editors/vscode
 npm install
-npx vsce package          # writes runescript-0.6.0.vsix
-code --install-extension runescript-0.6.0.vsix
+npx vsce package          # writes runescript-1.0.0-dev.vsix
+code --install-extension runescript-1.0.0-dev.vsix
 ```
 
 To try it without installing, open `editors/vscode` in VS Code and press

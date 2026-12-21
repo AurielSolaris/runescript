@@ -2,7 +2,7 @@
   "name": "runescript",
   "displayName": "RuneScript",
   "description": "RuneScript language support: syntax highlighting, and diagnostics as you type, hover, go to definition, completion, and an outline from the RuneScript language server.",
-  "version": "0.6.0",
+  "version": "1.0.0-dev",
   "publisher": "AurielSolaris",
   "license": "MIT",
   "icon": "icons/runescript.png",

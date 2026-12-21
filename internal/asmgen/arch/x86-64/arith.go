@@ -7,10 +7,15 @@ import (
 	"github.com/AurielSolaris/runescript/internal/asmgen/abi"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
+	"github.com/AurielSolaris/runescript/internal/runtime"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
 
 func (g *generator) arith(e *ir.Arith) {
+	if e.T.Kind == types.Unsigned && types.IntBits(e.T) == 64 {
+		g.unsupported("arithmetic on %s", e.T)
+		return
+	}
 	g.operands(e.X, e.Y)
 	g.line("    mov r9, rax")
 	overflow := g.label()
@@ -97,6 +102,10 @@ func (g *generator) rangeCheck(t *types.Type, fault int) {
 }
 
 func (g *generator) convert(e *ir.Convert) {
+	if e.To.Kind == types.Class && e.X.Type().Kind == types.Class {
+		g.expr(e.X) // the dispatch tag has already checked the concrete class
+		return
+	}
 	if e.To.Kind == types.String && (abi.Scalar(e.X.Type()) || e.X.Type().Kind == types.String) {
 		t := e.X.Type()
 		if t.Kind == types.String {
@@ -112,6 +121,9 @@ func (g *generator) convert(e *ir.Convert) {
 			if t.Bits == 32 {
 				kind = 32
 			}
+		}
+		if t.Kind == types.Char || (t.Kind == types.Unsigned && types.IntBits(t) == 64) {
+			kind = abi.TraceKind(t)
 		}
 		g.hostCall(abi.HostFormatValue, []ir.Expr{e.X, &ir.IntConst{T: types.Int, Value: int64(kind)}}, nil)
 		return
@@ -200,7 +212,7 @@ func (g *generator) faultFormat(code diagnostics.Code, site ir.Span, format stri
 func (g *generator) faultFormatKind(code diagnostics.Code, site ir.Span, format string, kind int) int {
 	report := diagnostics.Render(diagnostics.New(code, site, "\x00"))
 	before, after, _ := strings.Cut(report, "\x00")
-	return g.dataLiteral(strings.ReplaceAll(before, "%", "%%")+format+strings.ReplaceAll(after, "%", "%%"), len(before), len(after), kind)
+	return g.dataLiteral(strings.ReplaceAll(before, "%", "%%")+format+strings.ReplaceAll(after, "%", "%%"), len(before), len(after), kind, int(runtime.ErrorID(code)))
 }
 
 const decimal128 = `
@@ -249,7 +261,7 @@ rs_fault:
     jmp rs_raise
 %endif
 rs_fatal:
-    add rsi, 24
+    add rsi, 32  ; Site.format follows four pointer-sized fields.
     and rsp, -16
     mov edi, 2
     xor eax, eax

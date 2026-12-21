@@ -78,17 +78,18 @@ Both backends use Rune libc for decimal string casts to `float32` and
 to binary64 first, then to binary32 for `float32`. Invalid input raises
 a `TypeError`. JSON conversion rejects nonfinite results.
 
-The current subset includes signed integers, unsigned integers up to 32 bits,
-`float32` and `float64`, booleans, strings, function values, struct field
-reads and immutable updates, and control flow. It supports scalar and
-string arrays, command-line arguments, byte streams, selected string and
-JSON operations, and catches for `Error`, `RangeError`, and `TypeError`.
-A `finally` clause can clean up resources on success or on failure.
+Native builds support classes with inheritance, interface dispatch, static
+members, bound methods, and accessors. Structs support field-by-field
+comparison and value updates. Arrays support class and struct elements,
+nesting, mutation, searching, and stable sorting with or without a
+comparator. Sets support membership and append. Native I/O includes
+command-line arguments and byte streams. Selected string and JSON
+operations include `string.cut`, builders, and replacers.
 
 Functions can use up to 64 local and temporary stack slots. Nullable
-signed values, struct comparison, and transfers such as `return` across
-a `finally` clause are currently unsupported. Reachable unsupported
-constructs cause a build error.
+`int64` and `uint64` values, `uint64` arithmetic, and control transfers
+such as `return` across a `finally` clause remain unsupported. A reachable
+unsupported construct causes a build error.
 
 ## Run the existing benchmark suite
 

@@ -216,7 +216,7 @@ func compileExpr(e ir.Expr) expression {
 		return func(in *interp, f *frame) Value {
 			callee := call(in, f)
 			defer f.releaseArgs(len(f.args))
-			return in.call(callee.Fn, args(in, f), e.Site)
+			return in.callValue(callee, args(in, f), e.Site)
 		}
 	case *ir.CallNative:
 		args := compileArgs(e.Args)

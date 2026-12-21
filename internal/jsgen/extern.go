@@ -2,9 +2,11 @@ package jsgen
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/jshost"
+	"github.com/AurielSolaris/runescript/internal/types"
 )
 
 type jsImport struct {
@@ -61,4 +63,54 @@ func (g *gen) externNames(externs []*ir.Extern, live map[*ir.Extern]bool) {
 		a.funcs = append(a.funcs, x.Host)
 		g.externs[x] = a.name + "." + x.Host.Name
 	}
+}
+
+func (g *gen) externObjectTypes(p *ir.Program) {
+	for _, f := range p.Externs {
+		for _, t := range append(append([]*types.Type{}, f.Type.Params...), f.Type.Result) {
+			if t.Kind == types.Class {
+				g.objectTypes = p.ObjectTypes
+				g.objectTypeIDs = map[*types.Type]int{}
+				for i, object := range p.ObjectTypes {
+					g.objectTypeIDs[object] = i + 1
+				}
+				return
+			}
+		}
+	}
+}
+
+func (g *gen) externObjectRegistration(t *types.Type) string {
+	if g.objectTypeIDs == nil {
+		return ""
+	}
+	var ids, fields []string
+	for _, view := range g.objectTypes {
+		if types.IsSubtype(t, view) {
+			ids = append(ids, strconv.Itoa(g.objectTypeIDs[view]))
+		}
+	}
+	for _, f := range t.Fields {
+		if !f.Public {
+			continue
+		}
+		switch f.Type.Kind {
+		case types.Signed, types.Unsigned, types.Float, types.String, types.Bool, types.Char, types.Class:
+			fields = append(fields, "["+quote(f.Name)+","+quote(fieldKey(f.Name))+","+strconv.FormatBool(f.Type.Kind == types.Class)+"]")
+		}
+	}
+	return " " + g.use("registerExternObject") + "(this, [" + strings.Join(ids, ",") + "], [" + strings.Join(fields, ",") + "]);"
+}
+
+func (g *gen) externCall(e *ir.CallExtern, kind string) string {
+	x := e.Extern
+	parts := []string{strconv.Itoa(g.site(e.Site)), quote(x.Name), quote(x.Module), kind, quote(x.Type.Result.Name), g.externs[x]}
+	for i, a := range e.Args {
+		value := g.expr(a, precAssign)
+		if x.Type.Params[i].Kind == types.Class {
+			value = g.use("externObjectArgument") + "(" + value + ")"
+		}
+		parts = append(parts, value)
+	}
+	return g.use("ext") + "(" + strings.Join(parts, ", ") + ")"
 }

@@ -1,4 +1,4 @@
-# RuneScript Guide (v0.7)
+# RuneScript Guide (1.0.0-dev)
 
 A practical tour of the RuneScript features that exist **today**. Every
 complete program in these pages is compiled by the test suite
@@ -18,7 +18,7 @@ complete program in these pages is compiled by the test suite
 12. [Packages and files](12-packages-and-files.md): `use`, multi-file programs, visibility
 13. [Floats and conversions](13-floats-and-conversions.md): `float`, `float32`, `float64`, `(int) x`
 14. [Errors](14-errors.md): `throw`, `try`, `catch`, `finally`, and catching runtime errors
-15. [Web pages with `rune:dom`](15-web-pages.md): components, checked HTML and SVG templates, runes, events, `$if`, `renderApp`
+15. [Web pages with `rune:dom`](15-web-pages.md): typed component tags, checked HTML and SVG, keyed `$foreach`, and runes
 16. [Text and lists](16-text-and-arrays.md): joining strings with `+`, interpolated strings `$"…"`, `char`, and `Array<T>`
 17. [Typed nulls, concrete types, and generics](17-typed-nulls.md): how each type represents absence and how to check it
 18. [Numbers in depth](18-numbers.md): `int8` … `uint64`, hex and binary literals, bit operations, `std:math`
@@ -27,7 +27,7 @@ complete program in these pages is compiled by the test suite
 21. [JSON](21-json.md): `std:json`: parsing, reading with checked functions, building, and writing JSON
 22. [CSV, matrices, and versions](22-csv-matrix-semver.md): `std:csv`, `std:matrix`, and `std:semver`
 23. [Editors](23-editors.md): VS Code, Vim, Neovim, and Emacs, and the language server `runescript lsp`
-24. [Classes](24-classes.md): fields, methods, constructors, `this`, and objects as references
+24. [Classes](24-classes.md): inheritance, concrete interfaces, static members, bound methods, and accessors
 25. [Native graphics](25-native-graphics.md): windows, drawing, input, textures, and widgets
 26. [Compiling to x86 and x86-64](26-native-compilation.md): NASM, GNU libc, and building `rcat`
 27. [Measuring time with `std:time`](27-std-time.md) covers timestamps, elapsed time, and sleep.
@@ -57,6 +57,6 @@ The following chapters use their planned chapter numbers.
 
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 
-The VM and JavaScript target support [inheritance and concrete interface variants](24-classes.md).
-The roadmap lists planned features including static members and support for
-passing objects across the JavaScript boundary.
+See [native target coverage](26-native-compilation.md#supported-language-features)
+and [JavaScript object interop](11-javascript.md#what-crosses-the-boundary)
+for the features available at each boundary.

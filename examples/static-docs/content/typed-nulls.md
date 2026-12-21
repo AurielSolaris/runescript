@@ -66,5 +66,7 @@ Operators such as `==` keep their existing type restrictions.
 
 RuneScript uses concrete types for every variable, parameter, and result.
 Use the type-qualified form `Type.null` for absence and write functions
-for the concrete types they accept. The built-in `Array<T>` and `Signal<T>`
-take a type argument.
+for the concrete types they accept. Built-in collection and browser types take type arguments, for example
+`Array<int>`, `Set<string>`, and `Signal<bool>`. Concrete interface variants
+such as `Drawable<int>` are declared individually. See [classes and
+interfaces](classes.html). NASM has [limits on nullable integers](native-compilation.html#supported-language-features).

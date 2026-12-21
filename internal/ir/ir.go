@@ -38,6 +38,8 @@ type Program struct {
 	// Externs are the extern functions called anywhere in the program, in
 	// order of first call.
 	Externs []*Extern
+	// ObjectTypes includes declared classes and interfaces in source order.
+	ObjectTypes []*types.Type
 	// Spans locates statements for source maps. It is nil when statement
 	// spans were omitted, and synthesized statements may be missing.
 	Spans map[Stmt]Span
@@ -339,7 +341,12 @@ type (
 	// Load reads a variable.
 	Load struct{ Var *Var }
 	// FuncRef is a named function used as a value.
-	FuncRef struct{ Func *Func }
+	FuncRef     struct{ Func *Func }
+	BoundMethod struct {
+		Func     *Func
+		Receiver Expr
+		T        *types.Type
+	}
 	// Lambda is an anonymous function value.
 	Lambda struct{ Func *Func }
 	// Arith is a range-checked integer operation (+ - * / %), or an IEEE
@@ -507,6 +514,7 @@ func (e *ArrayCall) Type() *types.Type {
 	return types.VoidT
 }
 func (e *Load) Type() *types.Type        { return e.Var.Type }
+func (e *BoundMethod) Type() *types.Type { return e.T }
 func (e *FuncRef) Type() *types.Type     { return e.Func.Type }
 func (e *Lambda) Type() *types.Type      { return e.Func.Type }
 func (e *Arith) Type() *types.Type       { return e.T }
@@ -576,10 +584,11 @@ type (
 	// TElement is an element. SVG elements are created in the SVG
 	// namespace.
 	TElement struct {
-		Tag      string
-		SVG      bool
-		Attrs    []*TAttr
-		Children []TNode
+		Component *CallFunc
+		Tag       string
+		SVG       bool
+		Attrs     []*TAttr
+		Children  []TNode
 	}
 	// TAttr is an attribute: static (Value nil) or a binding to Value.
 	// For an event, Value is the handler, a void function value.
@@ -612,6 +621,8 @@ type (
 	TForEach struct {
 		Var  *Var
 		X    Expr
+		Key  Expr
+		Site Span
 		Body []TNode
 	}
 )

@@ -352,7 +352,7 @@ func TestStdStringRejected(t *testing.T) {
 		{"missing use", "package p;\nprotected int main() { trace(string.toUpper(\"a\")); return 0; }", diagnostics.NamePackageNotUsed, "2:30"},
 		{"unknown qualifier", "package p;\nprotected int main() { foo.bar(); return 0; }", diagnostics.NamePackageNotUsed, "2:24"},
 		{"Go casing", withString(`    trace(string.ToUpper("a"));`), diagnostics.NameNotInPackage, "4:18"},
-		{"unknown function", withString(`    trace(string.cut("a,b", ","));`), diagnostics.NameNotInPackage, "4:18"},
+		{"unknown function", withString(`    trace(string.cutPrefix("a,b", ","));`), diagnostics.NameNotInPackage, "4:18"},
 		{"arg count", withString(`    trace(string.repeat("a"));`), diagnostics.TypeArgCount, "4:11"},
 		{"arg type", withString(`    trace(string.toUpper(1));`), diagnostics.TypeMismatch, "4:26"},
 		{"uint arg to int param", withString("    uint n = 2;\n    trace(string.repeat(\"a\", n));"), diagnostics.TypeUnsignedToSigned, "5:30"},

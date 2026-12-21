@@ -303,17 +303,33 @@ protected int main() {
 
 <div dir="rtl">
 
+## חיתוך, בנייה והחלפה
+
+`string.cut` מפצלת לפי המפריד הראשון ומחזירה את השדות `before`, `after`, ו-`found`. אפשר לצבור טקסט בעזרת בנאי ולהגדיר כמה החלפות בעזרת מחליף.
+
+```actionscript
+string.Cut parts = string.cut("name=value", "=");
+string.Builder b = string.builder();
+string.writeString(b, parts.before);
+string.writeString(b, ": ");
+string.writeString(b, parts.after);
+trace(string.builderString(b)); // name: value
+
+string.Replacer swap = string.replacer(["red", "blue", "green", "gold"]);
+trace(string.replaceWith(swap, "red and green")); // blue and gold
+```
+
 ## עדיין לא זמין
 
 הפונקציות האלה מ-`strings` של Go דורשות תכונות שפה שעדיין אין ב-RuneScript:
 
 | פונקציות Go | דורשות |
 |---|---|
-| `Cut`, `CutPrefix`, `CutSuffix` | כמה ערכי החזרה |
+| `CutPrefix`, `CutSuffix` | כמה ערכי החזרה |
 | `IndexByte`, `LastIndexByte` | טיפוס בית |
 | `Lines`, `SplitSeq`, `SplitAfterSeq`, `FieldsSeq`, `FieldsFuncSeq` | איטרטורים |
 | `ToUpperSpecial`, `ToLowerSpecial`, `ToTitleSpecial` | ערך `unicode.SpecialCase` |
-| `Builder`, `Reader`, `Replacer`, `NewReader`, `NewReplacer` | מחלקות |
+| `Reader`, `NewReader` | מחלקות |
 | `Title` | לא מתוכנן: הוצא משימוש ב-Go כי הוא מטפל בגבולות מילים של Unicode באופן שגוי |
 
 הבא: [הידור ל-JavaScript](11-javascript.md)

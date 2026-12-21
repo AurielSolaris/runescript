@@ -1,10 +1,10 @@
 ---
 section: "Guide"
 title: "Web pages with rune:dom"
-summary: "components, checked HTML and SVG templates, runes, events, $if, renderApp"
+summary: "typed component tags, checked HTML and SVG, keyed $foreach, and runes"
 order: 15
 source: "docs/guide/15-web-pages.md"
-description: "Web pages with rune:dom — components, checked HTML and SVG templates, runes, events, $if, renderApp"
+description: "Web pages with rune:dom — typed component tags, checked HTML and SVG, keyed $foreach, and runes"
 ---
 
 `rune:dom` builds web pages from **components**: functions that return an
@@ -287,13 +287,38 @@ protected int main() {
 }
 ```
 
+To keep rows mounted when the list changes, add a key:
+
+```runescript
+$foreach (Task task in tasks; key task.id)
+    <TaskRow title={{ task.title }}/>
+$endforeach
+```
+
+Keys must be unique within the list and have type `int`, `uint`, `string`,
+or `char`. A row with the same key and item keeps its DOM nodes and
+component state when it moves. A changed item with the same key rebuilds
+its row. Removed rows release their effects and event handlers. Use a new
+value or a reactive property when a row displays a field of a mutable
+object.
+
 ## Child components
 
-A component is a function, so another component embeds it with an
-interpolation whose value is an `Element`: `{{ Badge("new") }}`. Each
-call is a separate instance with its own runes. Components in another
-file are reached through that file's qualifier, like any function
-([chapter 12](packages-and-files.html)):
+An uppercase tag names a component function that returns `Element`.
+For a function declared `public Element Badge(string label, bool active)`,
+write `<Badge label="new" active/>`. Attribute names match parameter names,
+quoted values pass strings, bare attributes pass `true`, and
+`{{ expression }}` passes a value of the parameter's type. Supply every
+parameter once. To pass content, use a typed `Element` property.
+
+Each instance owns its runes and lifecycle. If a property expression reads
+a rune, changing that rune recreates the child with the new property.
+To let the child subscribe directly, pass the rune itself to a
+`Signal<T>` parameter.
+
+An interpolation such as `{{ Badge("new", true) }}` also embeds the
+returned element. Qualify imported components as `<app.Badge .../>` or call
+them through the file qualifier ([chapter 12](packages-and-files.html)):
 
 ```runescript
 // main.rsc
@@ -397,6 +422,4 @@ inserts the entry module and starts it automatically. See the
 
 ## Not yet available
 
-- Component tags with properties (`<Badge label="new"/>`): embed
-  components with `{{ Badge("new") }}`.
-- Raw HTML insertion, MathML, custom elements, and server-side rendering.
+- Raw HTML insertion, MathML, and custom elements. Use the web target for [build-time HTML generation](static-generation.html).

@@ -65,6 +65,12 @@ func (c *checker) markupNodes(nodes []ast.Markup, svg bool) {
 			t := c.eachHeader("$foreach", n.Type, n.Name, n.X)
 			c.push(false)
 			c.declareVar(n.Name, t, false)
+			if n.Key != nil {
+				key := c.defaulted(n.Key).typ
+				if key.Kind != types.Invalid && !types.IsInteger(key) && key.Kind != types.String && key.Kind != types.Char {
+					c.errorf(diagnostics.TypeMismatch, n.Key.NodeSpan(), "$foreach key must be an integer, string, or char, found %s", key)
+				}
+			}
 			c.markupNodes(n.Body, svg)
 			c.pop()
 		}
@@ -80,6 +86,9 @@ func (c *checker) markupElement(e *ast.MElement, svg bool) {
 		el = dom.Lookup(e.Name)
 	}
 	if el == nil {
+		if c.markupComponent(e, svg || dom.Lookup(strings.ToLower(e.Name)) == nil) {
+			return
+		}
 		c.unknownElement(e, svg)
 	} else {
 		c.info.TemplateElems[e] = el

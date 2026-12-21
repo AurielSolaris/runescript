@@ -224,7 +224,15 @@ func (p *parser) markupForEach(svg bool) *ast.MForEach {
 	}
 	p.next()
 	n.X = p.expr()
-	p.expect(lexer.RParen, "')' after the array of $foreach")
+	if p.is(lexer.Semicolon, "") {
+		p.next()
+		if !p.is(lexer.Ident, "key") {
+			p.unexpected("'key' after the $foreach separator")
+		}
+		p.next()
+		n.Key = p.expr()
+	}
+	p.expect(lexer.RParen, "')' after the $foreach header")
 	n.Body = p.markupNodes(svg)
 	t := p.tok()
 	if t.Kind != lexer.MDirective {

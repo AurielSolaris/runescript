@@ -76,8 +76,9 @@ type Info struct {
 	CollectionCalls map[*ast.CallExpr]string
 	// TemplateElems and TemplateAttrs map the elements and attributes of
 	// templates to their entries in the element list.
-	TemplateElems map[*ast.MElement]*dom.Element
-	TemplateAttrs map[*ast.MAttr]*dom.Attr
+	TemplateElems      map[*ast.MElement]*dom.Element
+	TemplateComponents map[*ast.MElement]*ComponentCall
+	TemplateAttrs      map[*ast.MAttr]*dom.Attr
 	// Entry is the program entry point, `protected int main()`.
 	Entry *ast.FuncDecl
 	// Warnings holds the warnings found, in no particular order. They are
@@ -93,8 +94,11 @@ type Info struct {
 
 	// Members maps aggregate types to their methods and constructor.
 	// MethodCalls records calls on an aggregate, x.name(args).
-	Members     map[*types.Type]*MemberSet
-	MethodCalls map[*ast.CallExpr]*MethodCall
+	Members      map[*types.Type]*MemberSet
+	MethodCalls  map[*ast.CallExpr]*MethodCall
+	MethodValues map[*ast.SelectorExpr]*FuncSym
+	Properties   map[*ast.SelectorExpr]PropertyAccess
+	StaticFields map[*ast.SelectorExpr]*StaticField
 }
 
 // FuncSym is a named function: top-level or nested, possibly declared by a
@@ -225,6 +229,9 @@ func Check(prog *loader.Program) (*Info, []*diagnostics.Diagnostic) {
 			Structs:         map[*types.Type]*StructSym{},
 			Members:         map[*types.Type]*MemberSet{},
 			MethodCalls:     map[*ast.CallExpr]*MethodCall{},
+			MethodValues:    map[*ast.SelectorExpr]*FuncSym{},
+			Properties:      map[*ast.SelectorExpr]PropertyAccess{},
+			StaticFields:    map[*ast.SelectorExpr]*StaticField{},
 
 			TemplateElems: map[*ast.MElement]*dom.Element{},
 			TemplateAttrs: map[*ast.MAttr]*dom.Attr{},

@@ -32,7 +32,7 @@ func lowerProgram(info *checker.Info, statementSpans bool) *Program {
 	l := &lowerer{info: info, prog: p, funcs: map[*ast.FuncDecl]*Func{}, syms: map[*checker.FuncSym]*Func{},
 		externs: map[*checker.ExternSym]*Extern{}, aggregateOf: map[*ast.Ident]*checker.MemberSet{},
 		methodOf: map[*ast.FuncDecl]*checker.MemberSet{}, ctors: map[*checker.MemberSet]*Func{},
-		initializers: map[*checker.MemberSet]*Func{}, dispatchers: map[*checker.FuncSym]*Func{}}
+		initializers: map[*checker.MemberSet]*Func{}, dispatchers: map[*checker.FuncSym]*Func{}, staticFields: map[*checker.StaticField]*Func{}}
 	for _, cs := range info.Members {
 		l.aggregateOf[cs.Name] = cs
 		for _, m := range cs.Methods {
@@ -41,7 +41,12 @@ func lowerProgram(info *checker.Info, statementSpans bool) *Program {
 	}
 	for _, file := range info.Program.Files {
 		for _, d := range file.AST.Classes {
-			l.classes = append(l.classes, l.aggregateOf[d.Name])
+			cs := l.aggregateOf[d.Name]
+			l.classes = append(l.classes, cs)
+			p.ObjectTypes = append(p.ObjectTypes, cs.Type)
+		}
+		for _, d := range file.AST.Interfaces {
+			p.ObjectTypes = append(p.ObjectTypes, l.aggregateOf[d.Name].Type)
 		}
 	}
 	for _, file := range info.Program.Files {
@@ -91,6 +96,7 @@ type lowerer struct {
 	ctors        map[*checker.MemberSet]*Func
 	initializers map[*checker.MemberSet]*Func
 	dispatchers  map[*checker.FuncSym]*Func
+	staticFields map[*checker.StaticField]*Func
 	classes      []*checker.MemberSet
 	ctorThis     *Var
 }
@@ -115,7 +121,7 @@ func (l *lowerer) fn(sym *checker.FuncSym) *Func {
 	f := l.declOf(sym.Def)
 	if f.Type == nil {
 		f.Type = sym.Type // the body may not have been lowered yet
-		if cs := l.methodOf[sym.Def]; cs != nil {
+		if cs := l.methodOf[sym.Def]; cs != nil && !sym.Def.Static {
 			f.Type = types.NewFunc(append([]*types.Type{cs.Type}, sym.Type.Params...), sym.Type.Result)
 		}
 	}
@@ -129,15 +135,20 @@ func (l *lowerer) declOf(fd *ast.FuncDecl) *Func {
 	}
 	f := &Func{Name: fd.Name.Name, Span: fd.Span}
 	if cs := l.methodOf[fd]; cs != nil {
-		f.Name = cs.Type.Name + "$" + fd.Name.Name // '$' cannot clash with a RuneScript name
+		f.Name = cs.Type.Name + "$" + checker.MemberName(fd) // '$' cannot clash with a RuneScript name
 	}
 	l.funcs[fd] = f
 	return f
 }
 
 func (l *lowerer) lowerMembers(cs *checker.MemberSet) {
+	for _, fd := range cs.FieldDecls {
+		if field := cs.StaticFields[fd.Name.Name]; field != nil && field.Decl == fd {
+			l.buildStaticInitializer(field)
+		}
+	}
 	for _, md := range cs.MethodDecls {
-		if m := cs.Methods[md.Name.Name]; m != nil && m.Def == md {
+		if m := cs.Methods[checker.MemberName(md)]; m != nil && m.Def == md {
 			f := l.funcDecl(md)
 			f.Pkg = cs.Pkg.Name
 			l.prog.Funcs = append(l.prog.Funcs, f)
@@ -247,7 +258,7 @@ func (l *lowerer) funcDecl(fd *ast.FuncDecl) *Func {
 	f := l.declOf(fd)
 	var params []*types.Type
 	defer l.boundary(f)()
-	if cs := l.methodOf[fd]; cs != nil { // a method: the object comes first
+	if cs := l.methodOf[fd]; cs != nil && !fd.Static { // a method: the object comes first
 		f.Params = append(f.Params, l.declare("this", cs.Type, true))
 		params = append(params, cs.Type)
 	}
@@ -490,6 +501,13 @@ func (l *lowerer) store(target ast.Expr, useOld bool, update func(old Expr) Expr
 		set.Value = update(&IndexOld{T: l.concrete(t, l.info.Types[t])})
 		return set
 	case *ast.SelectorExpr:
+		if field := l.info.StaticFields[t]; field != nil {
+			init := l.staticInitializer(field)
+			return &StaticSet{Init: init, Value: update(&StaticGet{Init: init, Site: site}), Site: site}
+		}
+		if property, ok := l.info.Properties[t]; ok {
+			return l.propertyStore(t, property, useOld, update, site)
+		}
 		st := l.concrete(t.X, l.info.Types[t.X])
 		i := types.FieldIndex(st, t.Name.Name)
 		if i < 0 {
@@ -598,6 +616,29 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 	case *ast.NullExpr:
 		return &Null{T: l.concrete(e, l.info.Types[e])}
 	case *ast.SelectorExpr:
+		if field := l.info.StaticFields[e]; field != nil {
+			return &StaticGet{Init: l.staticInitializer(field), Site: e.Span}
+		}
+		if property, ok := l.info.Properties[e]; ok {
+			var receiver Expr
+			if !property.Get.Def.Static {
+				receiver = l.value(e.X)
+			}
+			return l.accessor(property.Get, receiver, e.Span)
+		}
+		if m := l.info.MethodValues[e]; m != nil {
+			if m.Def.Static {
+				return &FuncRef{Func: l.fn(m)}
+			}
+			receiver := l.value(e.X)
+			var f *Func
+			if receiver.Type().Kind == types.Class {
+				f = l.dispatch(m)
+			} else {
+				f = l.fn(m)
+			}
+			return &BoundMethod{Func: f, Receiver: receiver, T: m.Type}
+		}
 		if sym, ok := l.info.QualRefs[e]; ok {
 			return &FuncRef{Func: l.fn(sym)}
 		}
@@ -805,7 +846,7 @@ func (l *lowerer) call(e *ast.CallExpr) Expr {
 		return &CallValue{Callee: requireValue(&ObjectGet{X: args[0], Index: mc.Field}, e.Span), Args: args[1:], Site: e.Span}
 	}
 	var callee Expr
-	if e.Callee != nil && l.info.Natives[e] == nil && l.info.DOMCalls[e] == "" {
+	if e.Callee != nil && l.info.Callees[e] == nil && l.info.Natives[e] == nil && l.info.DOMCalls[e] == "" {
 		callee = l.value(e.Callee) // evaluated before the arguments
 	}
 	args := make([]Expr, len(e.Args))
@@ -925,6 +966,13 @@ func attrMode(k dom.Kind) AttrMode {
 }
 
 func (l *lowerer) telement(e *ast.MElement) *TElement {
+	if c := l.info.TemplateComponents[e]; c != nil {
+		args := make([]Expr, len(c.Args))
+		for i, a := range c.Args {
+			args[i] = l.expr(a)
+		}
+		return &TElement{Component: &CallFunc{Func: l.fn(c.Func), Args: args, Site: e.Span}}
+	}
 	el := l.info.TemplateElems[e]
 	if el == nil {
 		l.ice("element <%s> was not resolved", e.Name)
@@ -974,7 +1022,10 @@ func (l *lowerer) tnodes(nodes []ast.Markup) []TNode {
 		case *ast.MForEach:
 			x := l.iterable(n.X)
 			l.scopes = append(l.scopes, map[string]*Var{})
-			t := &TForEach{Var: l.declare(n.Name.Name, l.typeOf(n.Type), false), X: x}
+			t := &TForEach{Var: l.declare(n.Name.Name, l.typeOf(n.Type), false), X: x, Site: n.Span}
+			if n.Key != nil {
+				t.Key = l.expr(n.Key)
+			}
 			t.Body = l.tnodes(n.Body)
 			l.scopes = l.scopes[:len(l.scopes)-1]
 			out = append(out, t)

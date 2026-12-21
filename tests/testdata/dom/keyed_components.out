@@ -1,0 +1,8 @@
+build one
+build two
+render: <div id="app"><main><button id="swap">Swap</button><button id="edit">Edit</button><button id="duplicate">Duplicate</button><ul><li>one</li><li>two</li></ul></main></div>
+click #swap: <div id="app"><main><button id="swap">Swap</button><button id="edit">Edit</button><button id="duplicate">Duplicate</button><ul><li>two</li><li>one</li></ul></main></div>
+build edited
+build three
+click #edit: <div id="app"><main><button id="swap">Swap</button><button id="edit">Edit</button><button id="duplicate">Duplicate</button><ul><li>two</li><li>edited</li><li>three</li></ul></main></div>
+error: ASX-RUN-010: duplicate $foreach key

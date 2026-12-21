@@ -197,7 +197,7 @@ func children(n node) []node {
 	case *ast.ForEachStmt:
 		add(n.Type, n.Name, n.X, n.Body)
 	case *ast.MForEach:
-		add(n.Type, n.Name, n.X)
+		add(n.Type, n.Name, n.X, n.Key)
 		for _, c := range n.Body {
 			add(c)
 		}

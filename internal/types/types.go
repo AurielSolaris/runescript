@@ -101,8 +101,9 @@ type Type struct {
 
 // Field is a field of a struct type.
 type Field struct {
-	Name string
-	Type *Type
+	Name   string
+	Type   *Type
+	Public bool
 }
 
 // NewStruct returns a new struct type named name. Its fields are set once

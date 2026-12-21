@@ -40,7 +40,8 @@ type MemberSet struct {
 	Fields     []*ast.MemberField
 	FieldDecls []*ast.MemberField
 	// Methods are the methods by name. Each one's Type leaves out `this`.
-	Methods map[string]*FuncSym
+	Methods      map[string]*FuncSym
+	StaticFields map[string]*StaticField
 	// Ctor is the constructor; its Def is nil for the implicit one a
 	// class without a constructor has, which takes no arguments and has
 	// the class's own access modifier (CtorVis).
@@ -117,7 +118,14 @@ func (c *checker) classFields(cs *MemberSet) {
 			continue
 		}
 		seen[fd.Name.Name] = true
-		cs.Type.Fields = append(cs.Type.Fields, &types.Field{Name: fd.Name.Name, Type: t})
+		if fd.Static {
+			if cs.StaticFields == nil {
+				cs.StaticFields = map[string]*StaticField{}
+			}
+			cs.StaticFields[fd.Name.Name] = &StaticField{Owner: cs, Decl: fd, Type: t}
+			continue
+		}
+		cs.Type.Fields = append(cs.Type.Fields, &types.Field{Name: fd.Name.Name, Type: t, Public: fd.Visibility == ast.VisPublic})
 		cs.Fields = append(cs.Fields, fd)
 	}
 }
@@ -134,25 +142,40 @@ func (c *checker) aggregateMembers() {
 		for _, fd := range cs.Fields {
 			names[fd.Name.Name] = fd.Name.Span
 		}
+		for _, fd := range cs.FieldDecls {
+			if fd.Static {
+				names[fd.Name.Name] = fd.Name.Span
+			}
+		}
+		accessors := map[string]bool{}
 		for _, md := range cs.MethodDecls {
 			t := c.funcType(md)
+			key := MemberName(md)
+			member := md.Name.Name
+			prev, used := names[member]
+			if used && (md.Accessor == "" || !accessors[member]) || cs.Methods[key] != nil {
+				c.errorf(diagnostics.NameRedeclared, md.Name.Span, "%s %s already has a member '%s', at %s", aggregateKind(cs.Type), cs.Type, member, prev.Start.Where(c.file.Source)).
+					WithHelp("fields and methods share one set of names; methods cannot be overloaded")
+				continue
+			}
 			if md.Name.Name == cs.Type.Name {
 				c.errorf(diagnostics.NameRedeclared, md.Name.Span, "a method cannot have its type's name").
 					WithHelp(fmt.Sprintf("the constructor has no result type: `%s %s(...) { ... }`", md.Visibility, cs.Type.Name))
 				continue
 			}
-			if prev, ok := names[md.Name.Name]; ok {
-				c.errorf(diagnostics.NameRedeclared, md.Name.Span, "%s %s already has a member '%s', at %s", aggregateKind(cs.Type), cs.Type, md.Name.Name, prev.Start.Where(c.file.Source)).
-					WithHelp("fields and methods share one set of names; methods cannot be overloaded")
-				continue
+			if !used {
+				names[member] = md.Name.Span
 			}
-			names[md.Name.Name] = md.Name.Span
-			method := &FuncSym{Name: md.Name.Name, Type: t, Def: md, File: cs.File, Pkg: cs.Pkg, Owner: cs}
-			if cs.Type.Kind == types.Class {
+			if md.Accessor != "" {
+				accessors[member] = true
+			}
+			method := &FuncSym{Name: key, Type: t, Def: md, File: cs.File, Pkg: cs.Pkg, Owner: cs}
+			if cs.Type.Kind == types.Class && !md.Static {
 				c.checkOverride(cs, method)
 			}
-			cs.Methods[md.Name.Name] = method
+			cs.Methods[key] = method
 		}
+		c.checkProperties(cs)
 		for _, extra := range cs.CtorDecls[min(1, len(cs.CtorDecls)):] {
 			c.errorf(diagnostics.NameRedeclared, extra.Name.Span, "%s %s already has a constructor, at %s", aggregateKind(cs.Type), cs.Type, cs.CtorDecls[0].Name.Span.Start.Where(c.file.Source)).
 				WithHelp("a type has at most one constructor; constructors cannot be overloaded")
@@ -276,8 +299,18 @@ func (c *checker) aggregateBodies() {
 			c.pop()
 			restore()
 		}
+		for _, fd := range cs.FieldDecls {
+			if sf := cs.StaticFields[fd.Name.Name]; sf != nil && sf.Decl == fd && fd.Init != nil {
+				restore := c.saveFuncState()
+				c.fnName = "the initializer of " + fd.Name.Name
+				c.push(true)
+				c.assign(sf.Type, fd.Init, "assign")
+				c.pop()
+				restore()
+			}
+		}
 		for _, md := range cs.MethodDecls {
-			if m := cs.Methods[md.Name.Name]; m != nil && m.Def == md {
+			if m := cs.Methods[MemberName(md)]; m != nil && m.Def == md {
 				c.memberBody(md, m.Type, cs, fmt.Sprintf("method '%s.%s'", cs.Type, md.Name.Name))
 			}
 		}
@@ -296,6 +329,9 @@ func (c *checker) memberBody(fn *ast.FuncDecl, t *types.Type, cs *MemberSet, wha
 	c.fnName = what
 	c.result = t.Result
 	c.this = cs
+	if fn.Static {
+		c.this = nil
+	}
 	c.thisWritable = cs.Type.Kind == types.Struct && cs.Ctor != nil && cs.Ctor.Def == fn
 	c.push(true)
 	for i, p := range fn.Params {
@@ -353,10 +389,13 @@ func (c *checker) classField(e *ast.SelectorExpr, t *types.Type) *types.Type {
 	cs := c.info.Members[t]
 	i := types.FieldIndex(t, e.Name.Name)
 	if i < 0 {
-		if cs.method(e.Name.Name) != nil {
-			c.errorf(diagnostics.NameNotAValue, e.Name.Span, "method '%s' of class %s can only be called", e.Name.Name, t).
-				WithHelp(fmt.Sprintf("call it: %s(...); to pass it on, wrap the call in a lambda", e.Name.Name))
-			return types.InvalidT
+		if p := cs.property(e.Name.Name, false); p.Get != nil || p.Set != nil {
+			return c.propertyPlace(e, p, false)
+		}
+		if method := cs.method(e.Name.Name); method != nil {
+			c.memberVisible(method.Owner, method.visibility(), "method", e.Name.Name, e.Name.Span)
+			c.info.MethodValues[e] = method
+			return method.Type
 		}
 		c.errorf(diagnostics.TypeNoField, e.Name.Span, "class %s has no field '%s'", t, e.Name.Name).
 			WithHelp(memberHelp(cs))
@@ -464,9 +503,24 @@ func (c *checker) peekType(x ast.Expr) *types.Type {
 			return t.Elem
 		}
 	case *ast.SelectorExpr:
+		if cs := c.staticClass(x.X); cs != nil {
+			if p := cs.property(x.Name.Name, true); p.Get != nil {
+				return p.Get.Type.Result
+			}
+			for ; cs != nil; cs = cs.Base {
+				if f := cs.StaticFields[x.Name.Name]; f != nil {
+					return f.Type
+				}
+			}
+		}
 		if t := c.peekType(x.X); t != nil && (t.Kind == types.Struct || t.Kind == types.Class) {
 			if i := types.FieldIndex(t, x.Name.Name); i >= 0 {
 				return t.Fields[i].Type
+			}
+			if cs := c.info.Members[t]; cs != nil {
+				if p := cs.property(x.Name.Name, false); p.Get != nil {
+					return p.Get.Type.Result
+				}
 			}
 		}
 	}

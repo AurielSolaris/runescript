@@ -33,7 +33,7 @@
 cd editors/vscode
 npm install
 npx vsce package
-code --install-extension runescript-0.6.0.vsix
+code --install-extension runescript-1.0.0-dev.vsix
 ```
 
 <div dir="rtl">

@@ -103,7 +103,7 @@ func (g *gen) stmt(s ir.Stmt) {
 		if g.liveFuncs[s.Func] {
 			g.funcDecl(s.Func)
 		}
-	case *ir.Decl, *ir.Assign, *ir.Eval, *ir.IndexSet, *ir.ObjectSet:
+	case *ir.Decl, *ir.Assign, *ir.Eval, *ir.IndexSet, *ir.ObjectSet, *ir.StaticSet:
 		g.line("%s;", g.simple(s))
 	case *ir.Return:
 		if s.Value == nil {
@@ -235,6 +235,8 @@ func (g *gen) simple(s ir.Stmt) string {
 		}
 		return fmt.Sprintf("%s(%s, %s, %s, %d)", g.use("aset"), g.expr(s.X, precAssign),
 			g.expr(s.I, precAssign), g.expr(s.Value, precAssign), site)
+	case *ir.StaticSet:
+		return fmt.Sprintf("%s(%s, %d, () => %s)", g.use("staticSet"), g.funcName(s.Init), g.site(s.Site), g.expr(s.Value, precAssign))
 	case *ir.ObjectSet:
 		key := fieldKey(s.X.Type().Fields[s.Index].Name)
 		if s.Compound {

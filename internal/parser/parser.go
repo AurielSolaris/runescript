@@ -304,7 +304,7 @@ func (p *parser) member(d *ast.ClassDecl) {
 	case p.isClassDecl(), p.isStructDecl():
 		p.failHelp(diagnostics.ParseUnexpected, t.Span, "declare it at the top level of the file, beside this class",
 			"nested type declarations are not supported")
-	case t.Kind == lexer.Ident && (t.Text == "static" || t.Text == "override" || t.Text == "final" || t.Text == "abstract"):
+	case t.Kind == lexer.Ident && (t.Text == "override" || t.Text == "final" || t.Text == "abstract"):
 		p.failHelp(diagnostics.ParseNotImplemented, t.Span, "classes have instance fields, methods, and one constructor for now",
 			"'%s' members are not supported", t.Text)
 	case t.Kind == lexer.Ident && t.Text == "function":
@@ -319,8 +319,15 @@ func (p *parser) member(d *ast.ClassDecl) {
 			"a class member needs an access modifier, found %s", t.Describe())
 	}
 	p.next()
+	static := p.is(lexer.Ident, "static")
+	if static {
+		p.next()
+	}
 	override := p.is(lexer.Ident, "override")
 	if override {
+		if static {
+			p.fail(diagnostics.ParseUnexpected, p.tok().Span, "static members cannot override instance methods")
+		}
 		p.next()
 	}
 	if _, again := visibilities[p.tok().Text]; again && p.tok().Kind == lexer.Keyword {
@@ -331,8 +338,8 @@ func (p *parser) member(d *ast.ClassDecl) {
 			"nested type declarations are not supported")
 	}
 	if n := p.tok(); n.Kind == lexer.Ident && n.Text == d.Name.Name && p.peekTok(1).Kind == lexer.LParen {
-		if override {
-			p.fail(diagnostics.ParseUnexpected, n.Span, "constructors cannot be overridden")
+		if override || static {
+			p.fail(diagnostics.ParseUnexpected, n.Span, "constructors cannot be static or overridden")
 		}
 		name := p.ident("constructor name")
 		fn := &ast.FuncDecl{Visibility: vis, Name: name, Result: &ast.TypeRef{Name: "void", Span: name.Span}}
@@ -341,15 +348,22 @@ func (p *parser) member(d *ast.ClassDecl) {
 	}
 	typ := p.typeRef("member type")
 	name := p.ident("member name")
+	accessor := ""
+	if (name.Name == "get" || name.Name == "set") && p.is(lexer.Ident, "") {
+		accessor, name = name.Name, p.ident("property name")
+		if !p.is(lexer.LParen, "") {
+			p.unexpected("a property accessor parameter list")
+		}
+	}
 	if p.is(lexer.LParen, "") {
-		fn := &ast.FuncDecl{Visibility: vis, Override: override, Result: typ, Name: name}
+		fn := &ast.FuncDecl{Visibility: vis, Override: override, Static: static, Accessor: accessor, Result: typ, Name: name}
 		d.Methods = append(d.Methods, p.funcRest(fn, start, false))
 		return
 	}
 	if override {
 		p.fail(diagnostics.ParseUnexpected, name.Span, "only methods can be overridden")
 	}
-	f := &ast.MemberField{Visibility: vis, Type: typ, Name: name}
+	f := &ast.MemberField{Visibility: vis, Static: static, Type: typ, Name: name}
 	if p.is(lexer.Assign, "") {
 		p.next()
 		f.Init = p.expr()
@@ -534,7 +548,7 @@ var castTypes = map[string]bool{
 
 func (p *parser) isTypeStart() bool {
 	t := p.tok()
-	if t.Kind == lexer.Ident {
+	if t.Kind == lexer.Ident || (t.Kind == lexer.Keyword && typeKeywords[t.Text] && p.peekTok(1).Kind == lexer.Dot) {
 		end := p.namedTypeEnd(0)
 		return p.peekTok(end).Kind == lexer.Ident || p.isNamedFuncTypeAt(end)
 	}
@@ -658,7 +672,7 @@ func (p *parser) namedTypeRef(what string) *ast.TypeRef {
 	}
 	p.next()
 	ref := &ast.TypeRef{Name: t.Text, Span: t.Span}
-	if t.Kind == lexer.Ident && p.is(lexer.Dot, "") && p.peekTok(1).Kind == lexer.Ident && p.peekTok(1).Text != "null" {
+	if p.is(lexer.Dot, "") && p.peekTok(1).Kind == lexer.Ident && p.peekTok(1).Text != "null" {
 		// A type of another package: geom.Point.
 		p.next()
 		name := p.next()

@@ -26,7 +26,7 @@ typedef uint64_t Slot;
 #define ROOT_WORDS (sizeof(Slot) / sizeof(uintptr_t))
 typedef struct { size_t size; unsigned char data[]; } Bytes;
 // Keep in sync with arrayLayout in host.go. Only REF slots are GC roots.
-enum { SLOT_WORD, SLOT_REF, SLOT_I32, SLOT_U32, SLOT_ADAPTIVE };
+enum { SLOT_WORD, SLOT_REF, SLOT_I32, SLOT_U32, SLOT_ADAPTIVE, SLOT_ADAPTIVE_U, SLOT_BYTE };
 typedef struct { size_t size; Slot *items; size_t capacity; uint8_t layout; } Array;
 // Direct array and string operations in host.go use these offsets.
 _Static_assert(offsetof(Array, size) == 0 && offsetof(Array, items) == sizeof(void *) &&
@@ -34,8 +34,8 @@ _Static_assert(offsetof(Array, size) == 0 && offsetof(Array, items) == sizeof(vo
 _Static_assert(offsetof(Bytes, size) == 0 && offsetof(Bytes, data) == sizeof(void *),
                "unexpected string layout");
 typedef struct { Bytes *path; rune_file fd; } Reader;
-typedef struct { Bytes *message; Bytes *diagnostic; size_t kind; } Error;
-typedef struct { size_t message_offset; size_t trailer_size; size_t kind; char format[]; } Site;
+typedef struct { Bytes *message; Bytes *diagnostic; size_t kind; Slot id; } Error;
+typedef struct { size_t message_offset; size_t trailer_size; size_t kind; size_t id; char format[]; } Site;
 
 enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        READ_FILE, WRITE, CLOSE, INDEX, PARSE_SIGNED, ARRAY_NEW, ARRAY_PUSH, ARRAY_SET,
@@ -45,7 +45,11 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        SET_NEW, SET_APPEND, SET_CONTAINS,
        GFX_RGBA, GFX_VECTOR, GFX_OPEN, GFX_CLOSE, GFX_SHOULD_CLOSE, GFX_SET_FPS,
        GFX_DELTA_TIME, GFX_BEGIN, GFX_END, GFX_CLEAR, GFX_RECTANGLE, GFX_CIRCLE,
-       GFX_LINE, GFX_TEXT, GFX_KEY_DOWN, GFX_MOUSE_POSITION, GFX_MOUSE_PRESSED, GFX_MOUSE_DOWN };
+       GFX_LINE, GFX_TEXT, GFX_KEY_DOWN, GFX_MOUSE_POSITION, GFX_MOUSE_PRESSED, GFX_MOUSE_DOWN,
+       THROW, ARRAY_POP, ARRAY_INSERT, ARRAY_REMOVE, ARRAY_SLICE, ARRAY_REVERSE, ARRAY_SEARCH, ARRAY_REPLACE,
+       STATIC_PREPARE, STATIC_READ, STATIC_WRITE, STATIC_RESET, SLOT_EQUAL, OBJECT_NEW, NEW_ERROR, ERROR_FIELD, FORMAT_STRUCT,
+       STRING_CUT, STRING_BUILDER, STRING_WRITE, STRING_BUILT, STRING_BUILT_LEN,
+       STRING_BUILDER_RESET, STRING_REPLACER, STRING_REPLACE_WITH };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -57,6 +61,7 @@ typedef struct Block {
     size_t pointer_offset;
     bool marked;
     bool reader;
+    Bytes *object_label;
     uintptr_t data[];
 } Block;
 
@@ -68,6 +73,7 @@ static int process_argc;
 static char **process_argv;
 Error *rs_pending;
 
+typedef struct { Slot value; unsigned state; } StaticField;
 static void write_bytes(rune_file fd, const void *data, size_t length) {
     const unsigned char *p = data;
     while (length) {
@@ -125,6 +131,22 @@ static void mark(uintptr_t address, Block **index, size_t count) {
     }
 }
 
+static StaticField *static_fields;
+static size_t static_count;
+
+static StaticField *static_field(size_t index) {
+    if (index >= static_count) {
+        size_t count = index + 1;
+        if (count > SIZE_MAX / sizeof(*static_fields)) no_memory();
+        StaticField *fields = rune_realloc(static_fields, count * sizeof(*fields));
+        if (!fields) no_memory();
+        rune_memset(fields + static_count, 0, (count - static_count) * sizeof(*fields));
+        static_fields = fields;
+        static_count = count;
+    }
+    return static_fields + index;
+}
+
 static void collect(uintptr_t *stack) {
     if (live_bytes < collect_at)
         return;
@@ -140,6 +162,9 @@ static void collect(uintptr_t *stack) {
     qsort(index, count, sizeof(*index), compare_address);
     for (uintptr_t *word = stack; word < stack_top; word++)
         mark(*word, index, count);
+    for (size_t field = 0; field < static_count; field++)
+        if (static_fields[field].state == 2)
+            mark((uintptr_t)static_fields[field].value, index, count);
     // The standard I/O environment owns open readers until explicit close
     // or process exit, even if the program has dropped its last reference.
     for (Block *block = blocks; block; block = block->next)
@@ -200,6 +225,7 @@ static Error *error_from_report(const Site *site, const char *report, size_t len
     error->message = copy_bytes(message, length - site->message_offset - site->trailer_size);
     error->diagnostic = copy_bytes(report, length);
     error->kind = site->kind;
+    error->id = site->id;
     return error;
 }
 
@@ -248,6 +274,11 @@ _Noreturn void rs_uncaught(Error *error) {
     exit(1);
 }
 
+static const char *error_name(size_t kind) {
+    static const char *const names[] = {"Error", "RangeError", "TypeError", "ArgumentError"};
+    return names[kind];
+}
+
 static uintptr_t fail(const Site *site, const char *message) {
     rs_pending = render_fault(site, 0, 0, "", message, SIZE_MAX, "");
     return 0;
@@ -273,6 +304,8 @@ static uintptr_t file_error(const Site *site, const char *op, Bytes *path, int e
     return result;
 }
 
+static Array *array_new(size_t length, uint8_t layout);
+
 static uintptr_t read_chunk(const Site *site, Reader *reader, int64_t limit) {
     if (reader && reader->fd == RUNE_INVALID)
         return fail_bytes(site, "cannot read ", reader->path, ": reader is closed");
@@ -283,10 +316,10 @@ static uintptr_t read_chunk(const Site *site, Reader *reader, int64_t limit) {
     size_t cap = reader ? 65536 : 4096;
     if ((Slot)limit < cap)
         cap = (size_t)limit;
-    Bytes *value = bytes(cap);
+    Array *value = array_new(cap, SLOT_BYTE);
     ssize_t size;
     do {
-        size = rune_read(reader ? reader->fd : RUNE_STDIN, value->data, cap);
+        size = rune_read(reader ? reader->fd : RUNE_STDIN, value->items, cap);
     } while (size < 0 && errno == EINTR);
     if (size < 0)
         return reader ? file_error(site, "read", reader->path, errno)
@@ -321,7 +354,8 @@ static Slot parse_signed(const Site *site, Bytes *value, unsigned bits, Bytes *n
 }
 
 static void array_reserve(Array *array, size_t capacity) {
-    size_t width = array->layout >= SLOT_I32 ? sizeof(uint32_t) : sizeof(Slot);
+    size_t width = array->layout == SLOT_BYTE ? 1 :
+        array->layout >= SLOT_I32 ? sizeof(uint32_t) : sizeof(Slot);
     if (capacity < array->size || capacity > SIZE_MAX / width)
         no_memory();
     void *items = allocate(capacity * width, array->layout == SLOT_REF ? capacity * ROOT_WORDS : 0, 0);
@@ -342,7 +376,9 @@ static Array *array_new(size_t length, uint8_t layout) {
 }
 
 static Slot array_load(Array *array, size_t index) {
-    if (array->layout == SLOT_U32)
+    if (array->layout == SLOT_BYTE)
+        return ((uint8_t *)array->items)[index];
+    if (array->layout == SLOT_U32 || array->layout == SLOT_ADAPTIVE_U)
         return ((uint32_t *)array->items)[index];
     if (array->layout == SLOT_I32 || array->layout == SLOT_ADAPTIVE)
         return (Slot)(int64_t)((int32_t *)array->items)[index];
@@ -350,7 +386,9 @@ static Slot array_load(Array *array, size_t index) {
 }
 
 static void array_store(Array *array, size_t index, Slot value) {
-    if (array->layout == SLOT_ADAPTIVE && (Slot)(int64_t)(int32_t)value != value) {
+    if ((array->layout == SLOT_ADAPTIVE && (Slot)(int64_t)(int32_t)value != value) ||
+        (array->layout == SLOT_ADAPTIVE_U && (Slot)(uint32_t)value != value) ||
+        (array->layout == SLOT_BYTE && (Slot)(uint8_t)value != value)) {
         // Keep the header stable so every alias sees the new backing store.
         if (array->capacity > SIZE_MAX / sizeof(Slot))
             no_memory();
@@ -360,7 +398,9 @@ static void array_store(Array *array, size_t index, Slot value) {
         array->items = wide;
         array->layout = SLOT_WORD;
     }
-    if (array->layout >= SLOT_I32)
+    if (array->layout == SLOT_BYTE)
+        ((uint8_t *)array->items)[index] = (uint8_t)value;
+    else if (array->layout >= SLOT_I32)
         ((uint32_t *)array->items)[index] = (uint32_t)value;
     else
         array->items[index] = value;
@@ -373,6 +413,47 @@ Slot *rs_alloc_struct(size_t fields, uintptr_t *stack) {
     // Even an empty struct has an allocation-start address. Emitted code
     // initializes all field slots before the collector can run again.
     return allocate((fields ? fields : 1) * sizeof(Slot), fields * ROOT_WORDS, 0);
+}
+
+// A schema is consumed even when a field differs, so nested comparisons
+// leave the cursor ready for the next field.
+static bool slot_equal(const unsigned char **schema, Slot left, Slot right) {
+    switch (*(*schema)++) {
+    case 'w': return left == right;
+    case 's': return compare((Bytes *)(uintptr_t)left, (Bytes *)(uintptr_t)right) == 0;
+    case 'f': {
+        const Slot null = UINT64_C(0x7ff0000000000001);
+        if (left == null || right == null) return left == right;
+        return rune_from_bits(left) == rune_from_bits(right);
+    }
+    case '(': {
+        const Slot *x = (const Slot *)(uintptr_t)left;
+        const Slot *y = (const Slot *)(uintptr_t)right;
+        bool equal = (x == NULL) == (y == NULL);
+        for (size_t i = 0; **schema != ')'; i++) {
+            bool same = slot_equal(schema, x && y ? x[i] : 0, x && y ? y[i] : 0);
+            equal = equal && same;
+        }
+        (*schema)++;
+        return equal;
+    }
+    }
+    abort();
+}
+
+static void array_grow(Array *array) {
+    if (array->size == array->capacity) {
+        if (array->capacity > SIZE_MAX / 2) no_memory();
+        array_reserve(array, array->capacity ? array->capacity * 2 : 8);
+    }
+}
+
+static Slot array_remove(Array *array, size_t index) {
+    Slot result = array_load(array, index);
+    for (size_t i = index + 1; i < array->size; i++)
+        array_store(array, i-1, array_load(array, i));
+    array_store(array, --array->size, 0);
+    return result;
 }
 
 static size_t utf8_width(const unsigned char *p, size_t n, unsigned *rune) {
@@ -502,6 +583,8 @@ static Bytes *string_replace(Bytes *text, Bytes *needle, Bytes *replacement) {
     return result;
 }
 
+static size_t format_char(char *out, uint32_t cp);
+
 static Bytes *format_value(Slot value, int kind) {
     char text[RUNE_NUMBER_CAP];
     size_t length;
@@ -509,10 +592,120 @@ static Bytes *format_value(Slot value, int kind) {
         length = rune_format_text(text, value ? "true" : "false");
     else if (kind == 0)
         length = rune_format_i64(text, (int64_t)value);
+    else if (kind == -5)
+        length = format_char(text, (uint32_t)value);
+    else if (kind == -6)
+        length = rune_format_u64(text, value);
     else
         length = rune_format_float(text, rune_from_bits(value), kind);
     if (length >= sizeof(text)) abort();
     return copy_bytes(text, length);
+}
+
+static void trace_bytes(rune_buffer *out, const void *data, size_t length) {
+    if (!rune_append(out, data, length)) no_memory();
+}
+
+static void trace_text(rune_buffer *out, const char *text) {
+    trace_bytes(out, text, strlen(text));
+}
+
+static void format_struct_field(rune_buffer *out, const char **schema, Slot payload) {
+    int kind = (unsigned char)*(*schema)++;
+    if (kind == '{') {
+        const char *name = *schema;
+        *schema += strlen(name) + 1;
+        const Slot *fields = (const Slot *)(uintptr_t)payload;
+        if (out && fields) {
+            trace_text(out, name);
+            trace_text(out, "{");
+        } else if (out) {
+            trace_text(out, "null");
+        }
+        for (size_t i = 0; **schema; i++) {
+            const char *field = *schema;
+            *schema += strlen(field) + 1;
+            if (out && fields) {
+                if (i) trace_text(out, ", ");
+                trace_text(out, field);
+                trace_text(out, ": ");
+            }
+            format_struct_field(fields ? out : NULL, schema, fields ? fields[i] : 0);
+        }
+        (*schema)++;
+        if (out && fields) trace_text(out, "}");
+        return;
+    }
+    if (!out) return;
+    kind -= 10;
+    char text[RUNE_NUMBER_CAP];
+    size_t length = 0;
+    if (kind == 0) {
+        trace_text(out, "\"");
+        const Bytes *value = (const Bytes *)(uintptr_t)payload;
+        if (value) trace_bytes(out, value->data, value->size);
+        trace_text(out, "\"");
+    } else if (kind == -5) {
+        trace_text(out, "'");
+        if (payload == (Slot)INT64_MIN) trace_text(out, "null");
+        else trace_bytes(out, text, format_char(text, (uint32_t)payload));
+        trace_text(out, "'");
+    } else if (kind == -7 || kind == -8) {
+        if (!payload) trace_text(out, "null");
+        else if (kind == -7) {
+            const Block *object = (const Block *)((uintptr_t)payload - offsetof(Block, data));
+            trace_bytes(out, object->object_label->data, object->object_label->size);
+        } else {
+            const Error *error = (const Error *)(uintptr_t)payload;
+            trace_text(out, error_name(error->kind));
+            if (error->message->size) {
+                trace_text(out, ": ");
+                trace_bytes(out, error->message->data, error->message->size);
+            }
+        }
+    } else if (((kind == -4 || kind == -2) && payload == (Slot)INT64_MIN) ||
+               (kind > 0 && payload == UINT64_C(0x7ff0000000000001))) {
+        trace_text(out, "null");
+    } else if (kind == -2) {
+        trace_text(out, payload ? "true" : "false");
+    } else {
+        if (kind == -6) length = rune_format_u64(text, payload);
+        else if (kind < 0) length = rune_format_i64(text, (int64_t)payload);
+        else length = rune_format_float(text, rune_from_bits(payload), kind);
+        trace_bytes(out, text, length);
+    }
+}
+
+typedef struct { Array *parts; size_t length; } StringBuilder;
+
+static Bytes *replace_pairs(Array *pairs, Bytes *input) {
+    rune_buffer out = {0};
+    bool previous_empty = false;
+    for (size_t offset = 0; offset <= input->size;) {
+        bool matched = false;
+        for (size_t i = 0; i < pairs->size; i += 2) {
+            const Bytes *old = (const Bytes *)(uintptr_t)pairs->items[i];
+            if ((!old->size && previous_empty) || old->size > input->size - offset ||
+                rune_memcmp(input->data + offset, old->data, old->size) != 0)
+                continue;
+            const Bytes *replacement = (const Bytes *)(uintptr_t)pairs->items[i+1];
+            trace_bytes(&out, replacement->data, replacement->size);
+            offset += old->size;
+            previous_empty = old->size == 0;
+            matched = true;
+            break;
+        }
+        if (matched) continue;
+        if (offset == input->size) break;
+        unsigned cp;
+        size_t width = utf8_width(input->data + offset, input->size - offset, &cp);
+        trace_bytes(&out, input->data + offset, width);
+        offset += width;
+        previous_empty = false;
+    }
+    Bytes *result = copy_bytes(out.data, out.length);
+    rune_free(out.data);
+    return result;
 }
 
 #include "native_json.h"
@@ -622,6 +815,69 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
         }
         return (uintptr_t)value;
     }
+    case STATIC_PREPARE: {
+        StaticField *field = static_field((size_t)first);
+        if (field->state == 1)
+            return fail(site, "cyclic static field initialization");
+        if (field->state == 2)
+            return 1;
+        field->state = 1;
+        return 0;
+    }
+    case STATIC_READ:
+        return static_field((size_t)first)->value;
+    case STATIC_WRITE:
+        *static_field((size_t)first) = (StaticField){.value = second, .state = 2};
+        return second;
+    case STATIC_RESET:
+        *static_field((size_t)first) = (StaticField){0};
+        return 0;
+    case FORMAT_STRUCT: {
+        rune_buffer out = {0};
+        const char *schema = (const char *)b->data;
+        format_struct_field(&out, &schema, first);
+        Bytes *result = copy_bytes(out.data, out.length);
+        rune_free(out.data);
+        return (uintptr_t)result;
+    }
+    case OBJECT_NEW: {
+        size_t fields = count - 1;
+        Slot *object = allocate((fields ? fields : 1) * sizeof(Slot), fields * ROOT_WORDS, 0);
+        Block *block = (Block *)((char *)object - offsetof(Block, data));
+        block->object_label = a; // the label is a static string literal
+        for (size_t i = 0; i < fields; i++)
+            object[i] = stack[fields - 1 - i];
+        return (uintptr_t)object;
+    }
+    case NEW_ERROR: {
+        Error *error = allocate(sizeof(*error), 2, 0);
+        *error = (Error){.message = a, .kind = (size_t)stack[0], .id = second};
+        return (uintptr_t)error;
+    }
+    case THROW: {
+        Error *error = (Error *)(uintptr_t)first;
+        if (!error->diagnostic) {
+            const char *name = error_name(error->kind);
+            char prefix[32];
+            snprintf(prefix, sizeof(prefix), "%s%s", name, error->message->size ? ": " : "");
+            Error *reported = render_fault(site, 0, 0, prefix, error->message->data, error->message->size, "");
+            error->diagnostic = reported->diagnostic;
+        }
+        rs_pending = error;
+        return 0;
+    }
+    case ERROR_FIELD: {
+        Error *error = (Error *)(uintptr_t)first;
+        if (second == 0) return (uintptr_t)error->message;
+        if (second == 2) return error->id;
+        const char *name = error_name(error->kind);
+        return (uintptr_t)copy_bytes(name, strlen(name));
+    }
+    case SLOT_EQUAL: {
+        const Bytes *schema = (const Bytes *)(uintptr_t)stack[0];
+        const unsigned char *cursor = schema->data;
+        return slot_equal(&cursor, first, second);
+    }
     case COMPARE:
         return (Slot)compare(a, b);
     case TIME_SLEEP: {
@@ -681,9 +937,24 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     case READ_FILE:
         return read_chunk(site, (Reader *)(uintptr_t)first, (int64_t)second);
     case WRITE: {
+        Array *array = (Array *)(uintptr_t)first;
+        const unsigned char *data = (const unsigned char *)array->items;
+        if (array->layout != SLOT_BYTE) {
+            Bytes *copy = bytes(array->size);
+            for (size_t i = 0; i < array->size; i++) {
+                Slot value = array_load(array, i);
+                if (value == (Slot)INT64_MIN) {
+                    fail(site, "operation requires a non-null value");
+                    rs_pending->kind = 2;
+                    return 0;
+                }
+                copy->data[i] = (unsigned char)value;
+            }
+            data = copy->data;
+        }
         size_t offset = 0;
-        while (offset < a->size) {
-            ssize_t size = rune_write(RUNE_STDOUT, a->data + offset, a->size - offset);
+        while (offset < array->size) {
+            ssize_t size = rune_write(RUNE_STDOUT, data + offset, array->size - offset);
             if (size < 0 && errno == EINTR)
                 continue;
             if (size <= 0)
@@ -715,6 +986,61 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     }
     case PARSE_SIGNED:
         return parse_signed(site, a, (unsigned)second, (Bytes *)(uintptr_t)stack[0]);
+    case STRING_CUT: {
+        size_t index = 0;
+        while (index <= a->size && (b->size > a->size - index ||
+               rune_memcmp(a->data + index, b->data, b->size) != 0))
+            index++;
+        Slot *result = allocate(3 * sizeof(Slot), 3 * ROOT_WORDS, 0);
+        if (index <= a->size) {
+            result[0] = (uintptr_t)copy_bytes(a->data, index);
+            result[1] = (uintptr_t)copy_bytes(a->data + index + b->size, a->size - index - b->size);
+            result[2] = 1;
+        } else {
+            result[0] = first;
+            result[1] = (uintptr_t)bytes(0);
+            result[2] = 0;
+        }
+        return (uintptr_t)result;
+    }
+    case STRING_BUILDER: {
+        StringBuilder *builder = allocate(sizeof(*builder), 1, 0);
+        *builder = (StringBuilder){.parts = array_new(0, SLOT_REF)};
+        return (uintptr_t)builder;
+    }
+    case STRING_WRITE: {
+        StringBuilder *builder = (StringBuilder *)(uintptr_t)first;
+        if (b->size > SIZE_MAX - builder->length) no_memory();
+        builder->length += b->size;
+        array_grow(builder->parts);
+        builder->parts->items[builder->parts->size++] = second;
+        return 0;
+    }
+    case STRING_BUILT: {
+        StringBuilder *builder = (StringBuilder *)(uintptr_t)first;
+        Bytes *value = bytes(builder->length);
+        size_t offset = 0;
+        for (size_t i = 0; i < builder->parts->size; i++) {
+            const Bytes *part = (const Bytes *)(uintptr_t)builder->parts->items[i];
+            rune_memcpy(value->data + offset, part->data, part->size);
+            offset += part->size;
+        }
+        return (uintptr_t)value;
+    }
+    case STRING_BUILT_LEN:
+        return ((StringBuilder *)(uintptr_t)first)->length;
+    case STRING_BUILDER_RESET:
+        *(StringBuilder *)(uintptr_t)first = (StringBuilder){.parts = array_new(0, SLOT_REF)};
+        return 0;
+    case STRING_REPLACER: {
+        Array *array = (Array *)(uintptr_t)first;
+        if (array->size % 2) return fail(site, "replacer needs an even number of strings");
+        Array *pairs = array_new(array->size, SLOT_REF);
+        rune_memcpy(pairs->items, array->items, array->size * sizeof(Slot));
+        return (uintptr_t)pairs;
+    }
+    case STRING_REPLACE_WITH:
+        return (uintptr_t)replace_pairs((Array *)(uintptr_t)first, b);
     case STRING_LEN:
         return a->size;
     case RUNE_COUNT:
@@ -786,14 +1112,70 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     }
     case ARRAY_PUSH: {
         Array *array = (Array *)(uintptr_t)first;
-        if (array->size == array->capacity) {
-            size_t capacity = array->capacity ? array->capacity * 2 : 8;
-            array_reserve(array, capacity);
-        }
+        array_grow(array);
         array_store(array, array->size, second);
         array->size++;
         return 0;
     }
+    case ARRAY_POP: {
+        Array *array = (Array *)(uintptr_t)first;
+        if (!array->size) return fail(site, "pop from an empty array");
+        return array_remove(array, array->size - 1);
+    }
+    case ARRAY_INSERT: {
+        Array *array = (Array *)(uintptr_t)first;
+        long long index = (long long)second;
+        if (index < 0 || (Slot)index > array->size) {
+            char message[128];
+            snprintf(message, sizeof(message), "index %lld is out of range for inserting into an array of length %zu",
+                     index, array->size);
+            return fail(site, message);
+        }
+        array_grow(array);
+        for (size_t i = array->size; i > (size_t)index; i--)
+            array_store(array, i, array_load(array, i-1));
+        array->size++;
+        array_store(array, (size_t)index, stack[0]);
+        return 0;
+    }
+    case ARRAY_SLICE: {
+        Array *array = (Array *)(uintptr_t)first;
+        long long lo = (long long)second, hi = (long long)stack[0];
+        if (lo < 0 || lo > hi || (Slot)hi > array->size) {
+            char message[160];
+            snprintf(message, sizeof(message), "slice [%lld, %lld) is out of range for an array of length %zu",
+                     lo, hi, array->size);
+            return fail(site, message);
+        }
+        Array *slice = array_new((size_t)(hi - lo), array->layout);
+        for (size_t i = 0; i < slice->size; i++)
+            array_store(slice, i, array_load(array, (size_t)lo+i));
+        return (uintptr_t)slice;
+    }
+    case ARRAY_REPLACE:
+        *(Array *)(uintptr_t)first = *(Array *)(uintptr_t)second;
+        return 0;
+    case ARRAY_REVERSE: {
+        Array *array = (Array *)(uintptr_t)first;
+        for (size_t i = 0; i < array->size / 2; i++) {
+            size_t j = array->size - 1 - i;
+            Slot left = array_load(array, i);
+            array_store(array, i, array_load(array, j));
+            array_store(array, j, left);
+        }
+        return 0;
+    }
+    case ARRAY_SEARCH: {
+        Array *array = (Array *)(uintptr_t)first;
+        const Bytes *schema = (const Bytes *)(uintptr_t)stack[1];
+        for (size_t i = 0; i < array->size; i++) {
+            const unsigned char *cursor = schema->data;
+            if (slot_equal(&cursor, array_load(array, i), second))
+                return stack[0] ? 1 : i;
+        }
+        return stack[0] ? 0 : (Slot)-1;
+    }
+    case ARRAY_REMOVE:
     case ARRAY_SET:
     case INDEX: {
         Array *array = (Array *)(uintptr_t)first;
@@ -808,10 +1190,26 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
             array_store(array, index, stack[0]);
             return 0;
         }
+        if (operation == ARRAY_REMOVE)
+            return array_remove(array, (size_t)index);
         return array_load(array, index);
     }
     }
     abort();
+}
+
+static size_t format_char(char *out, uint32_t cp) {
+    if (cp < 0x80) {
+        out[0] = (char)cp;
+        return 1;
+    }
+    size_t width = cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    for (size_t i = width - 1; i > 0; i--) {
+        out[i] = (char)(0x80 | (cp & 0x3f));
+        cp >>= 6;
+    }
+    out[0] = (char)((0x100 - (0x100 >> width)) | cp);
+    return width;
 }
 
 // Keep short traces to one write per value, separator included. Strings
@@ -819,7 +1217,21 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
 void rs_trace_value(int kind, Slot payload, int separator) {
     char text[RUNE_NUMBER_CAP + 1];
     size_t length = 0;
-    if (kind == 0 && payload) {
+    if (kind == -7 && payload) {
+        const Block *block = (const Block *)((uintptr_t)payload - offsetof(Block, data));
+        const Bytes *label = block->object_label;
+        write_bytes(RUNE_STDOUT, label->data, label->size);
+    } else if (kind == -8 && payload) {
+        const Error *error = (const Error *)(uintptr_t)payload;
+        const char *name = error_name(error->kind);
+        write_bytes(RUNE_STDOUT, name, strlen(name));
+        if (error->message->size) {
+            write_bytes(RUNE_STDOUT, ": ", 2);
+            write_bytes(RUNE_STDOUT, error->message->data, error->message->size);
+        }
+    } else if (kind == -7 || kind == -8) {
+        length = rune_format_text(text, "null");
+    } else if (kind == 0 && payload) {
         Bytes *s = (Bytes *)(uintptr_t)payload;
         if (s->size > RUNE_NUMBER_CAP)
             write_bytes(RUNE_STDOUT, s->data, s->size);
@@ -827,7 +1239,14 @@ void rs_trace_value(int kind, Slot payload, int separator) {
             length = s->size;
             rune_memcpy(text, s->data, length);
         }
-    } else if (kind == -1) {
+    } else if (kind == -6) {
+        length = rune_format_u64(text, payload);
+    } else if (kind == -5 && payload != (Slot)INT64_MIN) {
+        length = format_char(text, (uint32_t)payload);
+    } else if (((kind == -4 || kind == -5) && payload == (Slot)INT64_MIN) ||
+               (kind > 0 && payload == UINT64_C(0x7ff0000000000001))) {
+        length = rune_format_text(text, "null");
+    } else if (kind == -1 || kind == -4) {
         length = rune_format_i64(text, (int64_t)payload);
     } else if (kind == -2 || kind == 0) {
         length = rune_format_text(text, kind == 0 || payload == (Slot)INT64_MIN

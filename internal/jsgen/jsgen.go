@@ -96,6 +96,7 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 	g := &gen{development: opts.Development, indent: 1, liveFuncs: live.funcs, sites: map[diagnostics.Pos]int{}, files: map[*diagnostics.Source]int{},
 		helpers: map[string]bool{}, tables: map[string]bool{}, stdPkgs: map[string]bool{}, stdMethods: map[string]bool{},
 		formatters: map[*types.Type]string{}, classes: map[*types.Type]string{}, vnames: map[*ir.Var]string{}}
+	g.externObjectTypes(p)
 	pkgs := map[string]bool{}
 	for _, f := range p.Funcs {
 		pkgs[f.Pkg] = true
@@ -176,14 +177,16 @@ type gen struct {
 	stdPkgs     map[string]bool     // standard library packages called, e.g. "string"
 	// formatters are the trace formatters of struct types, and classes the
 	// JavaScript classes of RuneScript classes, defined in fmts.
-	formatters map[*types.Type]string
-	classes    map[*types.Type]string
-	fmts       strings.Builder
-	styles     map[string]string
-	css        strings.Builder
-	cssRules   []string
-	tmps       int // template node variables so far
-	diags      []*diagnostics.Diagnostic
+	formatters    map[*types.Type]string
+	classes       map[*types.Type]string
+	objectTypes   []*types.Type
+	objectTypeIDs map[*types.Type]int
+	fmts          strings.Builder
+	styles        map[string]string
+	css           strings.Builder
+	cssRules      []string
+	tmps          int // template node variables so far
+	diags         []*diagnostics.Diagnostic
 
 	// imports are the JavaScript modules the program imports, in order,
 	// with the namespace each is imported as. externs maps each extern to

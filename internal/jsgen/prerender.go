@@ -105,7 +105,7 @@ func staticText(x ir.Expr) (string, bool) {
 }
 
 func (h *hydration) build(g *gen, e *ir.TElement) *html.Node {
-	if e.SVG || strings.Contains(e.Tag, "-") {
+	if e.Component != nil || e.SVG || strings.Contains(e.Tag, "-") {
 		return nil
 	}
 	switch strings.ToLower(e.Tag) {
@@ -131,6 +131,9 @@ func (h *hydration) build(g *gen, e *ir.TElement) *html.Node {
 	for i, child := range e.Children {
 		switch x := child.(type) {
 		case *ir.TElement:
+			if x.Component != nil {
+				break
+			}
 			sub := h.build(g, x)
 			if sub == nil {
 				return nil
@@ -167,7 +170,7 @@ func (g *gen) hydrateElement(b *strings.Builder, e *ir.TElement, path, pad strin
 	children := v + ".children"
 	index := 0
 	for i, child := range e.Children {
-		if sub, ok := child.(*ir.TElement); ok {
+		if sub, ok := child.(*ir.TElement); ok && sub.Component == nil {
 			if g.hydrate.active[sub] {
 				g.hydrateElement(b, sub, fmt.Sprintf("%s[%d]", children, index), pad)
 			}

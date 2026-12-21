@@ -290,6 +290,11 @@ func fieldList(t *types.Type) string {
 func (c *checker) structField(e *ast.SelectorExpr, t *types.Type) *types.Type {
 	i := types.FieldIndex(t, e.Name.Name)
 	if i < 0 {
+		if method := c.info.Members[t].method(e.Name.Name); method != nil {
+			c.memberVisible(method.Owner, method.visibility(), "method", e.Name.Name, e.Name.Span)
+			c.info.MethodValues[e] = method
+			return method.Type
+		}
 		c.errorf(diagnostics.TypeNoField, e.Name.Span, "struct %s has no field '%s'", t, e.Name.Name).
 			WithHelp("its fields are " + fieldList(t))
 		return types.InvalidT
@@ -309,6 +314,7 @@ func (c *checker) setStmt(s *ast.SetStmt) {
 		c.assign(t, s.Value, "assign")
 		return
 	}
+	c.requirePropertyGetter(s.Target)
 	op := strings.TrimSuffix(s.Op, "=")
 	y := c.expr(s.Value)
 	r := c.binaryType(op, operand{typ: t}, y, s.Target, s.Value, s.Span)
@@ -349,6 +355,11 @@ func (c *checker) place(e ast.Expr) *types.Type {
 		c.info.Types[e] = t
 		return t
 	case *ast.SelectorExpr:
+		if cs := c.staticClass(e.X); cs != nil {
+			t := c.staticSelection(e, cs, true)
+			c.info.Types[e] = t
+			return t
+		}
 		if e.Name.Name == "isNull" {
 			c.errorf(diagnostics.NameAssignToParam, e.Name.Span, "isNull is read-only")
 			return types.InvalidT
@@ -381,11 +392,25 @@ func (c *checker) place(e ast.Expr) *types.Type {
 		case types.Invalid:
 			return types.InvalidT
 		case types.Struct:
+			c.requirePropertyGetter(e.X)
 			t := c.structField(e, xt)
+			if c.info.MethodValues[e] != nil {
+				c.errorf(diagnostics.NameAssignToParam, e.Span, "cannot assign to a method")
+				return types.InvalidT
+			}
 			c.info.Types[e] = t
 			return t
 		case types.Class:
+			if p := c.info.Members[xt].property(e.Name.Name, false); p.Get != nil || p.Set != nil {
+				t := c.propertyPlace(e, p, true)
+				c.info.Types[e] = t
+				return t
+			}
 			t := c.classField(e, xt)
+			if c.info.MethodValues[e] != nil {
+				c.errorf(diagnostics.NameAssignToParam, e.Span, "cannot assign to a method")
+				return types.InvalidT
+			}
 			c.info.Types[e] = t
 			return t
 		case types.Array:

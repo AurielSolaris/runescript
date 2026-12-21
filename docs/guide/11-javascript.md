@@ -89,11 +89,9 @@ An extern module imported only by unreachable code is still evaluated
 in the original import order. The emitted JavaScript keeps a side-effect
 import without binding the module's unused functions.
 
-**What is promised, and what isn't.** RuneScript does **not** yet promise
-full JavaScript compatibility. The module needs an engine with ES2015,
-`BigInt`, `??`, and ES modules. It exchanges only numbers, `bool`,
-`string`, and errors with JavaScript, through
-[extern functions](#calling-javascript-extern-functions). The standard
+Generated modules target ES2015 with `BigInt`, `??`, and ES modules.
+They exchange numbers, booleans, strings, errors, and typed RuneScript object
+views through [extern functions](#calling-javascript-extern-functions). The standard
 packages `std:io`, `std:process`, `std:fs`, and `std:path`
 ([chapter 20](20-files-and-input.md)) work on both targets; in JavaScript
 they use what `run` is given, which Node.js provides when it runs the
@@ -174,8 +172,8 @@ guard the rest:
 |---|---|---|
 | Every value has its declared type | Variables hold anything | Checked at compile time, then re-verified on the typed IR before any code is written. No unchecked conversion is ever emitted. |
 | `int` and `uint` are 32-bit; intermediate results widen exactly; overflow is `ASX-RUN-002` | `2147483647 + 1` is `2147483648`, and large products are rounded | Every integer `+ - * / %` goes through a range check that stops the program; wide intermediates switch to `BigInt` beyond 2^53 |
-| `/` truncates | `7 / 2` is `3.5` | Truncating division |
-| Division by zero is `ASX-RUN-003` | `Infinity` or `NaN` | Checked, for integers and floats |
+| Integer division truncates | `7 / 2` is `3.5` | Integer `7 / 2` is `3` |
+| Integer division by zero raises `ASX-RUN-003` | `Infinity` or `NaN` | Integers raise a range error. Floats follow IEEE 754 |
 | `float32` rounds to 32 bits | One 64-bit number type | `float32` results go through `Math.fround`, and print with float32's shortest digits; `float` and `float64` are JavaScript numbers (IEEE, with `NaN` and `Infinity`, as in AS3) |
 | `(int) "12x"` throws a `TypeError` | `parseInt("12x")` is `12` | The same parsing rules as the interpreter |
 | Runtime errors are catchable error values | Exceptions are any value | Errors are RuneScript error objects; catch clauses test their type; the call-depth error passes every catch clause |
@@ -280,8 +278,16 @@ back:
 | `float32` | Any number. It is rounded to float32 with `Math.fround` |
 | `bool` | `true` or `false` |
 | `string` | A string without unpaired surrogates, so that it is valid UTF-8 |
+| Class or concrete interface variant | A compatible object previously passed from RuneScript, or `null` |
 | `void` | `undefined` |
 | `Error`, `RangeError`, `TypeError`, `ArgumentError` | An `RSError` of that type (or a subtype), or a JavaScript `Error`, which is converted: `RangeError` and `TypeError` keep their names, any other becomes `Error`, and the `errorID` is `0` |
+
+Class and interface arguments cross as frozen JavaScript views. The view
+exposes public fields whose types can cross the boundary. Those field
+values are read from the RuneScript object each time. JavaScript can pass
+the view back to RuneScript, which restores the original object and checks
+its concrete type. A JavaScript object literal has no RuneScript
+identity and cannot be returned as a RuneScript class instance.
 
 Anything else throws a `TypeError` with code `ASX-RUN-007` at the call:
 
@@ -370,10 +376,9 @@ when you save finishes first.
 - **Very long strings.** JavaScript engines cap string length (around
   2<sup>29</sup>–2<sup>30</sup> UTF-16 units). Exceeding it inside
   `string.repeat` or `string.replace` is reported as `ASX-RUN-004`.
-- **Limited JavaScript interop.** Extern functions exchange only numbers,
-  `bool`, `string`, and errors. Objects, arrays, callbacks, and the DOM
-  can't cross yet, and JavaScript can call into RuneScript only through
-  `run`.
+- **Interop limits.** Arrays, structs, callbacks, and DOM values are outside
+  the extern boundary. Class and interface values can round-trip through
+  JavaScript as views of existing RuneScript instances.
 - **Not full JavaScript compatibility.** The output targets ES2015 plus
   `BigInt`, `??`, and ES modules, and it is tested on Node.js. Other hosts
   are expected to work but aren't tested.

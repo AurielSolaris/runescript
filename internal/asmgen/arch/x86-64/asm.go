@@ -63,6 +63,7 @@ type generator struct {
 	graphics          bool
 	handlers, finally int
 	oldIndexWord      int
+	constructorEnd    int
 	regs              registerPlan
 	emitCold          bool
 }
@@ -114,7 +115,7 @@ func (g *generator) function(f *ir.Func, id int) {
 		}
 	}
 	g.checkStack(0)
-	g.line("rs_fn_%d:", id)
+	g.line("align 2\nrs_fn_%d:", id)
 	g.line("    push rbp\n    mov rbp, rsp")
 	if f.FrameSlots > 0 {
 		g.line("    sub rsp, %d", 8*f.FrameSlots)
@@ -186,6 +187,9 @@ func (g *generator) stmt(s ir.Stmt) {
 	case *ir.Decl:
 		g.expr(s.Init)
 		g.store(s.Var)
+	case *ir.StaticSet:
+		g.staticGet(s.Init, s.Site)
+		g.hostCall(abi.HostStaticWrite, []ir.Expr{g.staticKey(s.Init), s.Value}, nil)
 	case *ir.Assign:
 		g.expr(s.Value)
 		g.store(s.Var)
@@ -195,6 +199,21 @@ func (g *generator) stmt(s ir.Stmt) {
 		g.indexSet(s)
 	case *ir.ObjectSet:
 		g.objectSet(s)
+	case *ir.Throw:
+		site := g.faultFormat(diagnostics.RunUncaught, s.Site, "uncaught %s")
+		g.hostCall(abi.HostThrow, []ir.Expr{s.X}, &site)
+	case *ir.ConstructorBody:
+		g.constructorEnd = g.label()
+		g.stmt(s.Body)
+		g.mark(g.constructorEnd)
+		g.constructorEnd = 0
+	case *ir.ConstructorReturn:
+		if g.finally != 0 {
+			g.unsupported("constructor return crossing a finally clause")
+			return
+		}
+		g.unwind(0)
+		g.jump("jmp", g.constructorEnd)
 	case *ir.Try:
 		g.try(s)
 	case *ir.Return:
@@ -232,8 +251,13 @@ func (g *generator) stmt(s ir.Stmt) {
 }
 
 // Conditions can consume comparison flags without materializing a bool.
+func nativeCompareFlags(t *types.Type) bool {
+	return t.Kind != types.Float && t.Kind != types.Struct &&
+		(t.Kind != types.Unsigned || types.IntBits(t) != 64)
+}
+
 func (g *generator) jumpFalse(cond ir.Expr, target int) {
-	if cmp, ok := cond.(*ir.Compare); ok && cmp.X.Type().Kind != types.Float {
+	if cmp, ok := cond.(*ir.Compare); ok && nativeCompareFlags(cmp.X.Type()) {
 		g.compare(cmp)
 		g.jump(map[ir.Operator]string{
 			ir.OpEqual: "jne", ir.OpNotEqual: "je", ir.OpLess: "jge",
@@ -277,6 +301,8 @@ func (g *generator) expr(e ir.Expr) {
 		return
 	}
 	switch e := e.(type) {
+	case *ir.CharConst:
+		g.line("    mov eax, %d", e.Value)
 	case *ir.FloatConst:
 		g.floatLiteral(e.Value)
 	case *ir.Neg:
@@ -292,6 +318,8 @@ func (g *generator) expr(e ir.Expr) {
 		} else {
 			g.line("    xor eax, eax")
 		}
+	case *ir.StaticGet:
+		g.staticGet(e.Init, e.Site)
 	case *ir.Load:
 		g.load(e.Var, "rax")
 	case *ir.Null:
@@ -307,9 +335,15 @@ func (g *generator) expr(e ir.Expr) {
 			g.line("    xor eax, eax")
 		}
 	case *ir.FuncRef:
-		g.line("    lea rax, [rs_fn_%d]", g.functionID(e.Func))
+		g.line("    lea rax, [rs_fn_%d+1]", g.functionID(e.Func))
 	case *ir.Lambda:
-		g.line("    lea rax, [rs_fn_%d]", g.functionID(e.Func))
+		g.line("    lea rax, [rs_fn_%d+1]", g.functionID(e.Func))
+	case *ir.BoundMethod:
+		g.expr(e.Receiver)
+		g.push()
+		g.allocStruct(2)
+		g.pop("rcx")
+		g.line("    lea rdx, [rs_fn_%d]\n    mov [rax], rdx\n    mov [rax+8], rcx", g.functionID(e.Func))
 	case *ir.StructLit:
 		g.structLiteral(e)
 	case *ir.ObjectNew:
@@ -327,13 +361,10 @@ func (g *generator) expr(e ir.Expr) {
 		g.line("    lea rax, [rs_data_%d]", g.stringLiteral(e.Value))
 	case *ir.Concat:
 		g.hostCall(abi.HostConcat, e.Parts, nil)
+	case *ir.NewError:
+		g.hostCall(abi.HostNewError, abi.NewErrorArgs(e), nil)
 	case *ir.Field:
-		if e.Name != "message" {
-			g.unsupported("error field %s", e.Name)
-			return
-		}
-		g.expr(e.X)
-		g.line("    mov rax, [rax]")
+		g.hostCall(abi.HostErrorField, abi.ErrorFieldArgs(e), nil)
 	case *ir.ArrayLen:
 		g.expr(e.X)
 		g.line("    mov rax, [rax]")
@@ -355,6 +386,25 @@ func (g *generator) expr(e ir.Expr) {
 		}
 	case *ir.ArrayLit:
 		g.arrayLiteral(e)
+	case *ir.ArrayPop:
+		if !abi.SlotArray(e.X.Type()) {
+			g.unsupported("pop on %s", e.X.Type())
+			return
+		}
+		site := g.faultFormat(diagnostics.RunIndex, e.Site, "%s")
+		g.hostCall(abi.HostArrayPop, []ir.Expr{e.X}, &site)
+	case *ir.ArrayCall:
+		if e.Method == "sort" && abi.SlotArray(e.X.Type()) {
+			g.expr(abi.ArraySort(e))
+			return
+		}
+		op, args, ok := abi.ArrayMethod(e)
+		if !ok || !abi.SlotArray(e.X.Type()) {
+			g.unsupported("array method %s on %s", e.Method, e.X.Type())
+			return
+		}
+		site := g.faultFormat(diagnostics.RunIndex, e.Site, "%s")
+		g.hostCall(op, args, &site)
 	case *ir.ArrayPush:
 		if !abi.SlotArray(e.X.Type()) {
 			g.unsupported("push on %s", e.X.Type())
@@ -378,6 +428,13 @@ func (g *generator) expr(e ir.Expr) {
 		g.expr(e.Y)
 		g.mark(done)
 	case *ir.Compare:
+		if args := abi.EqualityArgs(e); args != nil {
+			g.hostCall(abi.HostEqual, args, nil)
+			if e.Op == ir.OpNotEqual {
+				g.line("    xor eax, 1")
+			}
+			return
+		}
 		if e.X.Type().Kind == types.Float {
 			g.floatCompare(e)
 			return
@@ -387,6 +444,9 @@ func (g *generator) expr(e ir.Expr) {
 			ir.OpEqual: "e", ir.OpNotEqual: "ne", ir.OpLess: "l",
 			ir.OpLessEqual: "le", ir.OpGreater: "g", ir.OpGreaterEqual: "ge",
 		}[e.Op]
+		if t := e.X.Type(); t.Kind == types.Unsigned && types.IntBits(t) == 64 {
+			cc = map[string]string{"e": "e", "ne": "ne", "l": "b", "le": "be", "g": "a", "ge": "ae"}[cc]
+		}
 		g.line("    set%s al\n    movzx eax, al", cc)
 	case *ir.Arith:
 		if e.T.Kind == types.Float {
@@ -407,10 +467,12 @@ func (g *generator) expr(e ir.Expr) {
 	}
 }
 
-// A RequireValue for a native integer has no null representation.
+// Unwrap checks only for values whose native representation has no null.
 func simpleValue(e ir.Expr) ir.Expr {
-	if r, ok := e.(*ir.RequireValue); ok && types.IsInteger(r.X.Type()) {
-		return r.X
+	if r, ok := e.(*ir.RequireValue); ok {
+		if _, nullable := abi.NullBits(r.X.Type()); !nullable {
+			return r.X
+		}
 	}
 	return e
 }
@@ -478,7 +540,15 @@ func (g *generator) callValue(e *ir.CallValue) {
 	g.expr(e.Callee)
 	g.push()
 	g.callArguments(e.Args, e.Site)
-	g.line("    call [rsp+%d]", 8*len(e.Args))
+	g.line("    mov rax, [rsp+%d]", 8*len(e.Args))
+	plain, done := g.label(), g.label()
+	g.line("    test al, 1")
+	g.jump("jnz", plain)
+	g.line("    mov rcx, [rax+8]\n    mov [rsp+%d], rcx\n    call [rax]", 8*len(e.Args))
+	g.jump("jmp", done)
+	g.mark(plain)
+	g.line("    dec rax\n    call rax")
+	g.mark(done)
 	g.dropArguments(len(e.Args) + 1)
 }
 
@@ -502,11 +572,18 @@ func (g *generator) dropArguments(count int) {
 
 // trace evaluates all arguments before performing any output.
 func (g *generator) trace(e *ir.Trace) {
-	for _, arg := range e.Args {
-		if !abi.Scalar(arg.Type()) && arg.Type().Kind != types.String {
+	kinds := make([]int, len(e.Args))
+	for i, arg := range e.Args {
+		if arg.Type().Kind == types.Struct {
+			g.hostCall(abi.HostFormatStruct, abi.StructTraceArgs(arg), nil)
+			g.push()
+			continue
+		}
+		if !abi.TraceSupported(arg.Type()) {
 			g.unsupported("trace argument type %s", arg.Type())
 			return
 		}
+		kinds[i] = abi.TraceKind(arg.Type())
 		g.expr(arg)
 		g.push()
 	}
@@ -514,12 +591,12 @@ func (g *generator) trace(e *ir.Trace) {
 	if len(e.Args) == 0 {
 		g.traceValue(-3, 0, '\n')
 	}
-	for i, arg := range e.Args {
+	for i, kind := range kinds {
 		sep := ' '
 		if i == len(e.Args)-1 {
 			sep = '\n'
 		}
-		g.traceValue(abi.TraceKind(arg.Type()), 8*(len(e.Args)-1-i), sep)
+		g.traceValue(kind, 8*(len(e.Args)-1-i), sep)
 	}
 	g.dropArguments(len(e.Args))
 }

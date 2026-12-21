@@ -49,6 +49,7 @@ type ClassDecl struct {
 // `visibility Type name = init;`.
 type MemberField struct {
 	Visibility Visibility
+	Static     bool
 	Type       *TypeRef
 	Name       *Ident
 	Init       Expr // nil: the type's null value
@@ -141,6 +142,8 @@ func (v Visibility) String() string {
 type FuncDecl struct {
 	Visibility Visibility
 	Override   bool
+	Static     bool
+	Accessor   string
 	Result     *TypeRef
 	Name       *Ident
 	Params     []*Param
@@ -623,6 +626,7 @@ type MForEach struct {
 	Type *TypeRef
 	Name *Ident
 	X    Expr
+	Key  Expr
 	Body []Markup
 	Span Span
 }

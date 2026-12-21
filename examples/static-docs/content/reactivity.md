@@ -68,8 +68,7 @@ one last time.
   reads. For example, `dom.untrack(() => trace(height()))` inside an
   effect logs height without making it a dependency.
 - Create computed values and effects in a component scope. Nested functions
-  can capture signals, computed cells and element references. Arrays and
-  mutable collections are outside this API. Do not create feedback loops
+  can capture signals, computed cells, element references, and [reactive collections](collections.html). Do not create feedback loops
   by writing an effect's own inputs.
 
 Try `runescript init web --template dashboard tasks` to see a second example.

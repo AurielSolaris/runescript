@@ -22,7 +22,7 @@ func planRegisters(f *ir.Func) registerPlan {
 	scores := make(map[*ir.Var]int)
 	safe := ir.Walk(f.Body, func(node any) ir.WalkAction {
 		switch n := node.(type) {
-		case *ir.Try:
+		case *ir.Try, *ir.StaticGet, *ir.StaticSet:
 			return ir.WalkStop
 		case *ir.Load:
 			if types.IsInteger(n.Var.Type) {
@@ -130,7 +130,7 @@ func (p *registerPlan) considerBound(cond ir.Expr, body *ir.Block, post ir.Stmt)
 			if reads[v.Var.Slot] {
 				return ir.WalkStop
 			}
-		case *ir.ArrayPush, *ir.ArrayPop, *ir.ArrayCall, *ir.CallFunc, *ir.CallValue, *ir.CallNative, *ir.CallExtern:
+		case *ir.ArrayPush, *ir.ArrayPop, *ir.ArrayCall, *ir.CallFunc, *ir.CallValue, *ir.CallNative, *ir.CallExtern, *ir.StaticGet, *ir.StaticSet:
 			if array {
 				return ir.WalkStop
 			}

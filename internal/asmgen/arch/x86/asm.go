@@ -76,6 +76,7 @@ type generator struct {
 	loop                                  loopLabels
 	err                                   error
 	graphics                              bool
+	constructorEnd                        int
 }
 type loopLabels struct{ end, next, handlers, finally int }
 
@@ -145,7 +146,7 @@ func (g *generator) site(code diagnostics.Code, span ir.Span, format string) str
 func (g *generator) siteKind(code diagnostics.Code, span ir.Span, format string, kind int) string {
 	report := diagnostics.Render(diagnostics.New(code, span, "\x00"))
 	before, after, _ := strings.Cut(report, "\x00")
-	return g.literal(strings.ReplaceAll(before, "%", "%%")+format+strings.ReplaceAll(after, "%", "%%"), len(before), len(after), kind)
+	return g.literal(strings.ReplaceAll(before, "%", "%%")+format+strings.ReplaceAll(after, "%", "%%"), len(before), len(after), kind, int(runtime.ErrorID(code)))
 }
 
 func (g *generator) address(reg, label string) {
@@ -216,7 +217,7 @@ func (g *generator) function(id int) {
 		g.unsupported("result type %s", f.Type.Result)
 		return
 	}
-	g.line("fn%d:\n    push ebp\n    mov ebp, esp\n    inc edi", id)
+	g.line("align 2\nfn%d:\n    push ebp\n    mov ebp, esp\n    inc edi", id)
 	for range f.FrameSlots {
 		g.line("    push 0\n    push 0")
 	}
@@ -242,7 +243,14 @@ func (g *generator) call(fn *ir.Func, args []ir.Expr, site ir.Span) {
 		g.line("    call fn%d", g.functionID(fn))
 		g.drop(len(args))
 	} else {
-		g.line("    call [esp+%d]", 8*len(args))
+		plain, done := g.label(), g.label()
+		g.line("    mov eax, [esp+%d]\n    test al, 1", 8*len(args))
+		g.jump("jnz", plain)
+		g.line("    mov ecx, [eax+8]\n    mov [esp+%d], ecx\n    call [eax]", 8*len(args))
+		g.jump("jmp", done)
+		g.mark(plain)
+		g.line("    dec eax\n    call eax")
+		g.mark(done)
 		g.drop(len(args) + 1)
 	}
 }

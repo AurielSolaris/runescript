@@ -60,7 +60,7 @@ Block comments don't nest.
 
 - Every statement ends with `;`.
 - Braces `{ }` mark the body of a function, `if`, `else`, `while`, or `for`.
-  In v0.1 these braces are **required**, even around a single statement.
+  These braces are **required**, even around a single statement.
 
 ## The entry point: `main`
 

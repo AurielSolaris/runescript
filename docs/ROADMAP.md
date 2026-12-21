@@ -3,9 +3,9 @@
 Milestones are small and independently testable. A feature counts as done
 only when tests show it working (`go test ./...`).
 
-The CLI reports `0.7.0-dev`. The VM and JavaScript targets already support
-inheritance and concrete interface variants from the v0.8 milestone. Native parity,
-Raygui for NASM, and richer JavaScript interop remain on the roadmap.
+The CLI reports `1.0.0-dev`. See the [1.0.0 release targets](#v100-release-targets)
+for the current checklist. The earlier milestones below record the project's
+development history.
 For language behavior and runnable examples, see the [guide](guide/README.md).
 
 ## v0.1: Core language ✅
@@ -90,7 +90,8 @@ conditionals, loops, and basic functions.
 - [x] Boundary checks on every result (scalars and errors; float32 rounded): `ASX-RUN-007` `TypeError`; JavaScript exceptions are `ASX-RUN-008` `Error`; error values cross as the exported `RSError` class
 - [x] The interpreter rejects programs with externs (`ASX-TARGET-002`); Node.js tests in `tests/testdata/extern`
 - [x] Arguments and environment: `std:process` on both targets instead of a JavaScript-only `rune:process` (2026-10-17)
-- [ ] Objects, arrays, and callbacks across the boundary (classes and arrays exist now; design the crossing first)
+- [x] Class and interface instances round-trip through checked JavaScript views
+- [ ] Arrays and callbacks across the boundary
 - [x] Source maps: `runescript build --source-map` writes `<out>.map` (statements and functions mapped, sources included); `runescript dev` inlines one (2026-11-01)
 
 ### DOM interop (owner decisions, 2026-10-16; started)
@@ -99,7 +100,7 @@ conditionals, loops, and basic functions.
 - [x] Declarative, component-based UI like React's, but without JSX and without a virtual DOM: state changes update the affected DOM nodes directly
 - [x] Templates in `.rsc` files, in the style of Vue/Svelte components and Laravel Blade: `$if`/`$elseif`/`$else`/`$endif`, `{{ }}` interpolation that escapes HTML by default; `Element` is a type imported with `use "rune:dom";` (2026-10-16)
 - [x] `$foreach (T x in a) … $endforeach`, header checked like `for each`; the list is rebuilt when a rune its array expression read changes (2026-11-01)
-- [ ] Keyed `$foreach` updates (rebuild only the items that changed)
+- [x] Keyed `$foreach` updates preserve unchanged rows and their state
 - [x] Reactivity through explicit SolidJS-style signals, called runes: `Signal<int> count = signal(0);`, read `count()` or `count.get()`, written `count.set(n)`; setting one updates only the DOM nodes that read it; nested functions and lambdas may use the runes around them
 - [x] Elements: HTML4 (obsolete ones warn), HTML5, and SVG; attributes typed per element, checked for static values and `{{ }}` types; bound keyword and URL values checked at run time
 - [x] Mounting without a router: `use "./App.rsc";` then `dom.renderApp(app.App, "#app");` renders one component into the element the selector names; any CSS selector works, with a warning unless it is an id selector
@@ -109,7 +110,7 @@ conditionals, loops, and basic functions.
 - [x] [Typed event handlers](guide/28-browser-events.md), [element references](guide/29-element-refs.md), [mount and destroy hooks](guide/30-lifecycle.md) and [two-way input bindings](guide/34-bindings.md)
 - [x] [Basic routing](guide/37-routing.md) with hash, history and page modes, parameters, query values and a fallback component
 - [x] [Computed signals, effects and batching](guide/31-reactivity.md), [owned timers and frames](guide/41-scheduling.md) and [reactive styles](guide/46-styling.md)
-- [ ] Component tags with properties
+- [x] Component tags with typed properties
 - [x] A built-in `Signal<T>` for scalar `T` (general generics still open); callbacks stay inside RuneScript, so no JavaScript callbacks were needed
 
 ### Live reload (owner request, 2026-10-16)
@@ -237,7 +238,7 @@ with paths relative to the current working directory. (`std:` works since v0.2.)
 - [ ] Workspace-wide rename for exported symbols
 - [ ] Publish the VS Code extension (Marketplace, Open VSX) and the Emacs mode (MELPA)
 
-## v0.7: Graphics package (current)
+## v0.7: Graphics package
 
 Games were AS3's main use, so graphics are a first-class goal. RuneScript
 uses the same graphics API on desktop and in the browser with raylib's
@@ -275,11 +276,7 @@ Depends on: `use` (v0.3), floats (v0.5), and structs for colours and vectors (v0
 - [x] Typed nulls for all value types. Fields without an initializer start at `Type.null`. Check a value with `value.isNull`.
 - [x] Single inheritance with `extends`, explicit overrides, virtual dispatch and `super` on the VM and JavaScript targets
 - [x] Concrete interface variants and explicit `implements` on the VM and JavaScript targets
-- [ ] Class and collection parity on NASM, including inheritance and interface dispatch
-- [ ] `static` members, methods as values, getters and setters
-- [ ] Objects across the JavaScript boundary
 - [x] `std:string` additions that need arrays: `split`, `splitN`, `splitAfter`, `splitAfterN`, `fields`, `fieldsFunc`, `join` (2026-10-16)
-- [ ] `std:string` additions that need multiple returns or classes (`cut`, builder/replacer)
 
 ## v0.9: `std:symrs` (symbolic mathematics)
 
@@ -292,6 +289,18 @@ complex numbers, and Taylor and Fourier series.
 - [ ] Output as text and LaTeX instead of SympJS's HTML renderer (there's no browser)
 
 Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8), function values (v0.2).
+
+## v1.0.0 release targets
+
+- [x] Keyed `$foreach` updates retain unchanged rows.
+- [x] Component tags pass typed properties.
+- [x] Static members, bound method values, getters, and setters.
+- [x] Class and interface instances round-trip across the JavaScript boundary.
+- [x] `std:string.cut`, builders, and replacers.
+- [ ] Full class and collection parity on NASM. Inheritance, interface dispatch,
+  static members, bound methods, accessors, nested arrays, and stable sorting
+  are implemented. Remaining coverage includes nullable 64-bit integers, `uint64` arithmetic, and
+  [native control-flow limitations](guide/26-native-compilation.md#supported-language-features).
 
 ## Native compilation and performance
 

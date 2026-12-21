@@ -1,10 +1,10 @@
 ---
 section: "Guide"
 title: "Classes"
-summary: "fields, methods, constructors, this, and objects as references"
+summary: "inheritance, concrete interfaces, static members, bound methods, and accessors"
 order: 24
 source: "docs/guide/24-classes.md"
-description: "Classes — fields, methods, constructors, this, and objects as references"
+description: "Classes — inheritance, concrete interfaces, static members, bound methods, and accessors"
 ---
 
 A class describes objects: values with named fields that methods can read
@@ -227,7 +227,7 @@ copies its fields, and the copy holds the same object.
 
 ## Inheritance
 
-The VM and JavaScript target support inheritance. Use `extends` to name the
+The VM, JavaScript, and NASM targets support single inheritance. Use `extends` to name the
 base class and `override` after a method’s access modifier to replace an
 accessible inherited method. A class has one direct base. Inheritance chains
 can span any number of classes and cannot contain cycles.
@@ -324,7 +324,7 @@ multiple variants when its methods satisfy each contract, and derived classes
 inherit the contracts of their bases. Calls through interface references use
 the concrete object's methods and preserve its identity.
 
-The VM and JavaScript target support variant declarations and calls.
+The VM, JavaScript, and NASM targets support variant declarations and calls.
 Interface types can be fields, parameters, results, and array elements.
 Use `Drawable<int>.null` for a typed null. Classes implement contracts
 in this version. Structs retain their value semantics.
@@ -335,12 +335,50 @@ in this version. Structs retain their value semantics.
 show its contents, write a method that returns a string. An object can't
 be put in an interpolated string or converted with `(string)`.
 
+## Static members, properties, and method values
+
+Declare shared state and methods with `static` after the access modifier.
+Read or write a static field through the class name. A static field
+initializes on its first read or write and is shared by the class and
+its subclasses.
+
+```runescript
+package demo;
+
+public class Counter {
+    private int amount = 0;
+    public static int created = 0;
+
+    public Counter() { Counter.created += 1; }
+    public static int total() { return Counter.created; }
+
+    public int get value() { return this.amount; }
+    public void set value(int n) { this.amount = n; }
+    public int add(int n) { return this.value + n; }
+}
+
+protected int main() {
+    Counter counter = new Counter();
+    counter.value = 5;
+    int(int) add = counter.add;
+    int() total = Counter.total;
+    trace(add(3), total()); // 8 1
+    return 0;
+}
+```
+
+A getter takes no arguments and returns the property type. A setter
+takes one argument of that type and returns `void`. Declare just a
+getter for a read-only property. Compound assignments call the getter
+then the setter. Accessors follow member visibility and override rules
+and may also be static.
+
+A method value binds its receiver when assigned. Class and interface
+method values still dispatch to the concrete implementation. A struct
+method value captures the struct's value at the time of selection.
+
 ## Not yet available
 
 - Abstract classes and interface inheritance.
-- `static` fields and methods.
 - Classes declared inside other classes or inside functions.
-- Methods used as values (`p.area` without a call): wrap the call in a
-  lambda, such as `() => p.area()`.
-- Getters and setters, operator overloading, and generic classes.
-- Objects crossing the JavaScript boundary of extern functions.
+- Operator overloading and generic classes.

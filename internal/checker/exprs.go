@@ -645,12 +645,18 @@ func (c *checker) shift(op string, x, y operand, xe, ye ast.Expr, opSpan diagnos
 func (c *checker) call(e *ast.CallExpr) *types.Type {
 	switch {
 	case e.Pkg != nil:
+		if cs := c.staticClass(e.Pkg); cs != nil {
+			return c.staticCall(e, cs, e.Fn)
+		}
 		if e.Pkg.Name == "super" && c.isSuperReceiver() {
 			return c.superMethod(e, e.Fn)
 		}
 		return c.qualifiedCall(e)
 	case e.Fn == nil:
 		if sel, ok := e.Callee.(*ast.SelectorExpr); ok && !c.isPackageRef(sel) {
+			if cs := c.staticClass(sel.X); cs != nil {
+				return c.staticCall(e, cs, sel.Name)
+			}
 			if path, ok := sel.X.(*ast.SelectorExpr); ok && c.isPackageRef(path) {
 				id := path.X.(*ast.Ident)
 				b := c.quals[id.Name]
@@ -674,6 +680,13 @@ func (c *checker) call(e *ast.CallExpr) *types.Type {
 			}
 			if t.Kind == types.Set {
 				return c.setMethod(e, sel.Name, t)
+			}
+			if t.Kind == types.Class {
+				if p := c.info.Members[t].property(sel.Name.Name, false); p.Get != nil || p.Set != nil {
+					ft := c.propertyPlace(sel, p, false)
+					c.info.Types[sel] = ft
+					return c.callValue(ft, e, "property "+sel.Name.Name)
+				}
 			}
 			if c.info.Members[t] != nil {
 				return c.methodCall(e, sel.X, sel.Name, t)
@@ -1141,6 +1154,9 @@ func (c *checker) isPackageRef(e *ast.SelectorExpr) bool {
 // selector checks x.name: a field of an error value or an array, or a
 // package function used as a value.
 func (c *checker) selector(e *ast.SelectorExpr) *types.Type {
+	if cs := c.staticClass(e.X); cs != nil {
+		return c.staticSelection(e, cs, false)
+	}
 	if pkg := c.versionPackage(e); pkg != nil {
 		return c.moduleVersion(pkg, e, nil)
 	}

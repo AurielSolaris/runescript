@@ -35,6 +35,18 @@ func (g *gen) tmp() string {
 // parent is "", and returns the variable holding it.
 func (g *gen) telement(b *strings.Builder, e *ir.TElement, parent, pad string) string {
 	v := g.tmp()
+	if e.Component != nil {
+		call := e.Component
+		args := g.callArgs(call.Args, call.Site)
+		bind := g.use("bindComponent")
+		render := g.funcName(call.Func)
+		if parent == "" {
+			fmt.Fprintf(b, "%sconst %s = %s(document.createDocumentFragment(), () => [%s], %s);\n", pad, v, bind, args, render)
+		} else {
+			fmt.Fprintf(b, "%s%s(%s, () => [%s], %s);\n", pad, bind, parent, args, render)
+		}
+		return v
+	}
 	fmt.Fprintf(b, "%sconst %s = %s(%t, %s);\n", pad, v, g.use("el"), e.SVG, quote(e.Tag))
 	g.attributes(b, e, v, pad, false)
 	g.tnodes(b, e.Children, v, pad)
@@ -95,7 +107,17 @@ func (g *gen) tnodes(b *strings.Builder, nodes []ir.TNode, parent, pad string) {
 			}
 			fmt.Fprintf(b, "%s});\n", pad)
 		case *ir.TForEach:
-			fmt.Fprintf(b, "%s%s(%s, () => %s, (%s, $p) => {\n", pad, g.use("each"), parent, g.expr(n.X, precAssign), g.vname(n.Var))
+			name := g.vname(n.Var)
+			if n.Key == nil {
+				fmt.Fprintf(b, "%s%s(%s, () => %s, (%s, $p) => {\n", pad, g.use("each"), parent, g.expr(n.X, precAssign), name)
+			} else {
+				equal := "Object.is"
+				if n.Var.Type.Kind == types.Struct && types.Comparable(n.Var.Type) {
+					equal = g.use("structEq")
+				}
+				fmt.Fprintf(b, "%s%s(%s, () => %s, %s => %s, %s, %d, (%s, $p) => {\n", pad, g.use("keyedEach"),
+					parent, g.expr(n.X, precAssign), name, g.expr(n.Key, precAssign), equal, g.site(n.Site), name)
+			}
 			g.tnodes(b, n.Body, "$p", pad+"  ")
 			fmt.Fprintf(b, "%s});\n", pad)
 		}

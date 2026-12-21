@@ -72,6 +72,31 @@ const (
 	HostGraphicsMousePosition
 	HostGraphicsMousePressed
 	HostGraphicsMouseDown
+	HostThrow
+	HostArrayPop
+	HostArrayInsert
+	HostArrayRemove
+	HostArraySlice
+	HostArrayReverse
+	HostArraySearch
+	HostArrayReplace
+	HostStaticPrepare
+	HostStaticRead
+	HostStaticWrite
+	HostStaticReset
+	HostEqual
+	HostObjectNew
+	HostNewError
+	HostErrorField
+	HostFormatStruct
+	HostStringCut
+	HostStringBuilder
+	HostStringWrite
+	HostStringBuilt
+	HostStringBuiltLen
+	HostStringBuilderReset
+	HostStringReplacer
+	HostStringReplaceWith
 )
 
 func UsesGraphics(op int) bool {
@@ -89,6 +114,10 @@ var HostFunctions = map[string]int{
 	"string.count": HostStringCount, "string.hasSuffix": HostStringSuffix,
 	"string.fields": HostStringFields, "string.join": HostStringJoin,
 	"string.replaceAll": HostStringReplace, "string.slice": HostStringSlice,
+	"string.cut": HostStringCut, "string.builder": HostStringBuilder,
+	"string.writeString": HostStringWrite, "string.builderString": HostStringBuilt,
+	"string.builderLen": HostStringBuiltLen, "string.resetBuilder": HostStringBuilderReset,
+	"string.replacer": HostStringReplacer, "string.replaceWith": HostStringReplaceWith,
 	"json.parse": HostJSONParse, "json.stringify": HostJSONStringify,
 	"json.length": HostJSONLength, "json.items": HostJSONItems,
 	"json.get": HostJSONGet, "json.asInt": HostJSONInt,
@@ -109,9 +138,10 @@ func Reference(t *types.Type) bool {
 	case types.String, types.Error, types.Func, types.Struct, types.Class, types.Set:
 		return true
 	case types.Opaque:
-		return t.Name == "io.Reader" || t.Name == "json.Value"
+		return t.Name == "io.Reader" || t.Name == "json.Value" ||
+			t.Name == "string.Builder" || t.Name == "string.Replacer"
 	case types.Array:
-		return SlotArray(t) || (t.Elem.Kind == types.Unsigned && t.Elem.Bits == 8)
+		return SlotArray(t)
 	}
 	return false
 }
@@ -123,17 +153,19 @@ const (
 	ArraySigned32
 	ArrayUnsigned32
 	ArrayAdaptive64
+	ArrayAdaptiveUnsigned
+	ArrayAdaptiveByte
 )
 
 func ArrayLayout(elem *types.Type) int {
 	switch elem.Kind {
 	case types.Signed:
-		if types.IntBits(elem) == 64 {
-			return ArrayAdaptive64
-		}
-		return ArraySigned32
+		return ArrayAdaptive64
 	case types.Unsigned:
-		return ArrayUnsigned32
+		if types.IntBits(elem) == 8 {
+			return ArrayAdaptiveByte
+		}
+		return ArrayAdaptiveUnsigned
 	}
 	if Reference(elem) {
 		return ArrayReference
@@ -145,12 +177,7 @@ func SlotArray(t *types.Type) bool {
 	if t.Kind != types.Array {
 		return false
 	}
-	elem := t.Elem
-	if elem.Kind == types.Unsigned && elem.Bits == 8 {
-		return false // binary streams use packed byte arrays
-	}
-	return Scalar(elem) || elem.Kind == types.String ||
-		(elem.Kind == types.Opaque && elem.Name == "json.Value")
+	return Supported(t.Elem)
 }
 
 // SetLayout must match the native runtime layouts. The rest of the
@@ -170,7 +197,22 @@ func Supported(t *types.Type) bool { return Scalar(t) || Reference(t) }
 
 func Scalar(t *types.Type) bool {
 	return t.Kind == types.Signed || t.Kind == types.Bool || t.Kind == types.Float ||
-		(t.Kind == types.Unsigned && types.IntBits(t) <= 32)
+		t.Kind == types.Unsigned || t.Kind == types.Char
+}
+
+// NullBits reserves an out-of-range payload for narrow integers and booleans.
+func NullBits(t *types.Type) (uint64, bool) {
+	switch {
+	case Reference(t):
+		return 0, true
+	case t.Kind == types.Bool, t.Kind == types.Char,
+		(t.Kind == types.Signed || t.Kind == types.Unsigned) && types.IntBits(t) < 64:
+		return 1 << 63, true
+	case t.Kind == types.Float:
+		return 0x7ff0000000000001, true
+	default:
+		return 0, false
+	}
 }
 
 // ErrorKind is stored with source diagnostics for typed native catches.
@@ -185,11 +227,39 @@ func ErrorKind(code diagnostics.Code) int {
 	}
 }
 
+func TraceSupported(t *types.Type) bool {
+	return Scalar(t) || t.Kind == types.String || t.Kind == types.Class || t.Kind == types.Error
+}
+
+func ErrorTypeKind(t *types.Type) int64 {
+	switch t {
+	case types.RangeErrorT:
+		return 1
+	case types.TypeErrorT:
+		return 2
+	case types.ArgumentErrorT:
+		return 3
+	default:
+		return 0
+	}
+}
+
 // TraceKind identifies the payload representation passed to rs_trace_value.
 func TraceKind(t *types.Type) int {
 	switch t.Kind {
 	case types.Bool:
 		return -2
+	case types.Char:
+		return -5
+	case types.Class:
+		return -7
+	case types.Error:
+		return -8
+	case types.Unsigned:
+		if types.IntBits(t) == 64 {
+			return -6
+		}
+		return -4
 	case types.String:
 		return 0
 	case types.Float:
@@ -198,6 +268,9 @@ func TraceKind(t *types.Type) int {
 		}
 		return 64
 	default:
+		if _, ok := NullBits(t); ok {
+			return -4
+		}
 		return -1
 	}
 }

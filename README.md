@@ -40,10 +40,9 @@ protected int main() {
 
 ## Status and features
 
-The CLI reports `0.7.0-dev`. The current development build includes tested
-language features from the classes milestone, including inheritance and
-concrete interface variants on the VM and JavaScript targets.
-[Roadmap](docs/ROADMAP.md)
+The CLI reports `1.0.0-dev`, the development version for the 1.0.0 release.
+The roadmap tracks release requirements, including the remaining native parity
+work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
 
 ### Language and object model
 
@@ -67,7 +66,8 @@ concrete interface variants on the VM and JavaScript targets.
   named fields, constructors, methods, and field-by-field equality.
   Classes on the VM and JavaScript targets have reference semantics, member
   visibility, single inheritance, overrides, `super`, and runtime method
-  dispatch. Classes explicitly implement separately declared contracts such
+  dispatch. Classes also support static members, bound method values,
+  getters, and setters. Classes explicitly implement separately declared contracts such
   as `Drawable<int>` and `Drawable<string>`.
   [Structs](docs/guide/19-structs.md) ·
   [Classes and interfaces](docs/guide/24-classes.md)
@@ -81,8 +81,9 @@ concrete interface variants on the VM and JavaScript targets.
 
 - **Text and collections.** Strings support concatenation and interpolation.
   Arrays support nesting, bounds-checked indexing, iteration, slicing,
-  searching, and stable sorting. Sets provide membership and set operations.
-  `std:string` includes splitting, joining, and callback-based operations.
+  searching, and stable sorting. Sets provide unique insertion and membership checks.
+  `std:string` includes splitting, joining, `cut`, builders, replacers, and
+  callback-based operations.
   [Text and arrays](docs/guide/16-text-and-arrays.md) ·
   [Sets](docs/guide/sets.md) · [String library](docs/guide/10-std-string.md)
 - **I/O, data, and time.** The VM and JavaScript targets provide streams,
@@ -114,8 +115,8 @@ primitives. [Native compilation](docs/guide/26-native-compilation.md) ·
 ### Web development and tools
 
 - **Components and browser APIs.** `rune:dom` provides checked HTML and SVG
-  templates, escaped interpolation, conditionals, lists, signals, and
-  reactive collections. It also supports typed events, element references,
+  templates, component tags with typed properties, escaped interpolation,
+  conditionals, keyed lists, signals, and reactive collections. It also supports typed events, element references,
   two-way bindings, slots, context, lifecycle hooks, and timers with
   automatic cleanup. [Web pages](docs/guide/15-web-pages.md) ·
   [Reactivity](docs/guide/31-reactivity.md) ·
@@ -128,7 +129,9 @@ primitives. [Native compilation](docs/guide/26-native-compilation.md) ·
   [Routing](docs/guide/37-routing.md) · [Web CLI](docs/guide/47-web-cli.md) ·
   [Browser tools](docs/guide/48-browser-tools.md)
 - **Interop and editors.** Use `extern` to call JavaScript. RuneScript
-  checks returned values against their declared types. `runescript lsp`
+  checks returned values against their declared types and preserves class
+  identity when a JavaScript function returns a RuneScript object.
+  `runescript lsp`
   provides diagnostics, navigation, signature help, local rename, formatting,
   and quick fixes. Use `-Werror` or `--allow <code>` to configure warnings.
   [JavaScript interop](docs/guide/11-javascript.md#calling-javascript-extern-functions) ·
@@ -137,9 +140,6 @@ primitives. [Native compilation](docs/guide/26-native-compilation.md) ·
 For examples, try the [BFS visualizer](examples/bfs/), the
 [web notebook](examples/web-platform/), or the
 [terminal router demo](examples/browser/).
-
-The [roadmap](docs/ROADMAP.md) tracks static members, interface inheritance,
-NASM object dispatch, and richer JavaScript interop.
 
 ## Install
 
@@ -244,8 +244,9 @@ symbols, down from 30 in the first port and 40 before it. This counts
 runtime object references only. The executable still links glibc.
 
 The native backend covers the existing benchmark suite and `rcat.rsc`.
-It supports checked arithmetic, floats, arrays, function values, struct field
-updates, typed catches, byte streams, and selected string and JSON operations.
+It supports classes with inheritance and interface dispatch, static members,
+bound methods, accessors, nested arrays and stable sorting, checked arithmetic,
+typed catches, byte streams, and selected string and JSON operations.
 Unsupported constructs in reachable functions fail the build. The [guide](docs/guide/26-native-compilation.md#supported-language-features)
 lists current limits. The compiler verifies typed IR and retains source-located
 runtime diagnostics.

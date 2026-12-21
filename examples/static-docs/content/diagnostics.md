@@ -39,7 +39,7 @@ variable turns it off for `auto`, the default.
 | Code | Meaning |
 |---|---|
 | `ASX-PARSE-001` | Something unexpected, e.g. a missing `;`, a missing `package`, a function without an access modifier, an AS3-style `function` keyword, a declaration without `=` or `;` |
-| `ASX-PARSE-002` | A reserved word or construct for a feature that isn't implemented yet (`array`, `extends`, `static` members, …) |
+| `ASX-PARSE-002` | A reserved word or construct for a feature that isn't implemented yet (such as the reserved lowercase `array`) |
 
 The parser stops at the first syntax error.
 
@@ -55,7 +55,7 @@ The parser stops at the first syntax error.
 | `ASX-NAME-006` | Assigning to a parameter or a function |
 | `ASX-NAME-007` | Package qualifier not in scope, e.g. `string.toUpper` without `use "std:string";` |
 | `ASX-NAME-008` | The package has no function with that name (the help text suggests the camelCase spelling if you used Go's) |
-| `ASX-NAME-009` | Using an enclosing function's variable inside a nested function or lambda (functions don't capture, except runes) |
+| `ASX-NAME-009` | Using an enclosing function's variable inside a nested function or lambda (browser signals, computed cells, element references, and reactive collections can be captured) |
 | `ASX-NAME-010` | A prototype whose function is never defined |
 | `ASX-NAME-011` | A function used where its access modifier forbids it: another file's `private` function, or another package's `protected` one |
 
@@ -184,7 +184,7 @@ error has already been printed.
 | `ASX-RUN-007` | A JavaScript function returned a value that doesn't match its extern declaration, e.g. `1.5` for an `int` | `TypeError` |
 | `ASX-RUN-008` | A JavaScript function threw an exception, or its module has no such function | `Error` |
 | `ASX-RUN-009` | `dom.renderApp` or `router.mount` found no matching container | `Error` |
-| `ASX-RUN-010` | Invalid bound value or unsafe URL, unavailable or duplicate element reference, hook outside a render scope, invalid router mode, pattern or destination | `TypeError` |
+| `ASX-RUN-010` | Invalid bound value or unsafe URL, null or duplicate `$foreach` key, unavailable or duplicate element reference, hook outside a render scope, invalid router mode, pattern or destination | `TypeError` |
 | `ASX-RUN-011` | An array index out of range (`a[i]` with `i < 0` or `i >= a.length`), or `pop()` on an empty array | `RangeError` |
 | `ASX-RUN-012` | A shift count outside 0 to the width minus 1, e.g. `x << 40` with `x` an `int` | `RangeError` |
 | `ASX-RUN-013` | An operation requires a non-null value | `TypeError` |

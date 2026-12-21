@@ -118,6 +118,9 @@ func (v *verifier) stmt(s Stmt) {
 		t := v.array(s.X, "element assignment")
 		v.index(s.I)
 		v.same(t.Elem, s.Value, "element assignment")
+	case *StaticSet:
+		v.fn(s.Init)
+		v.same(s.Init.Type.Result, s.Value, "static field assignment")
 	case *ObjectSet:
 		t := v.object(s.X, s.Index)
 		v.same(t.Fields[s.Index].Type, s.Value, "field "+t.Fields[s.Index].Name)
@@ -318,6 +321,14 @@ func (v *verifier) expr(e Expr) *types.Type {
 			v.fail("char constant %d is not a Unicode scalar value", e.Value)
 		}
 	case *StringConst, *BoolConst, *Load:
+	case *StaticGet:
+		v.fn(e.Init)
+	case *BoundMethod:
+		if e.Func.Type == nil || len(e.Func.Type.Params) == 0 ||
+			!types.Identical(e.T, types.NewFunc(e.Func.Type.Params[1:], e.Func.Type.Result)) {
+			v.fail("invalid bound method %s", e.Func.Name)
+		}
+		v.same(e.Func.Type.Params[0], e.Receiver, "bound method receiver")
 	case *FuncRef:
 		if e.Func.Type == nil {
 			v.fail("reference to undefined function %q", e.Func.Name)
@@ -535,7 +546,7 @@ func Convertible(from, to *types.Type) bool {
 // boundary checks that t can cross the JavaScript boundary.
 func (v *verifier) boundary(t *types.Type, result bool, name string) {
 	switch t.Kind {
-	case types.Signed, types.Unsigned, types.Float, types.Bool, types.String, types.Error:
+	case types.Signed, types.Unsigned, types.Float, types.Bool, types.String, types.Error, types.Class:
 	case types.Void:
 		if !result {
 			v.fail("extern %s has a void parameter", name)
@@ -546,6 +557,10 @@ func (v *verifier) boundary(t *types.Type, result bool, name string) {
 }
 
 func (v *verifier) telement(e *TElement) {
+	if e.Component != nil {
+		v.same(types.ElementT, e.Component, "component tag")
+		return
+	}
 	for _, a := range e.Attrs {
 		if a.Value == nil {
 			continue
@@ -605,6 +620,12 @@ func (v *verifier) tnodes(nodes []TNode) {
 				v.fail("$foreach variable %s: expected %s, found %s", n.Var.Name, n.Var.Type, t.Elem)
 			}
 			v.storable(n.Var.Type, "variable "+n.Var.Name)
+			if n.Key != nil {
+				k := v.expr(n.Key)
+				if !types.IsInteger(k) && k.Kind != types.String && k.Kind != types.Char {
+					v.fail("$foreach key has type %s", k)
+				}
+			}
 			v.tnodes(n.Body)
 		}
 	}

@@ -1,7 +1,8 @@
 # stdlib
 
-Standard library packages, implemented natively in Go and available to
-RuneScript programs through `use "std:<name>";`.
+Standard library packages are available through `use "std:<name>";`.
+The Go VM and JavaScript implement the standard APIs. NASM implements
+a [subset](../docs/guide/26-native-compilation.md#supported-language-features).
 
 Browser modules use the optional JavaScript target. See
 [`rune:dom`](../docs/guide/15-web-pages.md),
@@ -13,7 +14,7 @@ Browser modules use the optional JavaScript target. See
 | [`std:html`](../docs/guide/44-markdown-url.md) | VM and JavaScript | [HTML text and attribute escaping](html/) |
 | [`std:markdown`](../docs/guide/44-markdown-url.md) | VM and build time | [Markdown parser and renderers](markdown/) |
 | [`std:url`](../docs/guide/44-markdown-url.md) | VM and JavaScript | [URL components and encoding](url/) |
-| `std:string` | v0.1 | [`string.go`](string.go): Go's `strings`, camelCase names, byte offsets |
+| [`std:string`](../docs/guide/10-std-string.md) | VM and JavaScript, with a NASM subset | [`string.go`](string.go): UTF-8 byte offsets and camelCase names. [`string_objects.go`](string_objects.go): cut, builders, and replacers |
 | `std:math` | 2026-10-17 | [`math.go`](math.go): Go's `math`, bit-identical on both targets (`internal/fmath`) |
 | `std:io` | 2026-10-17 | [`io.go`](io.go): `print`, `error`, `warn`, standard input; [`utf8.go`](utf8.go) decodes input the WHATWG way |
 | [`std:time`](../docs/guide/27-std-time.md) | 2026-12-14 | [`time.go`](time.go) provides timestamps, elapsed time and sleep |

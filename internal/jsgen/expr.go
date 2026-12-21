@@ -178,6 +178,10 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		return g.expr(e.X, precCall) + "." + e.Name, precCall
 	case *ir.Load:
 		return g.vname(e.Var), precCall
+	case *ir.StaticGet:
+		return fmt.Sprintf("%s(%s, %d)", g.use("staticGet"), g.funcName(e.Init), g.site(e.Site)), precCall
+	case *ir.BoundMethod:
+		return g.funcName(e.Func) + ".bind(null, " + g.expr(e.Receiver, precAssign) + ")", precCall
 	case *ir.FuncRef:
 		return g.funcName(e.Func), precCall
 	case *ir.Lambda:
@@ -327,6 +331,10 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		return g.use("native") + "(" + strings.Join(parts, ", ") + ")", precCall
 	case *ir.CallExtern:
 		x := e.Extern
+		if x.Type.Result.Kind == types.Class {
+			check := fmt.Sprintf("(value, bad) => %s(value, %d, bad)", g.use("externObjectResult"), g.objectTypeIDs[x.Type.Result])
+			return g.externCall(e, check), precCall
+		}
 		kind := "v"
 		switch r := x.Type.Result; r.Kind {
 		case types.Void:
@@ -335,11 +343,7 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		default:
 			kind = kindCode(r)
 		}
-		parts := []string{strconv.Itoa(g.site(e.Site)), quote(x.Name), quote(x.Module), quote(kind), quote(x.Type.Result.Name), g.externs[x]}
-		for _, a := range e.Args {
-			parts = append(parts, g.expr(a, precAssign))
-		}
-		return g.use("ext") + "(" + strings.Join(parts, ", ") + ")", precCall
+		return g.externCall(e, quote(kind)), precCall
 	case *ir.Template:
 		return g.template(e), precCall
 	case *ir.NewSignal:
@@ -392,12 +396,16 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 // args renders a RuneScript call's argument list: the arguments, then the
 // call site.
 func (g *gen) args(args []ir.Expr, site ir.Span) string {
+	return "(" + g.callArgs(args, site) + ")"
+}
+
+func (g *gen) callArgs(args []ir.Expr, site ir.Span) string {
 	parts := make([]string, 0, len(args)+1)
 	for _, a := range args {
 		parts = append(parts, g.expr(a, precAssign))
 	}
 	parts = append(parts, strconv.Itoa(g.site(site)))
-	return "(" + strings.Join(parts, ", ") + ")"
+	return strings.Join(parts, ", ")
 }
 
 // native records which Unicode tables a standard library call needs.

@@ -68,7 +68,6 @@ map keys. Editing an array returned by `values()` leaves the collection
 unchanged. Updating a field of a stored object does not notify the
 collection. Use a replacement value to trigger a change.
 
-Tracking the whole collection means a change can rebuild the entire
-`$foreach` region. There is no keyed reconciliation yet. Use
-[batching](reactivity.html) for related mutations. See the
+Add `; key item.id` to a [`$foreach` header](web-pages.html#foreach)
+to preserve rows whose items are unchanged. Use [batching](reactivity.html) for related mutations. See the
 [notebook example](https://github.com/AurielSolaris/runescript/tree/main/examples/web-platform/) for a complete project.

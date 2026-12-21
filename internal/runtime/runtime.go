@@ -11,7 +11,9 @@ package runtime
 import (
 	"fmt"
 
+	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
+	"github.com/AurielSolaris/runescript/internal/types"
 	"github.com/AurielSolaris/runescript/stdlib"
 	"io"
 )
@@ -22,12 +24,13 @@ import (
 const MaxCallDepth = 10000
 
 type interp struct {
-	out       io.Writer
-	env       *stdlib.Env
-	depth     int
-	code      map[*ir.Func]statement
-	registers map[*ir.Func]*registerCode
-	frames    []*frame
+	out          io.Writer
+	env          *stdlib.Env
+	depth        int
+	code         map[*ir.Func]statement
+	registers    map[*ir.Func]*registerCode
+	staticFields map[*ir.Func]staticValue
+	frames       []*frame
 	// raising is the error being thrown, from the throw (or failed
 	// operation) until a catch clause catches it, and fatal is set once an
 	// error that cannot be caught is raised. Try statements look at them
@@ -104,4 +107,43 @@ func runEnv(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statement, re
 		}
 	}()
 	return int(in.requireValue(in.call(p.Entry, nil, p.EntrySite), p.EntrySite).Int), nil
+}
+
+// callValue prepends a bound receiver while ordinary functions use their
+// existing argument storage.
+func (in *interp) callValue(f Value, args []Value, site ir.Span) Value {
+	if f.Obj != nil {
+		args = append([]Value{{Kind: types.Class, Obj: f.Obj}}, args...)
+	} else if f.St != nil {
+		args = append([]Value{{Kind: types.Struct, St: f.St}}, args...)
+	}
+	return in.call(f.Fn, args, site)
+}
+
+type staticValue struct {
+	value        Value
+	initializing bool
+}
+
+func (in *interp) staticGet(f *ir.Func, site ir.Span) Value {
+	if cell, ok := in.staticFields[f]; ok {
+		if cell.initializing {
+			in.fail(diagnostics.RunNativeFailed, site, "cyclic static field initialization")
+		}
+		return cell.value
+	}
+	if in.staticFields == nil {
+		in.staticFields = make(map[*ir.Func]staticValue)
+	}
+	in.staticFields[f] = staticValue{initializing: true}
+	complete := false
+	defer func() {
+		if !complete {
+			delete(in.staticFields, f)
+		}
+	}()
+	value := in.call(f, nil, site)
+	in.staticFields[f] = staticValue{value: value}
+	complete = true
+	return value
 }

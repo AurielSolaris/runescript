@@ -41,7 +41,7 @@ prog.rsc:9:26: error ASX-TYPE-004: Cannot assign signed integer 'sint' to unsign
 | קוד | משמעות |
 |---|---|
 | `ASX-PARSE-001` | משהו לא צפוי, למשל `;` חסר, `package` חסר, פונקציה בלי משנה גישה, מילת המפתח `function` בסגנון AS3, הצהרה בלי `=` או `;` |
-| `ASX-PARSE-002` | מילה שמורה לתכונה שעדיין לא מומשה (`class`, `char`, …) |
+| `ASX-PARSE-002` | מילה שמורה לתכונה שעדיין לא מומשה (`array`) |
 
 המנתח (parser) נעצר בשגיאת התחביר הראשונה.
 

@@ -277,6 +277,30 @@ protected int main() {
 }
 ```
 
+## Cutting, building, and replacing
+
+`string.cut(text, separator)` returns a `string.Cut` struct with
+`before`, `after`, and `found`. It splits at the first match. When the
+separator is absent, `before` holds the entire input, `after` is empty,
+and `found` is false.
+
+```runescript
+string.Cut parts = string.cut("name=value", "=");
+string.Builder b = string.builder();
+string.writeString(b, parts.before);
+string.writeString(b, ": ");
+string.writeString(b, parts.after);
+trace(string.builderString(b)); // name: value
+
+string.Replacer swap = string.replacer(["red", "blue", "green", "gold"]);
+trace(string.replaceWith(swap, "red and green")); // blue and gold
+```
+
+`string.builderLen(b)` reports the UTF-8 byte count. `string.resetBuilder(b)`
+clears the builder. A replacer takes pairs of old and new strings, in order
+of precedence. Matches do not overlap. Empty patterns match at Unicode
+character boundaries. An odd number of strings raises `ArgumentError`.
+
 ## Not yet available
 
 These Go `strings` functions need language features RuneScript doesn't
@@ -284,9 +308,9 @@ have yet:
 
 | Go function(s) | Needs |
 |---|---|
-| `Cut`, `CutPrefix`, `CutSuffix` | multiple return values |
+| `CutPrefix`, `CutSuffix` | multiple return values |
 | `IndexByte`, `LastIndexByte` | a byte type |
 | `Lines`, `SplitSeq`, `SplitAfterSeq`, `FieldsSeq`, `FieldsFuncSeq` | iterators |
 | `ToUpperSpecial`, `ToLowerSpecial`, `ToTitleSpecial` | a `unicode.SpecialCase` value |
-| `Builder`, `Reader`, `Replacer`, `NewReader`, `NewReplacer` | classes |
+| `Reader`, `NewReader` | a reader type for strings |
 | `Title` | not planned: deprecated in Go because it handles Unicode word boundaries incorrectly |

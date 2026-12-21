@@ -31,6 +31,12 @@ func (r *reachability) visit(node any) ir.WalkAction {
 	switch n := node.(type) {
 	case *ir.CallFunc:
 		r.function(n.Func)
+	case *ir.StaticGet:
+		r.function(n.Init)
+	case *ir.StaticSet:
+		r.function(n.Init)
+	case *ir.BoundMethod:
+		r.function(n.Func)
 	case *ir.FuncRef:
 		r.function(n.Func)
 	case *ir.Lambda:
