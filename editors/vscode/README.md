@@ -4,7 +4,8 @@ Language support for [RuneScript](https://github.com/AurielSolaris/runescript),
 a statically typed, ActionScript-inspired language implemented in Go.
 
 - **Syntax highlighting** for `.rsc` programs and `.rsm` modules, including
-  interpolated strings (`$"total: {n}"`).
+  inheritance, concrete interface variants, static members, getters, setters,
+  interpolated strings, and templates with component tags and keyed `$foreach`.
 - **Diagnostics as you type**: the compiler's errors and warnings, with
   their codes (`ASX-TYPE-004`) and help, before you save.
 - **Hover** shows the type of a name, a function's signature, or a struct's

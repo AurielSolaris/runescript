@@ -3,6 +3,8 @@
 ## 1.0.0-dev
 
 - Align the extension's development version with the RuneScript CLI.
+- Highlight inheritance, concrete interface variants, static members, accessors,
+  component tags, and keyed template loops.
 
 ## 0.6.0
 
