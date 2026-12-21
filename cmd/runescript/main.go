@@ -67,6 +67,7 @@ flags:
                              (the default) colors a terminal unless
                              NO_COLOR is set
   -Werror                    treat warnings as errors
+  --module-dir <directory>   resolve imports here for run or check
   --allow <code>[,<code>]    do not report these warnings, e.g.
                              --allow ASX-WARN-002 (may be repeated)
 `
@@ -116,6 +117,7 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	fs, policy := flags(args[0], stderr)
+	moduleDir := fs.String("module-dir", "", "resolve imports from this directory")
 	var watching, registerVM bool
 	if args[0] == "run" {
 		fs.BoolVar(&watching, "watch", false, "")
@@ -129,6 +131,9 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	in, err := input(fs.Arg(0), stderr)
+	if *moduleDir != "" {
+		in.Dir = *moduleDir
+	}
 	in.Warnings = policy.WarningPolicy
 	in.RegisterVM = registerVM
 	in.Args = fs.Args()[1:]

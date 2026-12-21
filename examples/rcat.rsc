@@ -49,6 +49,10 @@ private bool copyFile(string path) {
 }
 
 private int concatenate(Array<string> args) {
+    if (args.length == 1 && args[0] == "--help") {
+        trace("usage: r-cat [-u] [--] [FILE ...]");
+        return 0;
+    }
     int first = 0;
     while (first < args.length) {
         string arg = args[first];

@@ -561,6 +561,61 @@ Run `go run ./bench/rsbench rcat-asm` to include the native executable
 compiled from `rcat.rsc` and the independent [handwritten NASM baseline](examples/rcat.asm).
 This comparison requires Linux x86-64, NASM, and a GNU libc toolchain.
 
+### r-utils vs installed Linux commands
+
+The [r-utils suite](examples/r-utils/README.md) provides 33 independent
+RuneScript CLI applets for files, text, processes, and archives. Each command
+has its own `.rsc` entry point and `--help`. `r-cat`, `r-cmp`, and `r-head`
+also build as native executables with the RuneScript ASM backend.
+
+```sh
+examples/r-utils/r-utils --list
+python3 bench/r-utils/benchmark.py --runs 5
+```
+
+The benchmark checks results against the installed Linux commands. It
+reports medians of five runs on Arch Linux x86-64 with an Intel Core Ultra 7
+155H. Timings include process startup and output capture. File setup,
+native compilation, and result verification happen outside the timed runs.
+
+| Applet | Workload | VM (ms) | ASM (ms) | Installed (ms) |
+| --- | --- | ---: | ---: | ---: |
+| `r-awk` | Select and print two fields | 46.53 | — | 2.88 |
+| `r-bzip2` | Compress 4,096 records | 20.61 | — | 8.49 |
+| `r-cat` | Copy 8 MiB to a pipe | 79.18 | 10.48 | 4.55 |
+| `r-chmod` | Set octal mode | 12.25 | — | 1.09 |
+| `r-cmp` | Compare 8 MiB equal files | 6217.54 | 72.48 | 5.68 |
+| `r-cp` | Copy 8 MiB to a file | 16.16 | — | 4.60 |
+| `r-cut` | Select comma-separated fields | 66.60 | — | 1.90 |
+| `r-df` | Report filesystem capacity | 13.25 | — | 1.23 |
+| `r-diff` | Compare 4,096 lines with one edit | 59.06 | — | 1.71 |
+| `r-du` | Calculate apparent size of 128 files | 13.81 | — | 1.27 |
+| `r-file` | Identify ASCII using MIME type | 9.96 | — | 7.20 |
+| `r-find` | Find matching names in a tree | 13.32 | — | 1.51 |
+| `r-free` | Report physical and swap totals | 10.33 | — | 1.80 |
+| `r-grep` | Find fixed-string matches | 45.88 | — | 1.77 |
+| `r-gzip` | Compress 4,096 records | 12.94 | — | 3.08 |
+| `r-head` | Take the first 256 lines | 14.46 | 1.25 | 1.13 |
+| `r-kill` | Look up signal 15 | 9.59 | — | 1.15 |
+| `r-ls` | List 128 entries | 14.62 | — | 1.54 |
+| `r-mv` | Rename a file | 9.53 | — | 1.16 |
+| `r-ps` | List all current processes | 12.79 | — | 3.16 |
+| `r-rg` | Find fixed-string matches | 50.67 | — | 3.94 |
+| `r-rm` | Remove a temporary directory | 11.08 | — | 0.99 |
+| `r-sed` | Substitute a string globally | 44.81 | — | 2.37 |
+| `r-sort` | Sort 4,096 records | 42.95 | — | 2.51 |
+| `r-tail` | Take the final 256 lines | 19.62 | — | 1.21 |
+| `r-tar` | Create a gzip-compressed tar | 15.16 | — | 7.66 |
+| `r-uniq` | Count consecutive duplicates | 35.23 | — | 1.25 |
+| `r-unzip` | Extract a ZIP file | 10.36 | — | 2.71 |
+| `r-wc` | Count lines, words and bytes | 53.80 | — | 1.79 |
+| `r-xargs` | Batch 128 NUL-delimited arguments | 19.23 | — | 8.31 |
+| `r-xz` | Compress 4,096 records | 46.20 | — | 37.13 |
+| `r-zip` | Create a ZIP file | 13.98 | — | 5.70 |
+| `r-zstd` | Compress 4,096 records | 14.09 | — | 2.63 |
+
+The three ASM builds ran faster than the VM on these workloads. The installed tools were still faster. The largest gap was the byte-by-byte comparison in `r-cmp`.
+
 ### Compiler stages
 
 The in-process benchmarks below measure JavaScript generation with source

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -eu
+
+name=${0##*/}
+path=$(readlink -f -- "$0")
+directory=${path%/*}
+
+if [[ $name == r-utils ]]; then
+    if [[ ${1:-} == --list ]]; then
+        for source in "$directory"/r-*.rsc; do
+            applet=${source##*/}
+            printf '%s\n' "${applet%.rsc}"
+        done
+        exit 0
+    fi
+    if [[ $# == 0 || $1 == --help ]]; then
+        printf 'Usage: r-utils APPLET [ARG ...]\n       r-utils --list\n'
+        exit 0
+    fi
+    name=$1
+    shift
+    [[ $name == r-* ]] || name=r-$name
+fi
+
+if [[ ! $name =~ ^r-[a-z0-9]+$ || ! -f $directory/$name.rsc ]]; then
+    printf 'r-utils: unknown applet %s\n' "$name" >&2
+    exit 2
+fi
+
+exec "${RUNESCRIPT:-runescript}" run --module-dir "$directory" "$directory/$name.rsc" "$@"
