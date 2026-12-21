@@ -568,10 +568,8 @@ RuneScript CLI applets for files, text, processes, and archives. Each command
 has its own `.rsc` entry point and `--help`. `r-cat`, `r-cmp`, and `r-head`
 also build as native executables with the RuneScript ASM backend.
 
-```sh
-examples/r-utils/r-utils --list
-python3 bench/r-utils/benchmark.py --runs 5
-```
+List the applets with `examples/r-utils/r-utils --list` and run the benchmark
+with `python3 bench/r-utils/benchmark.py --runs 5`.
 
 The benchmark checks results against the installed Linux commands. It
 reports medians of five runs on Arch Linux x86-64 with an Intel Core Ultra 7
