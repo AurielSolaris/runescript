@@ -6,6 +6,8 @@ The [dispatch benchmark](dispatch/compare.py) measures direct calls and calls th
 
 The [breadth-first search comparison](bfs/) measures RuneScript, Python and TypeScript on the maze used by the visualizer.
 
+The [HTTP and cryptography comparison](host-stdlib/) measures `std:http` and `std:crypto` against their Python and TypeScript equivalents.
+
 The Go benchmarks measure execution of verified IR on the tree-walking
 reference, the default closure engine, and the experimental register VM.
 
