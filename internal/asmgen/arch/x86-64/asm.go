@@ -40,10 +40,14 @@ func Emit(p *ir.Program) ([]byte, error) {
 	g.code.WriteString(g.data.String())
 	g.line("section .note.GNU-stack noalloc noexec nowrite progbits")
 	if g.host {
+		header := abi.HostMarker
 		if g.graphics {
-			return append([]byte(abi.HostMarker+abi.GraphicsMarker+hostHeader), g.code.Bytes()...), nil
+			header += abi.GraphicsMarker
 		}
-		return append([]byte(abi.HostMarker+hostHeader), g.code.Bytes()...), nil
+		if g.crypto {
+			header += abi.CryptoMarker
+		}
+		return append([]byte(header+hostHeader), g.code.Bytes()...), nil
 	}
 	return g.code.Bytes(), nil
 }
@@ -61,6 +65,7 @@ type generator struct {
 	err               error
 	host              bool
 	graphics          bool
+	crypto            bool
 	handlers, finally int
 	oldIndexWord      int
 	constructorEnd    int

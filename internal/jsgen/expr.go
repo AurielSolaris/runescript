@@ -279,9 +279,9 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 	case *ir.CallValue:
 		return g.expr(e.Callee, precCall) + g.args(e.Args, e.Site), precCall
 	case *ir.CallNative:
-		if pkg := stdlib.Lookup(e.Func.Package); pkg != nil && pkg.GoVMOnly {
-			g.diags = append(g.diags, diagnostics.New(diagnostics.TargetNeedsGoVM, e.Site,
-				"std:%s requires the Go VM", pkg.Path).WithHelp("run this program with runescript run"))
+		if pkg := stdlib.Lookup(e.Func.Package); pkg != nil && pkg.NoJavaScript {
+			g.diags = append(g.diags, diagnostics.New(diagnostics.TargetNoJavaScript, e.Site,
+				"std:%s is unavailable on JavaScript and web targets", pkg.Path).WithHelp("run this program with runescript run"))
 			return "null", precCall
 		}
 		if e.Func.Package == "markdown" {

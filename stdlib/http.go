@@ -25,7 +25,7 @@ func init() {
 	data, stringsArray := types.NewArray(types.Uint8), types.NewArray(s)
 	headers := types.NewArray(stringsArray)
 	response := types.NewOpaque("http.Response")
-	p := &Package{Path: "http", Qualifier: "http", GoVMOnly: true, Types: map[string]*types.Type{"Response": response}}
+	p := &Package{Path: "http", Qualifier: "http", NoJavaScript: true, Types: map[string]*types.Type{"Response": response}}
 	p.add(
 		fn("get", response, func(a []any) any {
 			return sendHTTPRequest(http.MethodGet, str(a[0]), nil, nil)

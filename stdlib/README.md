@@ -26,7 +26,7 @@ Browser modules use the optional JavaScript target. See
 | `std:matrix` | 2026-10-26 | [`matrix.go`](matrix.go): linear algebra on `Array<Array<float64>>`, bit-identical on both targets |
 | `std:semver` | 2026-10-26 | [`semver.go`](semver.go): SemVer 2.0.0 with npm's ranges, tested against npm's semver package |
 | [`std:http`](../docs/guide/49-std-http.md) | Go VM | [`http.go`](http.go): synchronous HTTP client |
-| [`std:crypto`](../docs/guide/50-std-crypto.md) | Go VM | [`crypto.go`](crypto.go): bindings to Go's cryptography packages |
+| [`std:crypto`](../docs/guide/50-std-crypto.md) | Go VM and Linux NASM | [Go bindings](crypto.go) and [OpenSSL bindings](../libc/linux/crypto.h) |
 
 Functions that reach outside the program (`std:io`, `std:process`,
 `std:fs`, `std:path`) take an [`Env`](env.go): the program's streams,

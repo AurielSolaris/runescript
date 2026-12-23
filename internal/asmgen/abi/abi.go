@@ -8,6 +8,7 @@ import (
 
 const HostMarker = "; RuneScript requires native_runtime.c\n"
 const GraphicsMarker = "; RuneScript requires system raylib\n"
+const CryptoMarker = "; RuneScript requires system libcrypto\n"
 
 // Keep these IDs in sync with the native runtime's operation enum.
 const (
@@ -97,10 +98,23 @@ const (
 	HostStringBuilderReset
 	HostStringReplacer
 	HostStringReplaceWith
+	HostStringBytes
+	HostCryptoRandomBytes
+	HostCryptoRandomText
+	HostCryptoSHA256
+	HostCryptoSHA512
+	HostCryptoHMAC
+	HostCryptoVerifyHMAC
+	HostCryptoSeal
+	HostCryptoOpen
 )
 
 func UsesGraphics(op int) bool {
 	return op >= HostGraphicsRGBA && op <= HostGraphicsMouseDown
+}
+
+func UsesCrypto(op int) bool {
+	return op >= HostCryptoRandomBytes && op <= HostCryptoOpen
 }
 
 var HostFunctions = map[string]int{
@@ -118,6 +132,11 @@ var HostFunctions = map[string]int{
 	"string.writeString": HostStringWrite, "string.builderString": HostStringBuilt,
 	"string.builderLen": HostStringBuiltLen, "string.resetBuilder": HostStringBuilderReset,
 	"string.replacer": HostStringReplacer, "string.replaceWith": HostStringReplaceWith,
+	"string.bytes":       HostStringBytes,
+	"crypto.randomBytes": HostCryptoRandomBytes, "crypto.randomText": HostCryptoRandomText,
+	"crypto.sha256": HostCryptoSHA256, "crypto.sha512": HostCryptoSHA512,
+	"crypto.hmacSha256": HostCryptoHMAC, "crypto.verifyHmacSha256": HostCryptoVerifyHMAC,
+	"crypto.aesGcmSeal": HostCryptoSeal, "crypto.aesGcmOpen": HostCryptoOpen,
 	"json.parse": HostJSONParse, "json.stringify": HostJSONStringify,
 	"json.length": HostJSONLength, "json.items": HostJSONItems,
 	"json.get": HostJSONGet, "json.asInt": HostJSONInt,

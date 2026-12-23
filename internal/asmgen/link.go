@@ -51,8 +51,9 @@ func Link(asm []byte, output string) error {
 		profile, asm = string(name), body
 	}
 	body := bytes.TrimPrefix(asm, []byte(abi.HostMarker))
-	graphics := bytes.HasPrefix(body, []byte(abi.GraphicsMarker))
-	if bytes.HasPrefix(bytes.TrimPrefix(body, []byte(abi.GraphicsMarker)), []byte(x86.Header)) {
+	body, graphics := bytes.CutPrefix(body, []byte(abi.GraphicsMarker))
+	body, crypto := bytes.CutPrefix(body, []byte(abi.CryptoMarker))
+	if bytes.HasPrefix(body, []byte(x86.Header)) {
 		profile, format = X86, "elf32"
 	}
 	flags, err := libc.Flags(profile)
@@ -92,7 +93,13 @@ func Link(asm []byte, output string) error {
 		}
 		args = append(args, gfxFlags...)
 	}
+	if crypto {
+		args = append(args, "-DRS_USE_LIBCRYPTO", "-lcrypto")
+	}
 	if err := runTool("cc", args...); err != nil {
+		if crypto {
+			return fmt.Errorf("linking std:crypto requires OpenSSL 3 or later for %s: %w", profile, err)
+		}
 		return err
 	}
 	return os.Rename(exe, output)

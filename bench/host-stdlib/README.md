@@ -11,12 +11,17 @@ python3 bench/host-stdlib/compare.py --csv bench/results/host-stdlib.csv
 Use `--quick` for a checksum smoke test or `--cli /path/to/runescript` to reuse a CLI.
 The harness starts an HTTP server on an ephemeral port bound to `127.0.0.1`.
 
+On Linux x86-64 with NASM, a C compiler, and the OpenSSL development library,
+add `--native` to include the NASM crypto lane.
+
 Each workload runs on the default RuneScript VM, the experimental register VM,
 Python, and TypeScript on Node.js. The four lanes run serially, with each lane
 going first once. Each round uses a fresh process and discards two warm-up
 batches before measuring three batches, for 12 samples per lane. The timer
 starts after process startup and fixture construction. Each sample times the
 complete operation and a checksum reduction.
+With `--native`, the crypto cases rotate across five lanes and record 15
+samples per lane. The HTTP cases still use four lanes.
 
 HTTP uses Go's `net/http`, Python's `http.client`, and Node's `node:http`.
 Requests use HTTP/1.1 keep-alive with one request in flight at a time. GETs read
@@ -55,3 +60,21 @@ built using Go 1.27.5-X:nodwarf5, Python 3.14.10 with cryptography
 | hmac-verify | 1,024 | 6,000 | 4.51 | 4.07 | 1.93 | 3.18 |
 | aes-seal | 1,024 | 6,000 | 11.38 | 11.51 | 1.16 | 6.13 |
 | aes-open | 1,024 | 6,000 | 12.70 | 12.69 | 1.11 | 4.12 |
+
+## Native crypto results
+
+A fresh run with `--native` on the same machine used OpenSSL 4.1.1 for the
+Linux x86-64 executable. Times are median microseconds per operation from 15
+measured batches per implementation.
+
+| Workload | Bytes | RuneScript VM | RuneScript register VM | RuneScript NASM | Python | TypeScript / Node.js |
+|---|---:|---:|---:|---:|---:|---:|
+| random | 32 | 1.15 | 1.14 | 0.55 | 0.19 | 1.28 |
+| random | 4,096 | 34.13 | 32.76 | 3.98 | 6.18 | 3.32 |
+| sha256 | 1,024 | 3.45 | 3.84 | 1.15 | 0.91 | 2.06 |
+| sha256 | 65,536 | 109.81 | 111.95 | 34.33 | 32.87 | 37.30 |
+| sha512 | 1,024 | 5.38 | 5.38 | 1.78 | 1.72 | 3.03 |
+| hmac | 1,024 | 4.97 | 4.78 | 1.51 | 1.65 | 2.85 |
+| hmac-verify | 1,024 | 4.06 | 4.23 | 1.50 | 1.77 | 2.80 |
+| aes-seal | 1,024 | 11.79 | 11.27 | 1.98 | 1.16 | 6.84 |
+| aes-open | 1,024 | 12.58 | 12.06 | 1.82 | 1.44 | 4.70 |

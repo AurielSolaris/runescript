@@ -76,6 +76,7 @@ type generator struct {
 	loop                                  loopLabels
 	err                                   error
 	graphics                              bool
+	crypto                                bool
 	constructorEnd                        int
 }
 type loopLabels struct{ end, next, handlers, finally int }
@@ -97,6 +98,9 @@ func Emit(p *ir.Program) ([]byte, error) {
 	header := abi.HostMarker
 	if g.graphics {
 		header += abi.GraphicsMarker
+	}
+	if g.crypto {
+		header += abi.CryptoMarker
 	}
 	return append([]byte(header), g.code.Bytes()...), nil
 }

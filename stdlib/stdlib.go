@@ -52,8 +52,8 @@ type Package struct {
 	Qualifier string
 	// NativeOnly packages are imported by their full path without a std: prefix.
 	NativeOnly bool
-	// GoVMOnly packages have no implementation in the generated JavaScript runtime.
-	GoVMOnly bool
+	// NoJavaScript packages have no implementation in the generated JavaScript runtime.
+	NoJavaScript bool
 	// Funcs maps each name to its function, or to the first of its
 	// Overloads.
 	Funcs map[string]*Func

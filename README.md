@@ -94,8 +94,9 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
   [JSON](docs/guide/21-json.md) ·
   [CSV, matrices, and versions](docs/guide/22-csv-matrix-semver.md) ·
   [Time](docs/guide/27-std-time.md)
-- **HTTP and cryptography.** The Go VM provides an HTTP client, random bytes,
-  SHA-2, HMAC-SHA-256, and AES-GCM through Go's standard library.
+- **HTTP and cryptography.** The Go VM provides an HTTP client and uses Go's
+  standard library for random bytes, SHA-2, HMAC-SHA-256, and AES-GCM.
+  Linux NASM builds use the system OpenSSL `libcrypto` for cryptography.
   [HTTP](docs/guide/49-std-http.md) · [Cryptography](docs/guide/50-std-crypto.md)
 
 ### Build targets and graphics
@@ -376,6 +377,11 @@ connections over loopback. Timing began after process startup and fixture setup.
 A 64 KiB GET took about 2.9× as long through `http.body()` as through
 `http.text()` on the default VM. The binary path materializes the response
 as an `Array<uint8>`. See the [full results and reproduction steps](bench/host-stdlib/README.md).
+
+In a [separate comparison with the NASM backend](bench/host-stdlib/README.md#native-crypto-results),
+native `std:crypto` took 34.33 µs to hash 64 KiB with SHA-256, compared with
+109.81 µs on the default VM. Opening a 1 KiB AES-GCM ciphertext took 1.82 µs
+with NASM and 12.58 µs on the default VM.
 
 ### LeetCode examples across three languages
 

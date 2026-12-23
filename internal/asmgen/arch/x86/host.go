@@ -102,6 +102,15 @@ func (g *generator) native(e *ir.CallNative) {
 		g.graphics = true
 		message = "%s"
 	}
+	if abi.UsesCrypto(op) {
+		g.crypto = true
+		nullSite := g.site(diagnostics.RunNullValue, e.Site, "operation requires a non-null value")
+		g.address("eax", nullSite)
+		g.line("    xor edx, edx")
+		g.push()
+		g.host(op, len(e.Args)+1, g.site(diagnostics.RunNativeFailed, e.Site, message))
+		return
+	}
 	kind := 0
 	if op == abi.HostStringReplacer {
 		kind = 3

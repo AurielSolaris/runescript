@@ -45,14 +45,14 @@ protected int main() {
 	}
 }
 
-func TestGoVMPackagesOnJavaScript(t *testing.T) {
+func TestHostPackagesOnJavaScript(t *testing.T) {
 	for _, src := range []string{
 		`package app; use "std:http"; protected int main() { http.get("https://example.org"); return 0; }`,
 		`package app; use "std:crypto" as c; protected int main() { c.randomBytes(1); return 0; }`,
 		`package app; use "std:crypto"; protected int main() { Array<uint8>(int) bytes = (int n) => crypto.randomBytes(n); bytes(1); return 0; }`,
 	} {
 		_, ds, err := jsbuild.Build("app.rsc", []byte(src), jsgen.Options{})
-		if err != nil || len(ds) != 1 || ds[0].Code != diagnostics.TargetNeedsGoVM {
+		if err != nil || len(ds) != 1 || ds[0].Code != diagnostics.TargetNoJavaScript {
 			t.Errorf("%s: got diagnostics %v, error %v", src, ds, err)
 		}
 	}

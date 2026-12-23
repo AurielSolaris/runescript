@@ -79,6 +79,11 @@ comparator. Sets support membership and append. Native I/O includes
 command-line arguments and byte streams. Selected string and JSON
 operations include `string.cut`, builders, and replacers.
 
+[`std:crypto`](50-std-crypto.md) uses the system OpenSSL library for random
+bytes and text, SHA-2, HMAC-SHA-256, and AES-GCM. Compiling a program that calls
+it requires the OpenSSL 3 or later development library for the selected CPU
+architecture.
+
 Functions can use up to 64 local and temporary stack slots. Nullable
 `int64` and `uint64` values, `uint64` arithmetic, and control transfers
 such as `return` across a `finally` clause remain unsupported. A reachable

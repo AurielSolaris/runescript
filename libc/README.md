@@ -17,6 +17,14 @@ The BSD path also selects on FreeBSD, OpenBSD and DragonFly macros. These
 three variants have not been verified. Only Linux has a RuneScript executable
 linker and complete native runtime.
 
+## Cryptography
+
+The Linux [crypto adapter](linux/crypto.h) delegates randomness, SHA-2,
+HMAC-SHA-256, and AES-GCM to OpenSSL 3 or later. The NASM linker enables the
+adapter and links `libcrypto` when a program calls `std:crypto`. The native
+runtime passes packed byte arrays directly to the library. See
+[`std:crypto` and native build requirements](../docs/guide/50-std-crypto.md).
+
 ## CPU profiles
 
 `profile.go` supplies GCC/Clang options for each OS. `x86` requires i686

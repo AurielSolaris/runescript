@@ -32,6 +32,20 @@ CASES = [
     ("aes-open", 1_024, 6_000),
 ]
 HTTP_BODIES = {size: b"a" * size for name, size, _ in CASES if name.startswith("http-")}
+NATIVE_LANE = "RuneScript NASM"
+
+
+def commands_for(cli, native, http):
+    source = HERE / ("main.rsc" if http else "crypto.rsc")
+    commands = {
+        "RuneScript VM": [cli, "run", source],
+        "RuneScript register VM": [cli, "run", "--register-vm", source],
+    }
+    if native and not http:
+        commands[NATIVE_LANE] = [native]
+    commands["Python"] = [sys.executable, HERE / "main.py"]
+    commands["TypeScript / Node.js"] = ["node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", HERE / "main.ts"]
+    return commands
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -77,22 +91,23 @@ def expected_score(name, size):
     return len(output) + output[0]
 
 
-def measure(commands, port, quick):
-    rounds, warmups, samples = (1, 1, 1) if quick else (4, 2, 3)
+def measure(cli, native, port, quick):
+    warmups, samples = (1, 1) if quick else (2, 3)
     env = {**os.environ, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
-    names = list(commands)
     for name, size, repeats in CASES:
+        commands = commands_for(cli, native, name.startswith("http-"))
+        names = list(commands)
         repeats = 3 if quick else repeats
         expected = expected_score(name, size) * repeats
         timings = {lane: [] for lane in names}
         rows = []
         print(f"Measuring {name} ({size} B)", file=sys.stderr, flush=True)
-        for round_index in range(rounds):
+        for round_index in range(1 if quick else len(names)):
             order = names[round_index:] + names[:round_index]
             args = (name, str(size), str(repeats), str(warmups), str(samples),
                     f"http://127.0.0.1:{port}/{size}")
             for lane in order:
-                result = subprocess.run([*commands[lane], *args], check=True, capture_output=True,
+                result = subprocess.run([*commands[lane], *args], cwd=HERE, check=True, capture_output=True,
                                         text=True, timeout=120, env=env)
                 lines = result.stdout.splitlines()
                 if len(lines) != samples:
@@ -109,6 +124,7 @@ def measure(commands, port, quick):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", type=Path, help="use an existing RuneScript CLI")
+    parser.add_argument("--native", action="store_true", help="include Linux x86-64 NASM for crypto")
     parser.add_argument("--quick", action="store_true", help="verify every workload with short batches")
     parser.add_argument("--csv", type=Path, help="write the raw samples to a CSV file")
     args = parser.parse_args()
@@ -119,22 +135,21 @@ def main():
         else:
             cli = Path(folder) / "runescript"
             subprocess.run(["go", "build", "-o", cli, "./cmd/runescript"], cwd=ROOT, check=True)
-        commands = {
-            "RuneScript VM": [cli, "run", HERE / "main.rsc"],
-            "RuneScript register VM": [cli, "run", "--register-vm", HERE / "main.rsc"],
-            "Python": [sys.executable, HERE / "main.py"],
-            "TypeScript / Node.js": ["node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", HERE / "main.ts"],
-        }
+        native = None
+        if args.native:
+            native = Path(folder) / "crypto-native"
+            subprocess.run([cli, "build", "--target", "native", "-o", native, "crypto.rsc"], cwd=HERE, check=True)
+        lanes = list(commands_for(cli, native, False))
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                print("| Workload | Bytes | Ops/batch | " + " | ".join(commands) + " |", flush=True)
-                print("|---|---:|---:|---:|---:|---:|---:|", flush=True)
+                print("| Workload | Bytes | Ops/batch | " + " | ".join(lanes) + " |", flush=True)
+                print("|---|---:|---:|" + "---:|" * len(lanes), flush=True)
                 raw = []
-                for name, size, repeats, timings, rows in measure(commands, server.server_port, args.quick):
+                for name, size, repeats, timings, rows in measure(cli, native, server.server_port, args.quick):
                     raw.extend(rows)
-                    values = " | ".join(f"{median(times):.2f}" for times in timings.values())
+                    values = " | ".join(f"{median(timings[lane]):.2f}" if lane in timings else "—" for lane in lanes)
                     print(f"| {name} | {size:,} | {repeats:,} | {values} |")
             finally:
                 server.shutdown()

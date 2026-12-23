@@ -13,7 +13,7 @@ import (
 
 func init() {
 	data := types.NewArray(types.Uint8)
-	p := &Package{Path: "crypto", Qualifier: "crypto", GoVMOnly: true}
+	p := &Package{Path: "crypto", Qualifier: "crypto", NoJavaScript: true}
 	p.add(
 		fn("randomBytes", data, func(a []any) any {
 			n := a[0].(int64)

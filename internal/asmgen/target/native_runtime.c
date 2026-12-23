@@ -49,7 +49,9 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        THROW, ARRAY_POP, ARRAY_INSERT, ARRAY_REMOVE, ARRAY_SLICE, ARRAY_REVERSE, ARRAY_SEARCH, ARRAY_REPLACE,
        STATIC_PREPARE, STATIC_READ, STATIC_WRITE, STATIC_RESET, SLOT_EQUAL, OBJECT_NEW, NEW_ERROR, ERROR_FIELD, FORMAT_STRUCT,
        STRING_CUT, STRING_BUILDER, STRING_WRITE, STRING_BUILT, STRING_BUILT_LEN,
-       STRING_BUILDER_RESET, STRING_REPLACER, STRING_REPLACE_WITH };
+       STRING_BUILDER_RESET, STRING_REPLACER, STRING_REPLACE_WITH, STRING_BYTES,
+       CRYPTO_RANDOM_BYTES, CRYPTO_RANDOM_TEXT, CRYPTO_SHA256, CRYPTO_SHA512,
+       CRYPTO_HMAC, CRYPTO_VERIFY_HMAC, CRYPTO_SEAL, CRYPTO_OPEN };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -779,6 +781,10 @@ static bool set_append(Set *set, Slot value) {
 #include "native_graphics.h"
 #endif
 
+#ifdef RS_USE_LIBCRYPTO
+#include "native_crypto.h"
+#endif
+
 // Arguments are in reverse order on the generated stack.
 Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     collect((uintptr_t *)stack);
@@ -794,6 +800,11 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     case GFX_CIRCLE: case GFX_LINE: case GFX_TEXT: case GFX_KEY_DOWN:
     case GFX_MOUSE_POSITION: case GFX_MOUSE_PRESSED: case GFX_MOUSE_DOWN:
         return graphics_host(operation, stack + count, site);
+#endif
+#ifdef RS_USE_LIBCRYPTO
+    case CRYPTO_RANDOM_BYTES: case CRYPTO_RANDOM_TEXT: case CRYPTO_SHA256: case CRYPTO_SHA512:
+    case CRYPTO_HMAC: case CRYPTO_VERIFY_HMAC: case CRYPTO_SEAL: case CRYPTO_OPEN:
+        return crypto_host(operation, stack + 1, count - 1, site, (const Site *)(uintptr_t)stack[0]);
 #endif
     case JSON_PARSE: case JSON_STRINGIFY: case JSON_LENGTH: case JSON_ITEMS:
     case JSON_GET: case JSON_INT: case JSON_FLOAT: case JSON_BOOL:
@@ -1041,6 +1052,12 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     }
     case STRING_REPLACE_WITH:
         return (uintptr_t)replace_pairs((Array *)(uintptr_t)first, b);
+    case STRING_BYTES: {
+        Array *result = array_new(a->size, SLOT_BYTE);
+        if (a->size)
+            rune_memcpy(result->items, a->data, a->size);
+        return (uintptr_t)result;
+    }
     case STRING_LEN:
         return a->size;
     case RUNE_COUNT:

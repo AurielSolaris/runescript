@@ -367,6 +367,8 @@ func (g *generator) convert(e *ir.Convert) {
 		g.pointer(g.literal(e.To.Name, len(e.To.Name)))
 		g.push()
 		g.host(abi.HostParseSigned, 3, g.site(diagnostics.RunConversion, e.Site, "%s"))
+	case e.To.Kind == types.Signed && t.Kind == types.Unsigned && types.IntBits(t) < types.IntBits(e.To):
+		g.drop(1)
 	case e.To.Kind == types.Signed && t.Kind == types.Signed:
 		g.integer(0, types.IntBits(e.To), g.site(diagnostics.RunConversion, e.Site, "cannot convert %lld to '"+e.To.Name+"': out of range"), 1)
 	default:
