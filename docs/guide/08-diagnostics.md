@@ -67,6 +67,7 @@ The parser stops at the first syntax error.
 | `ASX-USE-011` | A package version needs an unambiguous, existing module name |
 | `ASX-TARGET-003` | The package needs raylib on desktop or in a WebAssembly build |
 | `ASX-TARGET-004` | The JavaScript or web target requires a string literal for a Markdown call |
+| `ASX-TARGET-005` | A JavaScript or web build calls a library function that requires the Go VM |
 | `ASX-USE-008` | Two uses in one file would have the same qualifier; give one an alias with `as` |
 | `ASX-USE-009` | An extern names an unknown `rune:` module, or a function that module doesn't have |
 

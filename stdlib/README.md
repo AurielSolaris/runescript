@@ -1,7 +1,7 @@
 # stdlib
 
 Standard library packages are available through `use "std:<name>";`.
-The Go VM and JavaScript implement the standard APIs. NASM implements
+Most packages have implementations in the Go VM and JavaScript. NASM implements
 a [subset](../docs/guide/26-native-compilation.md#supported-language-features).
 
 Browser modules use the optional JavaScript target. See
@@ -25,6 +25,8 @@ Browser modules use the optional JavaScript target. See
 | `std:csv` | 2026-10-26 | [`csv.go`](csv.go): RFC 4180, as `Array<Array<string>>` |
 | `std:matrix` | 2026-10-26 | [`matrix.go`](matrix.go): linear algebra on `Array<Array<float64>>`, bit-identical on both targets |
 | `std:semver` | 2026-10-26 | [`semver.go`](semver.go): SemVer 2.0.0 with npm's ranges, tested against npm's semver package |
+| [`std:http`](../docs/guide/49-std-http.md) | Go VM | [`http.go`](http.go): synchronous HTTP client |
+| [`std:crypto`](../docs/guide/50-std-crypto.md) | Go VM | [`crypto.go`](crypto.go): bindings to Go's cryptography packages |
 
 Functions that reach outside the program (`std:io`, `std:process`,
 `std:fs`, `std:path`) take an [`Env`](env.go): the program's streams,

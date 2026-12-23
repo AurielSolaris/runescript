@@ -34,6 +34,8 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 						args[i] = jsonNull
 					case fileReaderType.Name:
 						args[i] = &fileReader{path: "closed"}
+					case "http.Response":
+						args[i] = &httpResponse{}
 					case "string.Builder":
 						args[i] = new(strings.Builder)
 					case "string.Replacer":
@@ -88,6 +90,8 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 					_, ok = out.(*jsonValue)
 				case fileReaderType.Name:
 					_, ok = out.(*fileReader)
+				case "http.Response":
+					_, ok = out.(*httpResponse)
 				case "string.Builder":
 					_, ok = out.(*strings.Builder)
 				case "string.Replacer":

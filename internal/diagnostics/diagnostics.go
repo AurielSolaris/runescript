@@ -105,6 +105,7 @@ const (
 	TargetNeedsJS      Code = "TARGET-002"
 	TargetNeedsNative  Code = "TARGET-003"
 	TargetNeedsLiteral Code = "TARGET-004"
+	TargetNeedsGoVM    Code = "TARGET-005"
 
 	// Templates (rune:dom).
 	TmplPlacement       Code = "TMPL-001" // a template that does not end a function returning Element

@@ -2,7 +2,7 @@
 section: "Guide"
 title: "Sets with Set<T>"
 summary: "Membership, iteration, and duplicate errors."
-order: 43
+order: 45
 source: "docs/guide/sets.md"
 description: "Sets with Set<T> — Membership, iteration, and duplicate errors."
 ---

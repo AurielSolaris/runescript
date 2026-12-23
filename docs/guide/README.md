@@ -54,6 +54,8 @@ The following chapters use their planned chapter numbers.
 46. [Component styling](46-styling.md) covers scoped CSS, dynamic classes, custom properties and SCSS.
 47. [Web CLI and bundle reports](47-web-cli.md) covers project creation, analysis and preview.
 48. [HMR, RuneScript DevTools and browser tests](48-browser-tools.md) covers live updates, inspection and smoke tests.
+49. [HTTP requests with `std:http`](49-std-http.md) covers requests, headers, and text and binary responses.
+50. [Cryptography with `std:crypto`](50-std-crypto.md) covers random bytes, hashes, HMAC, and authenticated encryption.
 
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 

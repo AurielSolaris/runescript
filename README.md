@@ -94,6 +94,9 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
   [JSON](docs/guide/21-json.md) ·
   [CSV, matrices, and versions](docs/guide/22-csv-matrix-semver.md) ·
   [Time](docs/guide/27-std-time.md)
+- **HTTP and cryptography.** The Go VM provides an HTTP client, random bytes,
+  SHA-2, HMAC-SHA-256, and AES-GCM through Go's standard library.
+  [HTTP](docs/guide/49-std-http.md) · [Cryptography](docs/guide/50-std-crypto.md)
 
 ### Build targets and graphics
 
@@ -776,6 +779,8 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [Files, input, and output: std:io, std:process, std:fs, std:path](docs/guide/20-files-and-input.md)
 - [JSON: std:json](docs/guide/21-json.md)
 - [CSV, matrices, and versions: std:csv, std:matrix, std:semver](docs/guide/22-csv-matrix-semver.md)
+- [HTTP requests with `std:http`](docs/guide/49-std-http.md)
+- [Cryptography with `std:crypto`](docs/guide/50-std-crypto.md)
 - [Editors: VS Code, Vim, Neovim, Emacs, and runescript lsp](docs/guide/23-editors.md)
 - [Compiling to JavaScript](docs/guide/11-javascript.md)
 - [Web pages and DOM API](docs/guide/15-web-pages.md)

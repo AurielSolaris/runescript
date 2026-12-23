@@ -2,7 +2,7 @@
 section: "Project"
 title: "Roadmap"
 summary: "Milestones and implementation status."
-order: 44
+order: 46
 source: "docs/ROADMAP.md"
 description: "Roadmap — Milestones and implementation status."
 ---

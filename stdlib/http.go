@@ -1,0 +1,79 @@
+package stdlib
+
+import (
+	"bytes"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/AurielSolaris/runescript/internal/types"
+)
+
+const httpBodyLimit = 16 * 1024 * 1024
+
+var httpClient = &http.Client{Timeout: 30 * time.Second}
+
+type httpResponse struct {
+	status int64
+	header http.Header
+	body   []byte
+}
+
+func init() {
+	s := types.StringT
+	data, stringsArray := types.NewArray(types.Uint8), types.NewArray(s)
+	headers := types.NewArray(stringsArray)
+	response := types.NewOpaque("http.Response")
+	p := &Package{Path: "http", Qualifier: "http", GoVMOnly: true, Types: map[string]*types.Type{"Response": response}}
+	p.add(
+		fn("get", response, func(a []any) any {
+			return sendHTTPRequest(http.MethodGet, str(a[0]), nil, nil)
+		}, s),
+		fn("request", response, func(a []any) any {
+			return sendHTTPRequest(str(a[0]), str(a[1]), a[2].([][]string), strings.NewReader(str(a[3])))
+		}, s, s, headers, s),
+		fn("request", response, func(a []any) any {
+			return sendHTTPRequest(str(a[0]), str(a[1]), a[2].([][]string), bytes.NewReader(a[3].([]byte)))
+		}, s, s, headers, data),
+		fn("status", types.Int, func(a []any) any { return a[0].(*httpResponse).status }, response),
+		fn("header", s, func(a []any) any { return a[0].(*httpResponse).header.Get(str(a[1])) }, response, s),
+		fn("headerValues", stringsArray, func(a []any) any {
+			return a[0].(*httpResponse).header.Values(str(a[1]))
+		}, response, s),
+		fn("body", data, func(a []any) any { return a[0].(*httpResponse).body }, response),
+		fn("text", s, func(a []any) any { return decodeUTF8(a[0].(*httpResponse).body) }, response),
+	)
+	p.Overloads["request"][1].JSName = "requestBytes"
+	register(p)
+}
+
+func sendHTTPRequest(method, url string, headers [][]string, body io.Reader) *httpResponse {
+	req, err := http.NewRequest(method, url, body)
+	if err != nil {
+		argFault("invalid request: %s", err)
+	}
+	if req.URL.Hostname() == "" || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
+		argFault("expected an absolute HTTP or HTTPS URL")
+	}
+	for _, pair := range headers {
+		if len(pair) != 2 {
+			argFault("each header must have a name and a value")
+		}
+		req.Header.Add(pair[0], pair[1])
+	}
+
+	res, err := httpClient.Do(req)
+	if err != nil {
+		panic(Fault{Type: "Error", Message: err.Error()})
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, httpBodyLimit+1))
+	if err != nil {
+		panic(Fault{Type: "Error", Message: "cannot read response body: " + err.Error()})
+	}
+	if len(data) > httpBodyLimit {
+		rangeFault("response body exceeds %d bytes", httpBodyLimit)
+	}
+	return &httpResponse{status: int64(res.StatusCode), header: res.Header, body: data}
+}
