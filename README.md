@@ -355,6 +355,28 @@ Run `python3 bench/dispatch/compare.py` to reproduce these measurements.
 The [BFS benchmark](bench/bfs/README.md) compares RuneScript's JavaScript and
 x86-64 NASM targets with Python and TypeScript on the same maze.
 
+### HTTP and cryptography
+
+Median microseconds per operation on Linux x86-64 with an Intel Core Ultra 7
+155H, Python 3.14.10, and Node.js 26.15.0. Each runtime verified the expected
+results across 12 measured batches per workload. HTTP used persistent
+connections over loopback. Timing began after process startup and fixture setup.
+
+| Workload | RuneScript VM | Register VM | Python | TypeScript / Node.js |
+|---|---:|---:|---:|---:|
+| HTTP GET text, 1 KiB | 103.00 | 99.17 | 81.14 | 95.20 |
+| HTTP GET text, 64 KiB | 267.20 | 276.94 | 106.38 | 136.38 |
+| HTTP GET bytes, 64 KiB | 766.13 | 726.53 | 94.16 | 133.11 |
+| HTTP POST bytes, 1 KiB | 139.87 | 135.53 | 103.98 | 112.87 |
+| Random bytes, 32 B | 1.18 | 1.06 | 0.19 | 1.13 |
+| SHA-256, 64 KiB | 139.21 | 151.92 | 37.83 | 41.39 |
+| HMAC-SHA-256, 1 KiB | 5.14 | 5.14 | 2.34 | 3.15 |
+| AES-GCM seal, 1 KiB | 11.38 | 11.51 | 1.16 | 6.13 |
+
+A 64 KiB GET took about 2.9× as long through `http.body()` as through
+`http.text()` on the default VM. The binary path materializes the response
+as an `Array<uint8>`. See the [full results and reproduction steps](bench/host-stdlib/README.md).
+
 ### LeetCode examples across three languages
 
 The [LeetCode benchmark](examples/leetcode/README.md) compares eight examples
