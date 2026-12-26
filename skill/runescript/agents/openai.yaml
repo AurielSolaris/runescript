@@ -1,0 +1,4 @@
+interface:
+  display_name: "RuneScript"
+  short_description: "Author and verify RuneScript across targets"
+  default_prompt: "Use $runescript to implement and verify this RuneScript change."

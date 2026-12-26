@@ -1,0 +1,47 @@
+# Standard library and host boundaries
+
+Import a library with `use "std:<package>";` and call its qualifier, such as `string.fields(line)`. The standard library function names are RuneScript names, generally camelCase. They are not interchangeable with JavaScript methods or the Go standard library. To use a standard-library call as a callback, wrap it in a lambda.
+
+## Choose an API by data representation
+
+| Need | Use | Check before using |
+| --- | --- | --- |
+| Text processing | `std:string` | Determine whether an API measures UTF-8 bytes or Unicode scalars. `string.len` reports bytes and `string.runeCount` reports scalars. Slicing/decoding must respect encoding boundaries. For binary data use bytes. |
+| Diagnostic or normal text output | `trace(...)`, `io.print`, `io.error` | `trace` prints supported values separated by spaces with a newline. `io.print` takes text without adding a newline. Reserve standard error for CLI failures when output will be parsed. |
+| Binary streams | `std:io`, `Array<uint8>` | `io.stream.read(limit)` or `read(reader, limit)` may return short chunks. An empty chunk marks EOF. Open a reader with `io.stream.open(path)`, close it on every path, and write bytes with `io.stream.write(bytes)`. |
+| Comparing binary chunks | `io.stream.commonPrefix(a, startA, b, startB, length)`, `io.stream.countByte(a, start, length, byte)` when present in the checkout | Zero-based ranges must fit both inputs. The first result is a matched length, and the second is a count. The bulk path can use packed operations without per-byte RuneScript calls. See `examples/r-utils/r-cmp.rsc` for partial chunks, line counts, and EOF handling. |
+| CLI environment | `std:process`, `std:io` | `process.args()` contains values after the source argument. Use fixtures for stdin, argv, output, error output, and nonzero exit codes. |
+| Files and paths | `std:fs`, `std:path` | Select bytes or decoded text intentionally. Use path helpers instead of concatenating separators. Filesystem availability depends on host services and backend coverage. |
+| JSON | `std:json` | Convert `json.Value` with `json.get`, `json.at`, `json.items` and checked `json.as*` calls. Use `json.has` for optional members. Copy validated fields into typed structs. Integer readers care about the original JSON number form. |
+| CSV, matrix, version | `std:csv`, `std:matrix`, `std:semver` | Use shaped arrays such as `Array<Array<string>>` for CSV and `Array<Array<float64>>` for matrix work. Use the SemVer API for ordering and ranges. |
+| Timing and math | `std:time`, `std:math` | Use typed numeric signatures. `time.nowNanoSec()` provides an `int64` timestamp for interval measurement. `time.sleep` blocks and is unsuitable for browser main-thread timers. |
+| HTML, Markdown, URLs | `std:html`, `std:markdown`, `std:url` | Use escape helpers outside templates, and use an explicitly supported HTML result at the rendering boundary. JavaScript Markdown support may require source literals for compile-time rendering. |
+| HTTP and cryptography | `std:http`, `std:crypto` | Confirm target support. The synchronous HTTP client is Go-backed. Use registered crypto APIs for supported operations. Native crypto may require the system OpenSSL development package. |
+| Linux-specific OS tools | `rune.unix` | This is a Go/Linux host module used by r-utils. A successful VM run does not imply native coverage for OS values, archive codecs, or filesystem calls. |
+
+## Binary stream pattern
+
+```rsc
+package main;
+use "std:io";
+
+protected int main() {
+    while (true) {
+        Array<uint8> chunk = io.stream.read(4096);
+        if (chunk.length == 0) {
+            return 0;
+        }
+        io.stream.write(chunk);
+    }
+    return 0;
+}
+```
+
+The final return satisfies the checker, which does not treat the loop itself as proof of termination. Test the program with invalid UTF-8, zero bytes, and more than one chunk when preserving exact bytes is required.
+
+## Locate a signature or availability
+
+- Start at [stdlib index](../../../stdlib/README.md) and the specific registration in `stdlib/*.go`. Inspect the parameter types and result type. Go implementation function names may differ from the exported RuneScript API name.
+- For filesystem, process, stream and path details use [files and input](../../../docs/guide/20-files-and-input.md). For text methods use [std:string](../../../docs/guide/10-std-string.md). For data handling see [JSON](../../../docs/guide/21-json.md) and [CSV, matrices and versions](../../../docs/guide/22-csv-matrix-semver.md). For content APIs see [Markdown and URLs](../../../docs/guide/44-markdown-url.md).
+- For JavaScript check `internal/jsgen/runtime.js` and the library call handling in `internal/jsgen/expr.go`. Node's CLI adapter supplies host capabilities. A browser module executed through `run(options)` may require explicit file or binary-output adapters. For native, `internal/asmgen/abi/abi.go` lists mapped host calls, with some built-ins handled directly in the emitters. Build the actual usage to check reachability and target limitations.
+- Keep imports distinct. `use "rune:dom";` is browser functionality, `use "rune.gfx";` is graphics, and `extern "rune:fs" ...;` is JavaScript host interop. When `std:fs` covers the use case, it avoids an unnecessary extern boundary.
