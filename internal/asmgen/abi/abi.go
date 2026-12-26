@@ -8,6 +8,7 @@ import (
 
 const HostMarker = "; RuneScript requires native_runtime.c\n"
 const GraphicsMarker = "; RuneScript requires system raylib\n"
+const MatrixMarker = "; RuneScript requires native matrix support\n"
 const CryptoMarker = "; RuneScript requires system libcrypto\n"
 
 // Keep these IDs in sync with the native runtime's operation enum.
@@ -109,6 +110,20 @@ const (
 	HostCryptoOpen
 	HostStreamCommonPrefix
 	HostStreamCountByte
+	HostMatrixZeros
+	HostMatrixIdentity
+	HostMatrixRows
+	HostMatrixCols
+	HostMatrixAdd
+	HostMatrixSub
+	HostMatrixScale
+	HostMatrixMul
+	HostMatrixMulVec
+	HostMatrixTranspose
+	HostMatrixDet
+	HostMatrixInverse
+	HostMatrixSolve
+	HostMatrixFormat
 )
 
 func UsesGraphics(op int) bool {
@@ -119,8 +134,26 @@ func UsesCrypto(op int) bool {
 	return op >= HostCryptoRandomBytes && op <= HostCryptoOpen
 }
 
+func UsesMatrix(op int) bool {
+	return op >= HostMatrixZeros && op <= HostMatrixFormat
+}
+
 var HostFunctions = map[string]int{
-	"time.now": HostTimeNow, "time.nowNanoSec": HostTimeNano, "time.nowMilliSec": HostTimeMilli,
+	"matrix.zeros":     HostMatrixZeros,
+	"matrix.identity":  HostMatrixIdentity,
+	"matrix.rows":      HostMatrixRows,
+	"matrix.cols":      HostMatrixCols,
+	"matrix.add":       HostMatrixAdd,
+	"matrix.sub":       HostMatrixSub,
+	"matrix.scale":     HostMatrixScale,
+	"matrix.mul":       HostMatrixMul,
+	"matrix.mulVec":    HostMatrixMulVec,
+	"matrix.transpose": HostMatrixTranspose,
+	"matrix.det":       HostMatrixDet,
+	"matrix.inverse":   HostMatrixInverse,
+	"matrix.solve":     HostMatrixSolve,
+	"matrix.format":    HostMatrixFormat,
+	"time.now":         HostTimeNow, "time.nowNanoSec": HostTimeNano, "time.nowMilliSec": HostTimeMilli,
 	"time.sleep": HostTimeSleep, "time.last": HostTimeLast,
 	"process.args": HostArgs, "string.hasPrefix": HostPrefix, "io.error": HostError,
 	"io.streamOpen": HostOpen, "io.streamReadInput": HostReadInput, "io.streamReadFile": HostReadFile,

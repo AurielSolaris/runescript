@@ -146,9 +146,11 @@ protected int main() {
 `det`, `inverse`, and `solve` use Gaussian elimination with partial
 pivoting. A singular matrix (one with no inverse) gives a determinant of
 `0`, and `inverse` and `solve` throw an `Error`. Like all floating-point
-work, results can be off in the last digits: `0.1 + 0.2` is
-`0.30000000000000004`. They are off in exactly the same way on both
-targets, because both run the same sequence of operations.
+work, results can be off in the last digits. The determinant tracks powers
+of two separately during elimination, so a running product of pivots can
+exceed the binary64 range and still give a finite result when later pivots
+bring it back into range. The final determinant can still overflow or
+underflow, and ill-conditioned systems can lose precision.
 
 Size mistakes throw an `ArgumentError` that names the sizes:
 
@@ -158,6 +160,22 @@ matrix.mul: cannot multiply a 1x2 matrix by a 1x2 matrix: the first has 2 column
 
 `matrix` is still a reserved word: you can't name a variable `matrix`.
 It can only qualify a call, as in `matrix.mul(a, b)`.
+
+### Native builds and CUDA
+
+`std:matrix` is available in the VM, JavaScript, and Linux native executables
+on x86 and x86-64. Matrix multiplication uses binary64 and adds the products
+in increasing inner-index order, rounding each multiply and add separately.
+
+To enable CUDA for large matrix products in a Linux x86-64 executable, run
+`runescript build --target native --cuda -o matrix-demo matrix-demo.rsc`.
+
+CUDA is off by default. An enabled executable loads the NVIDIA driver at
+runtime. The build needs only the usual native toolchain. It uses the CPU
+for small products and falls back to the CPU if the driver or GPU is
+unavailable or a GPU operation fails. The CUDA kernel uses the same
+binary64 accumulation order as the CPU. `mulVec`, `det`, `inverse`, and
+`solve` run on the CPU.
 
 ## Versions: `std:semver`
 

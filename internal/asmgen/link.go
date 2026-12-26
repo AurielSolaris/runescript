@@ -39,6 +39,11 @@ func extract(dir string, files fs.FS) error {
 
 // Link assembles and links the selected Linux ELF ABI.
 func Link(asm []byte, output string) error {
+	return LinkWithCUDA(asm, output, false)
+}
+
+// LinkWithCUDA optionally includes the dynamically loaded CUDA matrix backend.
+func LinkWithCUDA(asm []byte, output string, cuda bool) error {
 	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "386") {
 		return fmt.Errorf("native linking requires Linux x86 or x86-64; use --target asm to emit NASM source")
 	}
@@ -54,8 +59,12 @@ func Link(asm []byte, output string) error {
 	body := bytes.TrimPrefix(asm, []byte(abi.HostMarker))
 	body, graphics := bytes.CutPrefix(body, []byte(abi.GraphicsMarker))
 	body, crypto := bytes.CutPrefix(body, []byte(abi.CryptoMarker))
+	body, matrix := bytes.CutPrefix(body, []byte(abi.MatrixMarker))
 	if bytes.HasPrefix(body, []byte(x86.Header)) {
 		profile, format = X86, "elf32"
+	}
+	if cuda && format != "elf64" {
+		return fmt.Errorf("CUDA requires a Linux x86-64 target")
 	}
 	flags, err := libc.FlagsWithSIMD(profile, simd)
 	if err != nil {
@@ -96,6 +105,12 @@ func Link(asm []byte, output string) error {
 	}
 	if crypto {
 		args = append(args, "-DRS_USE_LIBCRYPTO", "-lcrypto")
+	}
+	if matrix {
+		args = append(args, "-DRS_USE_MATRIX", "-lm")
+		if cuda {
+			args = append(args, "-DRS_USE_MATRIX_CUDA", "-ldl")
+		}
 	}
 	if err := runTool("cc", args...); err != nil {
 		if crypto {

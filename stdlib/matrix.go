@@ -95,9 +95,14 @@ func mSquare(m [][]float64) int {
 }
 
 func mZeros(rows, cols int) [][]float64 {
+	if rows > 0 && cols > int(^uint(0)>>1)/8/rows {
+		rangeFault("the matrix is too large")
+	}
 	out := make([][]float64, rows)
+	data := make([]float64, rows*cols)
 	for i := range out {
-		out[i] = make([]float64, cols)
+		start, end := i*cols, (i+1)*cols
+		out[i] = data[start:end:end]
 	}
 	return out
 }
@@ -111,9 +116,13 @@ func mIdentity(n int) [][]float64 {
 }
 
 func mCopy(m [][]float64) [][]float64 {
-	out := make([][]float64, len(m))
+	cols := 0
+	if len(m) != 0 {
+		cols = len(m[0])
+	}
+	out := mZeros(len(m), cols)
 	for i, row := range m {
-		out[i] = append([]float64{}, row...)
+		copy(out[i], row)
 	}
 	return out
 }
@@ -159,13 +168,21 @@ func mMul(a, b [][]float64) [][]float64 {
 		argFault("cannot multiply a %dx%d matrix by a %dx%d matrix: the first has %s, the second %s", ar, ac, br, bc, mCount(ac, "column"), mCount(br, "row"))
 	}
 	out := mZeros(ar, bc)
-	for i := 0; i < ar; i++ {
-		for j := 0; j < bc; j++ {
-			s := 0.0
-			for k := 0; k < ac; k++ {
-				s += float64(a[i][k] * b[k][j])
+	if bc == 0 {
+		return out
+	}
+	// Block the inner dimension so groups of B rows are reused across A
+	// rows. Each output still accumulates products in increasing k order.
+	const block = 32
+	for base := 0; base < ac; base += block {
+		end := min(base+block, ac)
+		for i, row := range out {
+			for k := base; k < end; k++ {
+				x := a[i][k]
+				for j, y := range b[k] {
+					row[j] += float64(x * y)
+				}
 			}
-			out[i][j] = s
 		}
 	}
 	return out
@@ -214,6 +231,7 @@ func mDet(m [][]float64) float64 {
 	n := mSquare(m)
 	a := mCopy(m)
 	det := 1.0
+	var exponent int64
 	for k := 0; k < n; k++ {
 		p := mPivot(a, k)
 		if a[p][k] == 0 {
@@ -223,7 +241,12 @@ func mDet(m [][]float64) float64 {
 			a[p], a[k] = a[k], a[p]
 			det = -det
 		}
-		det *= a[k][k]
+		// Keep the mantissa near one so large and small pivots can
+		// cancel in the exponent before the final rounding.
+		fraction, e := math.Frexp(a[k][k])
+		var adjustment int
+		det, adjustment = math.Frexp(det * fraction)
+		exponent += int64(e + adjustment)
 		for i := k + 1; i < n; i++ {
 			f := a[i][k] / a[k][k]
 			for j := k + 1; j < n; j++ {
@@ -231,7 +254,7 @@ func mDet(m [][]float64) float64 {
 			}
 		}
 	}
-	return det
+	return math.Ldexp(det, int(max(-1075, min(1025, exponent))))
 }
 
 func singular() {

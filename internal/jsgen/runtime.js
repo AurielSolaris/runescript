@@ -3771,11 +3771,16 @@ function createRuntime() {
     const [ar, ac] = mShape(a), [br, bc] = mShape(b);
     if (ac !== br) mFault(`cannot multiply a ${ar}x${ac} matrix by a ${br}x${bc} matrix: the first has ${mCount(ac, "column")}, the second ${mCount(br, "row")}`);
     const out = mZeros(ar, bc);
-    for (let i = 0; i < ar; i++) {
-      for (let j = 0; j < bc; j++) {
-        let s = 0;
-        for (let k = 0; k < ac; k++) s += a[i][k] * b[k][j];
-        out[i][j] = s;
+    if (bc === 0) return out;
+    const block = 32;
+    for (let base = 0; base < ac; base += block) {
+      const end = Math.min(base + block, ac);
+      for (let i = 0; i < ar; i++) {
+        const row = out[i], left = a[i];
+        for (let k = base; k < end; k++) {
+          const x = left[k], right = b[k];
+          for (let j = 0; j < bc; j++) row[j] += x * right[j];
+        }
       }
     }
     return out;
@@ -3813,7 +3818,7 @@ function createRuntime() {
   }
   function mDet(m) {
     const n = mSquare(m), a = mCopy(m);
-    let det = 1;
+    let det = 1, exponent = 0;
     for (let k = 0; k < n; k++) {
       const p = mPivot(a, k);
       if (a[p][k] === 0) return 0;
@@ -3821,13 +3826,16 @@ function createRuntime() {
         mSwap(a, p, k);
         det = -det;
       }
-      det *= a[k][k];
+      const [fraction, e] = frexp(a[k][k]);
+      let adjustment;
+      [det, adjustment] = frexp(det * fraction);
+      exponent += e + adjustment;
       for (let i = k + 1; i < n; i++) {
         const f = a[i][k] / a[k][k];
         for (let j = k + 1; j < n; j++) a[i][j] -= f * a[k][j];
       }
     }
-    return det;
+    return ldexp(det, exponent);
   }
   const mSingular = () => {
     throw new Fault("Error", "the matrix is singular");
