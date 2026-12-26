@@ -32,6 +32,7 @@ func cmdRun(fs *flag.FlagSet, args []string, w io.Writer) error {
 	warmup := fs.Int("warmup", 2, "warm-up runs per implementation (not measured)")
 	runs := fs.Int("runs", 10, "measured runs per implementation")
 	implFlag := fs.String("impl", "", "comma-separated implementations to run (default: all)")
+	x86 := fs.Bool("x86", false, "include x32 and SIMD in the default implementation list")
 	seed := fs.Int64("seed", 0, "seed for the run order (0: from the clock)")
 	outDir := fs.String("out", "", "directory for the CSV and Markdown results (default bench/results)")
 	benches, _, err := loadSelected(fs, args, "runtime")
@@ -85,8 +86,10 @@ func cmdRun(fs *flag.FlagSet, args []string, w io.Writer) error {
 		} else {
 			programs = tc.prepare(b)
 		}
-		if len(wanted) == 0 || wanted["rs-asm"] {
-			programs = append(programs, tc.prepareASM(b))
+		for _, impl := range nativeImplementations {
+			if wanted[impl.name] || (len(wanted) == 0 && (*x86 || impl.name == "rs-asm")) {
+				programs = append(programs, tc.prepareNative(b, impl))
+			}
 		}
 		for _, p := range programs {
 			if len(wanted) > 0 && !wanted[p.Impl] {
@@ -96,7 +99,7 @@ func cmdRun(fs *flag.FlagSet, args []string, w io.Writer) error {
 			if p.Skip != "" {
 				fmt.Fprintf(os.Stderr, "  %s skipped: %s\n", p.Impl, p.Skip)
 			}
-			if p.Impl == "rs-asm" && p.Skip == "" && p.Err == nil && len(wanted) > 0 && !wanted["rs-vm"] {
+			if strings.HasPrefix(p.Impl, "rs-asm") && p.Skip == "" && p.Err == nil && len(wanted) > 0 && !wanted["rs-vm"] {
 				if _, known := b.Expected(sz, p.Impl); !known {
 					vm := programs[0]
 					s, err := measure(append(vm.Argv, b.Sizes[sz]), vm.Dir)
@@ -265,8 +268,10 @@ func runtimeVersion(tc *Toolchain, impl string) string {
 	if impl == "rs-vm" {
 		return tc.RSVersion + " (" + runtime.Version() + ")"
 	}
-	if impl == "rs-asm" {
-		return "Linux x86-64 (glibc)"
+	for _, native := range nativeImplementations {
+		if native.name == impl {
+			return "Linux " + native.arch + " (glibc)"
+		}
 	}
 	return "node " + tc.NodeVersion
 }
@@ -315,8 +320,8 @@ func runtimeMarkdown(tc *Toolchain, jobs []*job, size string, warmup, runs int, 
 	sb.WriteString("Times are median wall-clock milliseconds per process, startup included. *Net* subtracts the same implementation's empty-program median. ")
 	sb.WriteString("R = TS net / RS-JS net (above 1: RuneScript's JavaScript was faster). S = RS-VM net / RS-JS net (interpreter slowdown).\n\n")
 
-	impls := []string{"rs-vm", "rs-js", "ts", "ts-checked", "rs-asm"}
-	sb.WriteString("| Benchmark | RS-VM | RS-JS | TS | TS-checked | RS-ASM | R | S | Correct |\n|---|---:|---:|---:|---:|---:|---:|---:|---|\n")
+	impls := []string{"rs-vm", "rs-js", "rs-asm", "rs-asm-x32", "rs-asm-simd", "rs-asm-x32-simd", "ts", "ts-checked"}
+	sb.WriteString("| Benchmark | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (SIMD) | ASM x32 (SIMD) | TS | TS-checked | R | S | Correct |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|\n")
 	base := baselines(jobs)
 	byBench := map[*Bench]map[string]*job{}
 	var order []*Bench

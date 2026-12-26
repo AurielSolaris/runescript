@@ -47,9 +47,9 @@ protected int main() {
     Variant variant = new Variant();
     // Verify the same work is performed in each batch and keep it observable.
     int64 expected = (int64) count * ((int64) count + 3) / 2;
-    int64 total;
-    int64 start;
-    int64 elapsed;
+    int64 total = 0;
+    int64 start = 0;
+    int64 elapsed = 0;
     for (int batch = 0; batch < warmups + samples; batch++) {
         // Rotate which case runs first.
         for (int offset = 0; offset < 3; offset++) {

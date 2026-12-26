@@ -10,6 +10,8 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "bench" / "tools"))
+from native_lanes import native_lanes
 
 
 def run(command):
@@ -45,18 +47,27 @@ def main():
         tmp = pathlib.Path(tmp)
         rs = tmp / "runescript"
         subprocess.run(["go", "build", "-o", str(rs), "./cmd/runescript"], cwd=ROOT, check=True)
-        print("| Example | RuneScript VM (ms) | Python (ms) | TypeScript/Node (ms) | Output |")
-        print("|---|---:|---:|---:|---|")
+        print("| Example | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) | Python | TypeScript/Node | Output |")
+        print("|---|" + "---:|" * 8 + "---|")
         for source in sorted(HERE.glob("*.rsc")):
             name = source.stem
             js = tmp / (name + ".js")
             subprocess.run([str(compiler), "--target", "ES5", "--noImplicitAny", "--module", "commonjs", "--out", str(js), str(HERE / (name + ".ts"))], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-            commands = [[str(rs), "run", "--color=never", str(source)],
-                        [sys.executable, str(HERE / (name + ".py"))], ["node", str(js)]]
-            outputs = [normalized(run(cmd)) for cmd in commands]
-            status = "match" if outputs[0] == outputs[1] == outputs[2] else "DIFFERENT INPUTS/OUTPUTS"
+            rune_js = tmp / (name + ".mjs")
+            run([rs, "build", "--target", "js", "-o", rune_js, source])
+            native_dir = tmp / name
+            native_dir.mkdir()
+            native = native_lanes(rs, source, native_dir, cwd=ROOT, allow_unsupported=True)
+            commands = [[rs, "run", "--color=never", source], ["node", rune_js], *native.values(),
+                        [sys.executable, HERE / (name + ".py")], ["node", js]]
+            outputs = [normalized(run(cmd)) for cmd in commands if cmd is not None]
+            if any(out != outputs[0] for out in outputs):
+                raise RuntimeError(f"{name} produced different output")
             times = []
             for command in commands:
+                if command is None:
+                    times.append("—")
+                    continue
                 for _ in range(args.warmup):
                     run(command)
                 samples = []
@@ -64,8 +75,8 @@ def main():
                     start = time.perf_counter_ns()
                     run(command)
                     samples.append((time.perf_counter_ns() - start) / 1e6)
-                times.append(statistics.median(samples))
-            print("| {} | {:.3f} | {:.3f} | {:.3f} | {} |".format(name, *times, status), flush=True)
+                times.append(f"{statistics.median(samples):.3f}")
+            print("| " + " | ".join([name, *times, "match"]) + " |", flush=True)
 
 
 if __name__ == "__main__":

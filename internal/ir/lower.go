@@ -606,7 +606,7 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 		for _, binding := range e.Bindings {
 			inputs = append(inputs, l.value(binding.Value))
 		}
-		return &InlineAsm{Arch: inlineasm.X86_64, T: l.info.Types[e], Inputs: inputs, Code: l.info.InlineAsm[e], Site: e.Arch.Span}
+		return &InlineAsm{Arch: inlineasm.ParseArchitecture(e.Arch.Name), T: l.info.Types[e], Inputs: inputs, Code: l.info.InlineAsm[e], Site: e.Arch.Span}
 	case *ast.CastExpr:
 		return &Convert{X: requireValue(widen(l.expr(e.X)), e.X.NodeSpan()), To: l.concrete(e, l.info.Types[e]), Site: e.Span}
 	case *ast.ThisExpr:

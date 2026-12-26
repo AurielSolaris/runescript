@@ -157,12 +157,13 @@ go test ./...
 
 ## নেটিভ বিল্ড ও Rune libc
 
-লিনাক্সে ৩২-বিট x86 এবং ৬৪-বিট x86-64 এক্সিকিউটেবল তৈরি করা যায়। ৩২-বিট বিল্ডের জন্য SSE2 এবং ৩২-বিট glibc ডেভেলপমেন্ট ফাইল লাগবে।
+লিনাক্সে ৩২-বিট x86 এবং ৬৪-বিট x86-64 এক্সিকিউটেবল তৈরি করা যায়। ৩২-বিট বিল্ডের জন্য ৩২-বিট glibc ডেভেলপমেন্ট ফাইল লাগবে। `--simd` ফ্ল্যাগ দিয়ে x86-এ SSE2 চালু করা যায়।
 
 ```sh
 runescript build --target native --arch x86 -o rcat32 examples/rcat.rsc
 runescript build --target native --arch x86-64 -o rcat64 examples/rcat.rsc
 runescript build --target asm --arch x86 -o rcat32.asm examples/rcat.rsc
+runescript build --target native --arch x86 --simd -o rcat32-simd examples/rcat.rsc
 ```
 
 মেমরি, অ্যালোকেশন ও সংখ্যা রূপান্তরের বেঞ্চমার্ক চালাতে নিচের কমান্ড ব্যবহার করুন।

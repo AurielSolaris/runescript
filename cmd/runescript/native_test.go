@@ -1,6 +1,7 @@
 package main
 
 import (
+	"debug/elf"
 	"errors"
 	"io"
 	"os"
@@ -465,9 +466,122 @@ func TestAssemblyArchitecture(t *testing.T) {
 			}
 		})
 	}
-	for _, args := range [][]string{{"--target", "asm", "--arch", "x86-64-v5"}, {"--target", "js", "--arch", "x86"}} {
+	for _, args := range [][]string{{"--target", "asm", "--arch", "x86-64-v5"}, {"--target", "js", "--arch", "x86"}, {"--target", "js", "--simd"}} {
 		if code := cli(append(append([]string{"build"}, args...), src), io.Discard, io.Discard); code != exitUsage {
 			t.Fatalf("%v returned %d", args, code)
 		}
+	}
+}
+
+func TestNativeX86SIMD(t *testing.T) {
+	src := write(t, `package p;
+use "std:math";
+protected int main() {
+    float64 one = 1.0;
+    float64 near = 2.2204460492503136e-16;
+    float64 tiny = (float64) "5e-324";
+    float64 nan = (float64) "NaN";
+    float64 negative = -0.0;
+    trace(one + near, one - near, tiny * 0.5, tiny * 1.5, tiny / 2.0);
+    trace(math.sqrt(2.0), (float32) math.sqrt(2.0), math.signbit(negative), math.signbit(nan));
+    trace(one < near, one > near, one == one, tiny <= tiny, nan == nan, nan != nan, isNaN(nan));
+    return 0;
+}`)
+	var want, stderr strings.Builder
+	if code := cli([]string{"run", src}, &want, &stderr); code != 0 {
+		t.Fatalf("VM exit %d: %s", code, &stderr)
+	}
+	for _, mode := range []struct {
+		name string
+		args []string
+	}{
+		{"scalar", nil},
+		{"simd", []string{"--simd"}},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			build := func(target, output string) {
+				t.Helper()
+				args := []string{"build", "--target", target, "--arch", "x86", "-o", output}
+				args = append(args, mode.args...)
+				var stderr strings.Builder
+				if code := cli(append(args, src), io.Discard, &stderr); code != 0 {
+					t.Fatalf("build exit %d: %s", code, &stderr)
+				}
+			}
+			dir := t.TempDir()
+			assembly := filepath.Join(dir, "out.asm")
+			build("asm", assembly)
+			data, err := os.ReadFile(assembly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			simd := mode.name == "simd"
+			if strings.Contains(string(data), "xmm") != simd ||
+				strings.Contains(string(data), "; RuneScript SIMD\n") != simd ||
+				strings.Contains(string(data), "cpu 386\n") == simd {
+				t.Fatalf("assembly feature selection did not match %s", mode.name)
+			}
+			t.Run("execution", func(t *testing.T) {
+				requireNativeExecution(t, "x86")
+				binary := filepath.Join(dir, "native")
+				build("native", binary)
+				image, err := elf.Open(binary)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer image.Close()
+				if image.Class != elf.ELFCLASS32 || image.Machine != elf.EM_386 {
+					t.Fatalf("got %s %s, want i386 ELF32", image.Class, image.Machine)
+				}
+				got, err := exec.Command(binary).CombinedOutput()
+				if err != nil || string(got) != want.String() {
+					t.Fatalf("native: %q (%v)\nVM: %q", got, err, want.String())
+				}
+			})
+		})
+	}
+}
+
+func TestNativeX86CABI(t *testing.T) {
+	requireNativeExecution(t, "x86")
+	src := write(t, `package p;
+protected int main() {
+    int64 left = 4294967296;
+    int64 right = 3;
+    trace(left + right);
+    return 0;
+}`)
+	dir := t.TempDir()
+	asm, obj, exe := filepath.Join(dir, "out.asm"), filepath.Join(dir, "out.o"), filepath.Join(dir, "out")
+	var stderr strings.Builder
+	if code := cli([]string{"build", "--target", "asm", "--arch", "x86", "-o", asm, src}, io.Discard, &stderr); code != 0 {
+		t.Fatalf("emit exit %d: %s", code, &stderr)
+	}
+	c := filepath.Join(dir, "probe.c")
+	if err := os.WriteFile(c, []byte(`#include <stdint.h>
+#include <stdlib.h>
+uint64_t __wrap_rs_integer(const uint64_t *stack, int op, int width, const void *site) {
+    // The saved frame pointer and return address precede the aligned arguments.
+    if (((uintptr_t)__builtin_frame_address(0) + 8) % 16 != 0 ||
+        stack[0] != 3 || stack[1] != UINT64_C(4294967296) ||
+        op != '+' || width != 64 || !site)
+        abort();
+    return UINT64_C(4294967301);
+}
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := exec.Command("nasm", "-f", "elf32", "-o", obj, asm).CombinedOutput(); err != nil {
+		t.Fatalf("assemble: %s (%v)", got, err)
+	}
+	root := filepath.Join("..", "..")
+	flags := []string{"-m32", "-march=i386", "-O2", "-fno-omit-frame-pointer", "-ffp-contract=off",
+		"-fno-strict-aliasing", "-Wl,--wrap=rs_integer", "-I", root, "-o", exe, obj, c,
+		filepath.Join(root, "internal", "asmgen", "target", "native_runtime.c")}
+	if got, err := exec.Command("cc", flags...).CombinedOutput(); err != nil {
+		t.Fatalf("link: %s (%v)", got, err)
+	}
+	if got, err := exec.Command(exe).CombinedOutput(); err != nil || string(got) != "4294967301\n" {
+		t.Fatalf("C ABI probe: %q (%v)", got, err)
 	}
 }

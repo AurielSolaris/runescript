@@ -182,7 +182,23 @@ func (tc *Toolchain) prepareVM(b *Bench) *Program {
 
 // prepareASM builds the same RuneScript source used by the other targets.
 func (tc *Toolchain) prepareASM(b *Bench) *Program {
-	p := &Program{Impl: "rs-asm", Dir: b.Dir}
+	return tc.prepareNative(b, nativeImplementations[0])
+}
+
+type nativeImplementation struct {
+	name, arch, label string
+	simd              bool
+}
+
+var nativeImplementations = []nativeImplementation{
+	{"rs-asm", "x86-64", "ASM x64", false},
+	{"rs-asm-x32", "x86", "ASM x32", false},
+	{"rs-asm-simd", "x86-64", "ASM x64 (with SIMD)", true},
+	{"rs-asm-x32-simd", "x86", "ASM x32 (with SIMD)", true},
+}
+
+func (tc *Toolchain) prepareNative(b *Bench, impl nativeImplementation) *Program {
+	p := &Program{Impl: impl.name, Dir: b.Dir}
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		p.Skip = "requires Linux x86-64"
 		return p
@@ -194,11 +210,16 @@ func (tc *Toolchain) prepareASM(b *Bench) *Program {
 		}
 	}
 	src := filepath.Join(b.Dir, "main.rsc")
-	out := filepath.Join(tc.Work, b.Key()+"-asm")
-	cmd := exec.Command(tc.RuneScript, "build", "--color=never", "--target", "native", "-o", out, src)
+	out := filepath.Join(tc.Work, b.Key()+"-"+impl.name)
+	args := []string{"build", "--color=never", "--target", "native", "--arch", impl.arch, "-o", out}
+	if impl.simd {
+		args = append(args, "--simd")
+	}
+	cmd := exec.Command(tc.RuneScript, append(args, src)...)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		for _, message := range strings.Split(string(output), "\n") {
-			if strings.HasPrefix(message, "runescript: NASM target, function ") {
+			if strings.HasPrefix(message, "runescript: NASM target, function ") ||
+				strings.HasPrefix(message, "runescript: NASM x86, function ") {
 				p.Skip = strings.TrimPrefix(message, "runescript: ")
 				return p
 			}

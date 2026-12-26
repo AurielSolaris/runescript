@@ -78,3 +78,8 @@ measured batches per implementation.
 | hmac-verify | 1,024 | 4.06 | 4.23 | 1.50 | 1.77 | 2.80 |
 | aes-seal | 1,024 | 11.79 | 11.27 | 1.98 | 1.16 | 6.84 |
 | aes-open | 1,024 | 12.58 | 12.06 | 1.82 | 1.44 | 4.70 |
+
+Run `python3 bench/host-stdlib/compare.py --x86` to reproduce the expanded
+README measurements. All native crypto builds need OpenSSL development
+libraries that match their bitness. HTTP remains available in the Go VM,
+and the Node.js column uses the independent TypeScript fixture.

@@ -1,6 +1,8 @@
 #pragma once
 #include <stddef.h>
+#if defined(__SSE2__) && !defined(RUNE_SCALAR_BYTE_KERNELS)
 #include "packed.h"
+#endif
 
 // Inline fixed sizes and copy small dynamic buffers using overlapping
 // first/last chunks within the buffer. As for memcpy, src and dst must
@@ -36,6 +38,7 @@ static inline void *rune_memset(void *dst, int value, size_t n) {
 }
 
 static inline int rune_memcmp(const void *left, const void *right, size_t n) {
+#if defined(__SSE2__) && !defined(RUNE_SCALAR_BYTE_KERNELS)
     if (n > 128 || (n && n < sizeof(rune_pack)))
         return __builtin_memcmp(left, right, n);
     const unsigned char *a = left, *b = right;
@@ -53,9 +56,13 @@ static inline int rune_memcmp(const void *left, const void *right, size_t n) {
         if (a[i] != b[i])
             return a[i] - b[i];
     return 0;
+#else
+    return n ? __builtin_memcmp(left, right, n) : 0;
+#endif
 }
 
 static inline void *rune_memchr(const void *src, int value, size_t n) {
+#if defined(__SSE2__) && !defined(RUNE_SCALAR_BYTE_KERNELS)
     if (n > 128 || (n && n < sizeof(rune_pack)))
         return __builtin_memchr(src, value, n);
     const unsigned char *p = src;
@@ -70,6 +77,9 @@ static inline void *rune_memchr(const void *src, int value, size_t n) {
         if (p[i] == (unsigned char)value)
             return (void *)(p + i);
     return NULL;
+#else
+    return n ? __builtin_memchr(src, value, n) : NULL;
+#endif
 }
 
 // Return the number of equal bytes from the beginning of the two ranges.

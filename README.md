@@ -225,19 +225,22 @@ with NASM and a glibc-targeting C compiler. The default remains x86-64.
 runescript build --target native --arch x86 -o rcat32 examples/rcat.rsc
 runescript build --target native --arch x86-64 -o rcat64 examples/rcat.rsc
 runescript build --target asm --arch x86 -o rcat32.asm examples/rcat.rsc
+runescript build --target native --arch x86 --simd -o rcat32-simd examples/rcat.rsc
 ```
 
 | `--arch` | Output and requirements |
 |---|---|
-| `x86` | ELF32, i686 with SSE2, 32-bit headers and libraries, ELF32 execution support |
+| `x86` | Linux ELF32/System V, i386 instructions with x87 in generated code, 32-bit glibc development files and ELF32 execution support |
 | `x86-64` | Baseline ELF64 |
 | `x86-64-v2`, `x86-64-v3`, `x86-64-v4` | ELF64 with the selected minimum CPU features for the C runtime and Rune libc |
 | `native` | Tune the C runtime for the build CPU |
 
 Choose a profile the destination CPU supports. The 64-bit profiles share
-one NASM emitter. Rune libc uses bounded packed byte comparisons and
-searches, checked decimal parsing and platform I/O. It retains system
-fallbacks for larger buffers. The compiler embeds the runtime sources.
+one NASM emitter. Use `--simd` to enable packed byte kernels and
+autovectorization. With `--arch x86`, the flag also selects i686 with
+SSE2. On x86-64 the selected profile determines the available packed
+instructions, and scalar SSE2 follows the ABI. Rune libc provides checked
+decimal parsing and platform I/O. The compiler embeds the runtime sources.
 See the [native compilation guide](docs/guide/26-native-compilation.md)
 for manual linking and current limitations.
 
@@ -347,93 +350,103 @@ The benchmark rotates direct class calls, virtual calls through a base reference
 and calls through a concrete interface reference. Each lane verifies the same
 checksum over 12 measured batches after two warm-ups.
 
-| Runtime | Direct | Base reference | Interface reference |
-|---|---:|---:|---:|
-| RuneScript VM | 91.715 ms | 110.701 ms | 112.639 ms |
-| RuneScript → JavaScript, Node 26.15.0 | 3.860 ms | 3.950 ms | 3.979 ms |
+| Mode (ms) | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) |
+|---|---:|---:|---:|---:|---:|---:|
+| Direct | 108.220 | 5.968 | 0.504 | 3.915 | 0.447 | 11.113 |
+| Base reference | 138.777 | 6.261 | 0.966 | 4.668 | 0.874 | 11.390 |
+| Interface reference | 141.614 | 6.040 | 1.052 | 4.554 | 0.859 | 11.100 |
 
 Run `python3 bench/dispatch/compare.py` to reproduce these measurements.
-The [BFS benchmark](bench/bfs/README.md) compares RuneScript's JavaScript and
-x86-64 NASM targets with Python and TypeScript on the same maze.
+
+### Breadth-first search
+
+The [maze benchmark](bench/bfs/README.md) verifies the traversal of 98
+cells and the same 30-move path against a Python reference. These figures
+are median milliseconds per batch of 10,000 solves across 12 measured
+batches after two warm-ups.
+
+| Workload (ms) | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) | Python | TypeScript |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| BFS maze | 1365.999 | 105.834 | 65.935 | 248.965 | 60.688 | 323.170 | 217.713 | 16.865 |
 
 ### HTTP and cryptography
 
-Median microseconds per operation on Linux x86-64 with an Intel Core Ultra 7
-155H, Python 3.14.10, and Node.js 26.15.0. Each runtime verified the expected
-results across 12 measured batches per workload. HTTP used persistent
-connections over loopback. Timing began after process startup and fixture setup.
+Median microseconds per operation on the same Linux host, using Python
+3.14.10, Node.js 26.15.0, and the system OpenSSL for NASM builds. HTTP uses
+persistent loopback connections. Each process verifies its checksums and
+times three batches after two warm-ups. The runner rotates process order
+across all participating configurations for each workload.
 
-| Workload | RuneScript VM | Register VM | Python | TypeScript / Node.js |
-|---|---:|---:|---:|---:|
-| HTTP GET text, 1 KiB | 103.00 | 99.17 | 81.14 | 95.20 |
-| HTTP GET text, 64 KiB | 267.20 | 276.94 | 106.38 | 136.38 |
-| HTTP GET bytes, 64 KiB | 766.13 | 726.53 | 94.16 | 133.11 |
-| HTTP POST bytes, 1 KiB | 139.87 | 135.53 | 103.98 | 112.87 |
-| Random bytes, 32 B | 1.18 | 1.06 | 0.19 | 1.13 |
-| SHA-256, 64 KiB | 139.21 | 151.92 | 37.83 | 41.39 |
-| HMAC-SHA-256, 1 KiB | 5.14 | 5.14 | 2.34 | 3.15 |
-| AES-GCM seal, 1 KiB | 11.38 | 11.51 | 1.16 | 6.13 |
+| Workload (µs/op) | Bytes | Ops/batch | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) | Register VM | Python | TypeScript / Node.js |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| HTTP GET text | 1,024 | 800 | 122.07 | — | — | — | — | — | 132.88 | 107.02 | 131.87 |
+| HTTP GET bytes | 1,024 | 800 | 143.00 | — | — | — | — | — | 150.47 | 128.48 | 132.55 |
+| HTTP GET text | 65,536 | 400 | 336.97 | — | — | — | — | — | 318.45 | 136.27 | 180.80 |
+| HTTP GET bytes | 65,536 | 400 | 767.29 | — | — | — | — | — | 790.12 | 102.96 | 146.21 |
+| HTTP POST bytes | 1,024 | 800 | 133.68 | — | — | — | — | — | 130.98 | 95.03 | 112.17 |
+| Random bytes | 32 | 20,000 | 1.00 | — | 0.56 | 1.03 | 0.51 | 0.99 | 1.09 | 0.18 | 1.03 |
+| Random bytes | 4,096 | 4,000 | 32.57 | — | 3.88 | 3.87 | 3.11 | 3.41 | 31.25 | 5.90 | 3.12 |
+| SHA-256 | 1,024 | 8,000 | 3.80 | — | 1.19 | 1.01 | 0.97 | 1.04 | 3.99 | 0.92 | 2.20 |
+| SHA-256 | 65,536 | 400 | 114.07 | — | 35.63 | 40.51 | 40.39 | 34.62 | 119.87 | 34.87 | 38.74 |
+| SHA-512 | 1,024 | 8,000 | 9.21 | — | 3.55 | 8.49 | 3.21 | 8.30 | 8.13 | 2.99 | 5.56 |
+| HMAC-SHA-256 | 1,024 | 6,000 | 5.21 | — | 1.56 | 2.18 | 1.58 | 1.88 | 5.07 | 1.85 | 3.05 |
+| HMAC-SHA-256 verify | 1,024 | 6,000 | 4.08 | — | 1.48 | 1.68 | 1.23 | 1.74 | 4.29 | 1.94 | 3.04 |
+| AES-GCM seal | 1,024 | 6,000 | 12.66 | — | 2.32 | 2.91 | 2.06 | 2.52 | 12.23 | 1.36 | 7.87 |
+| AES-GCM open | 1,024 | 6,000 | 13.19 | — | 1.87 | 2.50 | 1.54 | 2.35 | 13.49 | 1.36 | 4.82 |
 
-A 64 KiB GET took about 2.9× as long through `http.body()` as through
-`http.text()` on the default VM. The binary path materializes the response
-as an `Array<uint8>`. See the [full results and reproduction steps](bench/host-stdlib/README.md).
-
-In a [separate comparison with the NASM backend](bench/host-stdlib/README.md#native-crypto-results),
-native `std:crypto` took 34.33 µs to hash 64 KiB with SHA-256, compared with
-109.81 µs on the default VM. Opening a 1 KiB AES-GCM ciphertext took 1.82 µs
-with NASM and 12.58 µs on the default VM.
+The RuneScript JS target does not expose `std:http` or `std:crypto`.
+The native targets expose `std:crypto`. Run
+`python3 bench/host-stdlib/compare.py --x86` to reproduce the measurements.
+See the [benchmark guide](bench/host-stdlib/README.md) for fixture and API details.
 
 ### LeetCode examples across three languages
 
-The [LeetCode benchmark](examples/leetcode/README.md) compares eight examples
-in the RuneScript VM, Python, and TypeScript compiled to JavaScript for Node.
-The table reports median elapsed time per process, including startup.
-All eight examples produced matching output. See the linked benchmark for
-tool versions, algorithm differences, and reproduction steps.
+The runner checks the output of every available build against the RuneScript
+VM and times ten processes per configuration after two warm-ups. The table
+shows median milliseconds including startup. Dashes mark examples that
+use features the native backend diagnoses as unsupported. The
+[LeetCode benchmark](examples/leetcode/README.md) describes the fixtures.
 
-| Example | RuneScript VM (ms) | Python (ms) | TypeScript/Node (ms) | Output |
-|---|---:|---:|---:|---|
-| add-binary | 9.435 | 16.075 | 36.031 | match |
-| add-numbers | 8.615 | 14.121 | 34.131 | match |
-| contains-duplicate-set | 7.900 | 14.818 | 31.799 | match |
-| contains-duplicate | 8.294 | 14.004 | 30.296 | match |
-| count-valid-selections | 8.797 | 12.115 | 28.366 | match |
-| my-atoi | 8.817 | 15.461 | 36.963 | match |
-| pow | 8.582 | 14.121 | 34.078 | match |
-| three-sum-closest | 8.211 | 13.587 | 30.838 | match |
+| Example | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) | Python | TypeScript/Node | Output |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| add-binary | 7.829 | 40.175 | — | — | — | — | 15.557 | 36.387 | match |
+| add-numbers | 8.457 | 37.750 | — | — | — | — | 15.481 | 35.679 | match |
+| contains-duplicate-set | 9.155 | 36.864 | 0.903 | 0.945 | 0.963 | 0.934 | 14.005 | 35.153 | match |
+| contains-duplicate | 8.289 | 34.831 | 1.078 | 0.938 | 0.920 | 0.847 | 14.085 | 40.279 | match |
+| count-valid-selections | 7.147 | 37.071 | — | — | — | — | 14.048 | 36.041 | match |
+| my-atoi | 8.104 | 37.854 | — | — | — | — | 14.755 | 38.077 | match |
+| pow | 8.485 | 40.034 | 1.040 | 0.937 | 0.963 | 0.842 | 16.957 | 40.951 | match |
+| three-sum-closest | 8.898 | 33.642 | — | — | — | — | 16.946 | 39.681 | match |
 
-<h3>Recursive Fibonacci at n = 24</h3>
+### Recursive Fibonacci at n = 24
 
-<p>All 12 configurations returned <strong>46,368</strong> for <code>fibonacci(24)</code>.
-The function returns immediately for <code>n &lt; 2</code> and makes two recursive calls otherwise.
-RuneScript uses an <code>int64</code> result to accommodate Fibonacci numbers through 47.
-Generated JavaScript represents that result with <code>BigInt</code>.</p>
+All 15 configurations returned **46,368**. RuneScript uses an `int64`
+result, represented by BigInt in generated JavaScript. Each process ran a
+one-second warm-up and a two-second measurement phase. The table covers
+calls to Fibonacci and excludes process startup. A02 below includes
+process startup and uses a 32-bit result.
 
-<table>
-  <thead>
-    <tr><th>Language or target</th><th align="right">Mean per call (ms)</th><th align="right">Timed calls</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>C++</td><td align="right">0.064</td><td align="right">31,330</td></tr>
-    <tr><td>C</td><td align="right">0.069</td><td align="right">28,948</td></tr>
-    <tr><td>Java</td><td align="right">0.169</td><td align="right">11,851</td></tr>
-    <tr><td>JavaScript · Bun</td><td align="right">0.273</td><td align="right">7,332</td></tr>
-    <tr><td>JavaScript · Node</td><td align="right">0.440</td><td align="right">4,544</td></tr>
-    <tr><td><strong>RS-ASM</strong></td><td align="right">0.593</td><td align="right">3,374</td></tr>
-    <tr><td>PHP</td><td align="right">2.233</td><td align="right">896</td></tr>
-    <tr><td><strong>RS-JS · Node</strong></td><td align="right">3.321</td><td align="right">603</td></tr>
-    <tr><td>Python</td><td align="right">4.570</td><td align="right">438</td></tr>
-    <tr><td><strong>RS-JS · Bun</strong></td><td align="right">4.908</td><td align="right">408</td></tr>
-    <tr><td><strong>RS-VM · Register</strong></td><td align="right">52.157</td><td align="right">39</td></tr>
-    <tr><td><strong>RS-VM · Closure</strong></td><td align="right">81.027</td><td align="right">25</td></tr>
-  </tbody>
-</table>
+| Language or target | Mean per call (ms) | Timed calls |
+|---|---:|---:|
+| RuneScript VM | 97.877 | 21 |
+| JS (Node) | 4.061 | 493 |
+| ASM x64 | 0.686 | 2,918 |
+| ASM x32 | 3.026 | 661 |
+| ASM x64 (with SIMD) | 0.608 | 3,291 |
+| ASM x32 (with SIMD) | 6.569 | 305 |
+| RuneScript register VM | 61.528 | 33 |
+| RuneScript JS (Bun) | 6.668 | 300 |
+| C | 0.096 | 20,821 |
+| C++ | 0.092 | 21,639 |
+| Java | 0.229 | 8,720 |
+| JavaScript · Bun | 0.357 | 5,602 |
+| JavaScript · Node | 0.536 | 3,730 |
+| PHP | 2.657 | 753 |
+| Python | 5.046 | 397 |
 
-<p>Each process ran a one-second warmup and a two-second measurement phase on
-Linux x86-64 with an Intel Core Ultra 7 155H. Each timed call completes before the runner checks the budget.</p>
-
-<p>Both this comparison and the A02 small benchmark below use <code>n = 24</code>.
-This table measures the function alone. A02 includes process startup and uses a 32-bit result.</p>
+The videos below use the earlier 12-configuration measurement. See the
+[Fibonacci benchmark](bench/fibonacci/README.md) for the pinned language
+references and reproduction commands.
 
 | All languages · 4,000× slower than real time | RuneScript targets · 500× slower than real time |
 |:---:|:---:|
@@ -445,35 +458,35 @@ See the <a href="bench/fibonacci/README.md">benchmark instructions</a>,
 <a href="bench/fibonacci/main.rsc">RuneScript source</a> and
 <a href="docs/guide/27-std-time.md">timing guide</a>.</p>
 
-<h3>Levenshtein distance</h3>
+### Levenshtein distance
 
-<p>Each implementation computes the edit distance for all 2,556 unique pairs of 72 ASCII words.
-All returned the same sum of <strong>554,324</strong>. The timer covers <code>distances()</code> only.
-File loading, startup, warmup and summation happen outside the measured interval.</p>
+Each implementation computes the edit distance for all 2,556 unique pairs
+of 72 ASCII words. All returned the same sum of **554,324**. Each process
+warms up once and times one call. The timer covers the distance calculation
+and excludes file loading, startup, warm-up, and summation. Each ASM cell
+is the median of three processes. The other cells show one timed process.
 
-<table>
-  <thead>
-    <tr><th>Language or target</th><th align="right">Time (ms)</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>C++</td><td align="right">47.3</td></tr>
-    <tr><td>C</td><td align="right">61.6</td></tr>
-    <tr><td>Java</td><td align="right">120.7</td></tr>
-    <tr><td>JavaScript · Bun</td><td align="right">174.9</td></tr>
-    <tr><td>JavaScript · Node</td><td align="right">327.0</td></tr>
-    <tr><td><strong>RS-ASM</strong></td><td align="right"><strong>357.9</strong></td></tr>
-    <tr><td>PHP</td><td align="right">2,706.4</td></tr>
-    <tr><td><strong>RS-JS · Node</strong></td><td align="right"><strong>4,937.2</strong></td></tr>
-    <tr><td><strong>RS-JS · Bun</strong></td><td align="right"><strong>5,450.5</strong></td></tr>
-    <tr><td>Python</td><td align="right">6,728.5</td></tr>
-    <tr><td><strong>RS-VM · Closure</strong></td><td align="right"><strong>32,368.5</strong></td></tr>
-    <tr><td><strong>RS-VM · Register</strong></td><td align="right"><strong>34,466.1</strong></td></tr>
-  </tbody>
-</table>
+| Language or target | Time (ms) | Timed processes |
+|---|---:|---:|
+| RuneScript VM | 24,783.8 | 1 |
+| JS (Node) | 5,819.1 | 1 |
+| ASM x64 | 724.1 | 3 |
+| ASM x32 | 5,341.3 | 3 |
+| ASM x64 (with SIMD) | 516.6 | 3 |
+| ASM x32 (with SIMD) | 9,439.9 | 3 |
+| RuneScript register VM | 19,960.0 | 1 |
+| RuneScript JS (Bun) | 5,717.5 | 1 |
+| C | 56.7 | 1 |
+| C++ | 46.4 | 1 |
+| Java | 98.8 | 1 |
+| JavaScript · Bun | 129.0 | 1 |
+| JavaScript · Node | 197.7 | 1 |
+| PHP | 2,692.2 | 1 |
+| Python | 6,987.4 | 1 |
 
-<p>Lower times are faster. Each process ran one warmup and one measured call on Linux x86-64
-with an Intel Core Ultra 7 155H. RS-ASM shows the median of three processes.
-The other entries show one measurement each. Register mode can fall back to the closure engine.</p>
+The videos below use the earlier 12-configuration measurement. See the
+[Levenshtein benchmark](bench/levenshtein/README.md) for the word list,
+pinned language references, and reproduction commands.
 
 | All languages · 5× slower than real time | RuneScript targets · real time |
 |:---:|:---:|
@@ -485,47 +498,44 @@ See the <a href="bench/levenshtein/README.md">methodology and reproduction steps
 <a href="bench/levenshtein/main.rsc">RuneScript source</a> and
 <a href="https://benjdd.com/languages3/">original visualization</a>.</p>
 
-<h3>RuneScript and TypeScript</h3>
+### RuneScript and TypeScript
 
-[`bench/`](bench/README.md) compares RuneScript with **TypeScript 1.0 RC**
-(npm `typescript@0.9.7`, installed locally by `npm install` in `bench/`).
-The suite compares the Go CLI (RS-VM), generated JavaScript (RS-JS),
-compiled NASM executables (RS-ASM), and equivalent TypeScript (TS).
-The JavaScript and TypeScript cases run on Node.js. Every benchmark is a self-contained
-directory. Run a category with `go run ./bench/rsbench run`, `size`,
-`compile`, or `diag`, and check correctness with `go run ./bench/rsbench
-verify`.
+The [runtime suite](bench/README.md) compares all six RuneScript modes against
+TypeScript 1.0 RC (npm `typescript@0.9.7`), including its checked variants
+where available. The Linux x86-64 host used an Intel Core Ultra 7
+155H, Go 1.27.5, Node.js 26.15.0, NASM 3.02, and GCC 16.2.1. Both x32 builds
+ran natively through ELF32 compatibility. All 149 available cases passed
+their output checks.
 
-The runtime suite before JS reachability pruning used Linux x86-64 with GNU libc, Go 1.27.4,
-Node.js 26.15.0, and TypeScript 0.9.7.0. Results are medians of five measured
-runs on small inputs after one warm-up per case, with execution order
-randomized using seed 42. All 84 benchmark cases passed their output checks.
-Timings include process startup and exclude compilation. The empty program
-shows startup cost.
+Times are median milliseconds per process on small inputs. One warm-up
+preceded five measured runs per case, with execution order randomized using
+seed 42. Timing includes startup and excludes compilation.
 
-| Workload (ms) | RS-VM | RS-JS | TS | RS-ASM |
-|---|---:|---:|---:|---:|
-| Empty program | 7.3 | 43.6 | 43.3 | 1.1 |
-| Iterative Fibonacci | 297.8 | 147.5 | 51.2 | 11.4 |
-| Recursive Fibonacci (n = 24) | 57.3 | 47.7 | 43.2 | 2.3 |
-| Prime sieve | 150.3 | 70.9 | 51.3 | 7.2 |
-| Binary search | 766.3 | 254.9 | 86.1 | 48.9 |
-| Merge sort | 702.6 | 156.5 | 76.6 | 46.1 |
-| Quicksort | 407.0 | 117.3 | 58.8 | 27.1 |
-| Matrix multiply | 168.6 | 83.8 | 47.3 | 8.7 |
-| Three-body simulation | 1275.4 | 168.4 | 51.4 | 48.5 |
-| Mandelbrot set | 448.7 | 71.2 | 52.7 | 15.5 |
-| Integer addition | 270.9 | 53.8 | 46.8 | 6.2 |
-| Integer division and remainder | 424.1 | 337.8 | 46.8 | 16.7 |
-| Integer multiplication | 294.8 | 152.3 | 51.9 | 12.9 |
-| Loops | 109.2 | 76.5 | 48.3 | 2.6 |
-| Branches | 310.3 | 157.7 | 61.8 | 15.0 |
-| Function calls | 429.6 | 120.1 | 49.3 | 12.0 |
-| Arrays | 191.3 | 102.3 | 54.4 | 9.3 |
-| Structs | 431.7 | 111.4 | 55.0 | 35.5 |
-| Strings | 47.5 | 58.6 | 43.5 | 8.6 |
-| Throw and catch | 120.2 | 87.1 | 108.6 | 17.4 |
-| JSON | 23.9 | 89.6 | 47.2 | 28.3 |
+Run `go run ./bench/rsbench run -x86 -size small -warmup 1 -runs 5 -seed 42` to reproduce the table.
+
+| Workload (ms) | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) | TypeScript | TypeScript checked |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Empty program | 7.93 | 37.18 | 1.14 | 1.10 | 1.05 | 1.22 | 32.95 | — |
+| Iterative Fibonacci | 172.08 | 113.62 | 10.87 | 43.76 | 9.15 | 91.86 | 41.34 | — |
+| Recursive Fibonacci (n = 24) | 39.45 | 41.88 | 1.84 | 5.29 | 1.88 | 10.34 | 38.59 | — |
+| Prime sieve | 109.05 | 64.51 | 4.83 | 16.14 | 4.13 | 24.17 | 47.20 | — |
+| Binary search | 463.21 | 208.51 | 36.27 | 133.22 | 33.95 | 204.55 | 75.11 | — |
+| Merge sort | 495.75 | 148.88 | 19.99 | 106.21 | 20.72 | 142.13 | 64.69 | — |
+| Quicksort | 296.71 | 105.90 | 14.02 | 57.60 | 15.00 | 86.40 | 57.00 | — |
+| Matrix multiply | 108.18 | 74.07 | 4.57 | 53.76 | 5.22 | 49.14 | 47.59 | — |
+| Three-body simulation | 832.05 | 153.50 | 18.86 | 564.67 | 20.38 | 212.75 | 42.41 | — |
+| Mandelbrot set | 387.57 | 62.51 | 14.36 | 465.16 | 13.71 | 129.19 | 49.14 | — |
+| Integer addition | 167.59 | 48.57 | 6.36 | 27.38 | 4.77 | 58.87 | 39.14 | 38.09 |
+| Integer division and remainder | 284.59 | 290.35 | 16.84 | 92.64 | 14.94 | 225.11 | 42.22 | — |
+| Integer multiplication | 174.26 | 130.05 | 12.62 | 52.29 | 12.11 | 126.48 | 44.86 | 47.51 |
+| Loops | 70.22 | 64.08 | 3.12 | 17.51 | 3.28 | 37.81 | 42.65 | — |
+| Branches | 171.29 | 147.66 | 14.29 | 49.01 | 13.66 | 100.77 | 53.91 | — |
+| Function calls | 237.51 | 115.58 | 9.51 | 42.95 | 11.12 | 99.39 | 46.14 | — |
+| Arrays | 126.92 | 103.49 | 6.94 | 29.05 | 6.97 | 53.83 | 53.62 | — |
+| Structs | 395.05 | 98.28 | 43.38 | 89.93 | 36.86 | 126.71 | 46.83 | — |
+| Strings | 49.01 | 49.30 | 43.72 | 47.87 | 39.37 | 46.35 | 44.29 | — |
+| Throw and catch | 88.54 | 91.39 | 15.46 | 27.73 | 19.10 | 27.43 | 93.49 | — |
+| JSON | 25.74 | 77.64 | 15.22 | 11.09 | 17.96 | 12.03 | 40.41 | — |
 
 ### JavaScript output size
 
@@ -574,76 +584,86 @@ See the [benchmark guide](bench/README.md) for the Go benchmark command.
 
 ### rcat vs GNU cat
 
-[`rcat`](examples/rcat.rsc) reimplements core `cat` behavior in RuneScript
-with binary-safe streaming. Run `go run ./bench/rsbench rcat` to reproduce
-the comparison. The runner verifies each output against the original bytes
-before timing either program.
+[`rcat`](examples/rcat.rsc) reimplements core `cat` behavior with binary-safe
+streaming. The runner verifies every output against the input bytes, then
+rotates through the six RuneScript modes, GNU cat 9.12, and the
+[handwritten NASM baseline](examples/rcat.asm). The table shows median
+milliseconds for ten runs, including startup and output capture.
 
-| Workload | RuneScript VM (ms) | GNU cat 9.12 (ms) | Compiled rcat-asm (ms) | Handwritten NASM (ms) |
-|---|---:|---:|---:|---:|
-| 4 KiB cached file | 5.608 | 1.028 | 0.836 | 0.754 |
-| 16 MiB cached file | 679.457 | 4.856 | 9.211 | 7.835 |
-| 4 MiB piped stdin | 263.582 | 2.926 | 5.359 | 3.200 |
+Run `go run ./bench/rsbench rcat-asm -x86 -runs 10` on Linux x86-64 with
+Node.js, a multilib C toolchain, and NASM.
 
-Medians of ten runs on Linux x64, including startup and draining the stdout
-pipe. All executables were built before timing.
-
-Run `go run ./bench/rsbench rcat-asm` to include the native executable
-compiled from `rcat.rsc` and the independent [handwritten NASM baseline](examples/rcat.asm).
-This comparison requires Linux x86-64, NASM, and a GNU libc toolchain.
+| Workload (ms) | Bytes | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) | GNU cat | Handwritten NASM |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Small cached file | 4096 | 8.755 | 40.160 | 1.053 | 1.041 | 0.944 | 1.027 | 1.314 | 0.787 |
+| Large cached file | 16777216 | 140.034 | 548.961 | 19.408 | 19.645 | 16.467 | 21.062 | 5.516 | 9.648 |
+| Piped stdin | 4194304 | 49.716 | 194.110 | 10.218 | 11.572 | 10.244 | 11.394 | 2.905 | 3.237 |
 
 ### r-utils vs installed Linux commands
 
-The [r-utils suite](examples/r-utils/README.md) provides 33 independent
-RuneScript CLI applets for files, text, processes, and archives. Each command
-has its own `.rsc` entry point and `--help`. `r-cat`, `r-cmp`, and `r-head`
-also build as native executables with the RuneScript ASM backend.
+The [r-utils suite](examples/r-utils/README.md) contains 33 independent
+RuneScript applets. The runner checks their results against the installed
+Linux commands. It includes all six RuneScript configurations for `r-cat`,
+`r-cmp`, and `r-head`. The remaining applets run in the VM in this suite.
 
-List the applets with `examples/r-utils/r-utils --list` and run the benchmark
-with `python3 bench/r-utils/benchmark.py --runs 5`.
+Times are median milliseconds from five measured processes after one
+warm-up. Measurements include startup and output capture, and exclude
+file setup and compilation.
 
-The benchmark checks results against the installed Linux commands. It
-reports medians of five runs on Arch Linux x86-64 with an Intel Core Ultra 7
-155H. Timings include process startup and output capture. File setup,
-native compilation, and result verification happen outside the timed runs.
+Run `python3 bench/r-utils/benchmark.py --x86 --runs 5` to reproduce the table.
 
-| Applet | Workload | VM (ms) | ASM (ms) | Installed (ms) |
-| --- | --- | ---: | ---: | ---: |
-| `r-awk` | Select and print two fields | 46.53 | — | 2.88 |
-| `r-bzip2` | Compress 4,096 records | 20.61 | — | 8.49 |
-| `r-cat` | Copy 8 MiB to a pipe | 79.18 | 10.48 | 4.55 |
-| `r-chmod` | Set octal mode | 12.25 | — | 1.09 |
-| `r-cmp` | Compare 8 MiB equal files | 6217.54 | 72.48 | 5.68 |
-| `r-cp` | Copy 8 MiB to a file | 16.16 | — | 4.60 |
-| `r-cut` | Select comma-separated fields | 66.60 | — | 1.90 |
-| `r-df` | Report filesystem capacity | 13.25 | — | 1.23 |
-| `r-diff` | Compare 4,096 lines with one edit | 59.06 | — | 1.71 |
-| `r-du` | Calculate apparent size of 128 files | 13.81 | — | 1.27 |
-| `r-file` | Identify ASCII using MIME type | 9.96 | — | 7.20 |
-| `r-find` | Find matching names in a tree | 13.32 | — | 1.51 |
-| `r-free` | Report physical and swap totals | 10.33 | — | 1.80 |
-| `r-grep` | Find fixed-string matches | 45.88 | — | 1.77 |
-| `r-gzip` | Compress 4,096 records | 12.94 | — | 3.08 |
-| `r-head` | Take the first 256 lines | 14.46 | 1.25 | 1.13 |
-| `r-kill` | Look up signal 15 | 9.59 | — | 1.15 |
-| `r-ls` | List 128 entries | 14.62 | — | 1.54 |
-| `r-mv` | Rename a file | 9.53 | — | 1.16 |
-| `r-ps` | List all current processes | 12.79 | — | 3.16 |
-| `r-rg` | Find fixed-string matches | 50.67 | — | 3.94 |
-| `r-rm` | Remove a temporary directory | 11.08 | — | 0.99 |
-| `r-sed` | Substitute a string globally | 44.81 | — | 2.37 |
-| `r-sort` | Sort 4,096 records | 42.95 | — | 2.51 |
-| `r-tail` | Take the final 256 lines | 19.62 | — | 1.21 |
-| `r-tar` | Create a gzip-compressed tar | 15.16 | — | 7.66 |
-| `r-uniq` | Count consecutive duplicates | 35.23 | — | 1.25 |
-| `r-unzip` | Extract a ZIP file | 10.36 | — | 2.71 |
-| `r-wc` | Count lines, words and bytes | 53.80 | — | 1.79 |
-| `r-xargs` | Batch 128 NUL-delimited arguments | 19.23 | — | 8.31 |
-| `r-xz` | Compress 4,096 records | 46.20 | — | 37.13 |
-| `r-zip` | Create a ZIP file | 13.98 | — | 5.70 |
-| `r-zstd` | Compress 4,096 records | 14.09 | — | 2.63 |
+| Applet | Workload | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) | Installed |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `r-awk` | Select and print two fields | 51.01 | — | — | — | — | — | 3.13 |
+| `r-bzip2` | Compress 4,096 records | 24.38 | — | — | — | — | — | 11.11 |
+| `r-cat` | Copy 8 MiB to a pipe | 88.82 | 383.29 | 16.46 | 13.34 | 14.74 | 17.67 | 5.69 |
+| `r-chmod` | Set octal mode | 12.41 | — | — | — | — | — | 0.97 |
+| `r-cmp` | Compare 8 MiB equal files | 125.27 | 658.12 | 21.55 | 19.20 | 13.76 | 15.28 | 5.49 |
+| `r-cp` | Copy 8 MiB to a file | 18.37 | — | — | — | — | — | 6.00 |
+| `r-cut` | Select comma-separated fields | 73.98 | — | — | — | — | — | 1.72 |
+| `r-df` | Report filesystem capacity | 13.14 | — | — | — | — | — | 1.59 |
+| `r-diff` | Compare 4,096 lines with one edit | 65.82 | — | — | — | — | — | 1.72 |
+| `r-du` | Calculate apparent size of 128 files | 14.03 | — | — | — | — | — | 1.40 |
+| `r-file` | Identify ASCII using MIME type | 9.99 | — | — | — | — | — | 7.35 |
+| `r-find` | Find matching names in a tree | 12.99 | — | — | — | — | — | 1.49 |
+| `r-free` | Report physical and swap totals | 11.49 | — | — | — | — | — | 1.76 |
+| `r-grep` | Find fixed-string matches | 47.60 | — | — | — | — | — | 1.80 |
+| `r-gzip` | Compress 4,096 records | 13.93 | — | — | — | — | — | 3.40 |
+| `r-head` | Take the first 256 lines | 13.94 | 48.26 | 1.42 | 1.59 | 1.22 | 1.64 | 1.30 |
+| `r-kill` | Look up signal 15 | 9.99 | — | — | — | — | — | 1.10 |
+| `r-ls` | List 128 entries | 13.31 | — | — | — | — | — | 1.41 |
+| `r-mv` | Rename a file | 10.65 | — | — | — | — | — | 1.15 |
+| `r-ps` | List all current processes | 53.65 | — | — | — | — | — | 16.18 |
+| `r-rg` | Find fixed-string matches | 48.65 | — | — | — | — | — | 3.39 |
+| `r-rm` | Remove a temporary directory | 11.51 | — | — | — | — | — | 1.05 |
+| `r-sed` | Substitute a string globally | 42.73 | — | — | — | — | — | 2.01 |
+| `r-sort` | Sort 4,096 records | 38.55 | — | — | — | — | — | 2.57 |
+| `r-tail` | Take the final 256 lines | 19.02 | — | — | — | — | — | 1.26 |
+| `r-tar` | Create a gzip-compressed tar | 14.49 | — | — | — | — | — | 7.52 |
+| `r-uniq` | Count consecutive duplicates | 33.88 | — | — | — | — | — | 1.36 |
+| `r-unzip` | Extract a ZIP file | 9.29 | — | — | — | — | — | 2.63 |
+| `r-wc` | Count lines, words and bytes | 50.87 | — | — | — | — | — | 1.57 |
+| `r-xargs` | Batch 128 NUL-delimited arguments | 19.38 | — | — | — | — | — | 7.81 |
+| `r-xz` | Compress 4,096 records | 55.81 | — | — | — | — | — | 43.10 |
+| `r-zip` | Create a ZIP file | 12.41 | — | — | — | — | — | 5.90 |
+| `r-zstd` | Compress 4,096 records | 16.00 | — | — | — | — | — | 2.90 |
 
-The three ASM builds ran faster than the VM on these workloads. The installed tools were still faster. The largest gap was the byte-by-byte comparison in `r-cmp`.
+#### Bulk `r-cmp`
+
+The follow-up compares two equal 8 MiB files using the bulk
+`io.stream.commonPrefix` and `countByte` implementation. The RuneScript
+lanes agreed on ten equal, mismatch, and EOF cases before timing. The CLI
+benchmark omits an unused Unix-only record helper so every RuneScript mode
+runs the same comparison code. Times are median milliseconds across ten
+processes after one warm-up per mode.
+
+| Workload (ms) | RuneScript VM | JS | ASM x64 | ASM x32 | ASM x64 (with SIMD) | ASM x32 (with SIMD) | GNU cmp |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Quiet | 116.185 | 643.863 | 20.421 | 20.928 | 14.224 | 15.649 | 5.249 |
+| With line tracking | 129.821 | 685.550 | 24.821 | 25.096 | 16.044 | 16.383 | 8.830 |
+
+Run `python3 bench/r-utils/inline-asm.py --runescript ./runescript --x86 --runs 10`
+to reproduce the comparison and see the minimum and maximum times.
 
 ### Compiler stages
 

@@ -3,17 +3,14 @@
 
 import argparse
 from dataclasses import replace
-import os
 from pathlib import Path
-import shlex
-import shutil
 from statistics import median
 import subprocess
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from benchmark import CASES, ROOT, SUITE, setup, trial, run
+from benchmark import CASES, ROOT, SUITE, portable_helper, setup, trial, run
 
 CMP = next(case for case in CASES if case.applet == "cmp")
 MATCH = "a[atLeft] != b[atRight]"
@@ -29,10 +26,11 @@ private int32 byteDifference(uint8 left, uint8 right) {
 """
 
 
-def build(cli, source, out, env=None):
+def build(cli, source, out, arch="x86-64", simd=False):
+    flags = ["--simd"] if simd else []
     subprocess.run(
-        [cli, "build", "--target", "native", "--arch", "x86-64", "-o", out, source],
-        cwd=SUITE, env=env, check=True,
+        [cli, "build", "--target", "native", "--arch", arch, *flags, "-o", out, source],
+        cwd=source.parent, check=True,
     )
     return [str(out)]
 
@@ -84,12 +82,10 @@ def main():
     parser.add_argument("--runescript", type=Path, required=True)
     parser.add_argument("--baseline-ref", default="cf3bb88", help="revision with the original byte loop")
     parser.add_argument("--runs", type=int, default=15)
+    parser.add_argument("--x86", action="store_true", help="include ELF32 scalar and SSE2 builds")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
-    compiler = shutil.which("cc")
-    if compiler is None:
-        parser.error("cc is required")
     cli = args.runescript.resolve()
     baseline = subprocess.check_output(
         ["git", "show", f"{args.baseline_ref}:examples/r-utils/r-cmp.rsc"], cwd=ROOT, text=True,
@@ -99,27 +95,29 @@ def main():
     with tempfile.TemporaryDirectory(prefix="r-utils-inline-asm-") as directory:
         work = Path(directory)
         setup(work)
+        portable_helper(work)
+        source = work / "r-cmp.rsc"
+        source.write_text((SUITE / source.name).read_text())
         reference = work / "original.rsc"
         reference.write_text(baseline)
         inline = work / "inline.rsc"
         inline.write_text(baseline.replace(MATCH, "byteDifference(a[atLeft], b[atRight]) != 0") + INLINE)
 
-        wrapper_dir = work / "scalar-compiler"
-        wrapper_dir.mkdir()
-        wrapper = wrapper_dir / "cc"
-        wrapper.write_text(
-            f"#!/bin/sh\nexec {shlex.quote(compiler)} -DRUNE_SCALAR_BYTE_KERNELS -fno-tree-vectorize \"$@\"\n"
-        )
-        wrapper.chmod(0o755)
-        env = dict(os.environ, PATH=f"{wrapper_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-        source = SUITE / "r-cmp.rsc"
+        js = work / "r-cmp.mjs"
+        subprocess.run([cli, "build", "--target", "js", "-o", js, source], cwd=work, check=True)
         commands = {
             "Original scalar RuneScript": build(cli, reference, work / "original"),
             "Inline assembly XOR per byte": build(cli, inline, work / "inline"),
-            "Bulk runtime, scalar byte kernels": build(cli, source, work / "bulk-scalar", env),
-            "Bulk runtime, SIMD enabled": build(cli, source, work / "bulk-simd"),
+            "RuneScript VM": [str(cli), "run", str(source)],
+            "RuneScript JS (Node.js)": ["node", str(js)],
+            "x86-64 scalar": build(cli, source, work / "bulk-scalar"),
+            "x86-64 SIMD": build(cli, source, work / "bulk-simd", simd=True),
         }
+        if args.x86:
+            commands["x86 scalar"] = build(cli, source, work / "bulk32-scalar", arch="x86")
+            commands["x86 SSE2"] = build(cli, source, work / "bulk32-simd", arch="x86", simd=True)
         check_cases(commands, work)
+        commands["GNU cmp"] = ["cmp"]
         timing(commands, work, args.runs, quiet=True)
         timing(commands, work, args.runs, quiet=False)
 

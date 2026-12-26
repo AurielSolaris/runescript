@@ -27,11 +27,14 @@ runtime passes packed byte arrays directly to the library. See
 
 ## CPU profiles
 
-`profile.go` supplies GCC/Clang options for each OS. `x86` requires i686
-and SSE2. `x86-64` and `x86-64-v2` use 16-byte comparisons, `x86-64-v3`
-uses 32-byte AVX2 and `x86-64-v4` uses 64-byte AVX-512BW. `native` follows
-the build CPU. Choose a compatible profile at build time. There is no runtime
-CPU dispatch. No profile enables fast math.
+`profile.go` supplies GCC/Clang options for the target ABI. Scalar `x86`
+builds target i386 with x87. `--simd` enables the i686/SSE2 profile and
+16-byte packed byte operations. On x86-64, `--simd` uses 16-byte SSE2
+lanes for `x86-64` and `x86-64-v2`, 32-byte AVX2 lanes for `x86-64-v3`,
+and 64-byte AVX-512BW lanes for `x86-64-v4`. `native` follows the build
+CPU. Without `--simd`, builds disable the packed kernels and C
+autovectorization. The x86-64 ABI still uses SSE2 for scalar floating
+point. The system's libc may dispatch to CPU-specific routines.
 
 The seven memory and string helpers cover copy, fill, comparison, byte
 search, length, character search and set search. Each packed load stays

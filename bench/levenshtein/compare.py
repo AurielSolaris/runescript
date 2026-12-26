@@ -57,4 +57,4 @@ echo implode(",", [$ms,0,$ms,$ms,1,array_sum($values)]);
             raise ValueError((name, row))
         samples[name] = [float(row[0])]
         print(name, row[0], flush=True)
-Path("comparisons.json").write_text(json.dumps(samples, indent=2) + "\n")
+Path("comparisons-x86.json" if "--x86" in sys.argv else "comparisons.json").write_text(json.dumps(samples, indent=2) + "\n")

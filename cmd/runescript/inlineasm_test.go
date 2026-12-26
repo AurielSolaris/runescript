@@ -52,11 +52,59 @@ func TestInlineAsmTargets(t *testing.T) {
 	}
 }
 
+func TestInlineAsmX86(t *testing.T) {
+	src := write(t, `package p;
+private uint32 swapped(uint32 input) {
+    return asm x86(uint32) { value = {input}; mov out, value; bswap out; };
+}
+private int32 seen(int32 n) { trace(n); return n; }
+private int32 combine(int32 first, int32 second) {
+    return asm x86(int32) {
+        left = {seen(first)};
+        right = {seen(second)};
+        mov out, right;
+        xor out, left;
+    };
+}
+protected int main() {
+    trace(swapped(0x010203ff), combine(2, -1));
+    return 0;
+}`)
+	var stderr strings.Builder
+	if code := cli([]string{"build", "--target", "asm", "--arch", "x86-64", src}, io.Discard, &stderr); code != exitCompileError ||
+		!strings.Contains(stderr.String(), "inline assembly for x86 is unavailable on x86-64") {
+		t.Fatalf("wrong architecture: exit %d: %s", code, &stderr)
+	}
+	stderr.Reset()
+	build := func(target, out string) {
+		t.Helper()
+		if code := cli([]string{"build", "--target", target, "--arch", "x86", "-o", out, src}, io.Discard, &stderr); code != 0 {
+			t.Fatalf("build exit %d: %s", code, &stderr)
+		}
+	}
+	dir := t.TempDir()
+	asm := filepath.Join(dir, "out.asm")
+	build("asm", asm)
+	text, err := os.ReadFile(asm)
+	if err != nil || !strings.Contains(string(text), "rol eax, 16") || strings.Contains(string(text), "bswap eax") {
+		t.Fatalf("missing i386 byte swap: %v", err)
+	}
+	t.Run("execution", func(t *testing.T) {
+		requireNativeExecution(t, "x86")
+		out := filepath.Join(dir, "out")
+		build("native", out)
+		got, err := exec.Command(out).CombinedOutput()
+		if err != nil || string(got) != "2\n-1\n4278387201 -3\n" {
+			t.Fatalf("native: %q (%v)", got, err)
+		}
+	})
+}
+
 func TestInlineAsmDiagnostics(t *testing.T) {
 	for _, tc := range []struct{ name, source, code string }{
 		{"entry", `protected int main() { return asm x86_64(int32) { v = {1}; mov out, v; }; }`, "ASM-001"},
 		{"placement", `private int32 f() { int32 v = asm x86_64(int32) { x = {1}; mov out, x; }; return v; }`, "ASM-002"},
-		{"arch", `private int32 f() { return asm x86(int32) { v = {1}; mov out, v; }; }`, "ASM-003"},
+		{"arch", `private int32 f() { return asm arm64(int32) { v = {1}; mov out, v; }; }`, "ASM-003"},
 		{"opcode", `private int32 f() { return asm x86_64(int32) { v = {1}; push out; }; }`, "ASM-004"},
 		{"output", `private int32 f() { return asm x86_64(int32) { v = {1}; bswap out; }; }`, "ASM-005"},
 		{"result", `private int f() { return asm x86_64(int32) { v = {1}; mov out, v; }; }`, "ASM-006"},
@@ -64,6 +112,9 @@ func TestInlineAsmDiagnostics(t *testing.T) {
 		{"signedness", `private int32 f(uint32 n) { return asm x86_64(int32) { v = {n}; mov out, v; }; }`, "ASM-007"},
 		{"nominal-width", `private int32 f(int n) { return asm x86_64(int32) { v = {n}; mov out, v; }; }`, "ASM-007"},
 		{"operand", `private int32 f() { return asm x86_64(int32) { v = {1}; mov out, rsp; }; }`, "ASM-008"},
+		{"x86 operand", `private int32 f() { return asm x86(int32) { v = {1}; mov out, rsp; }; }`, "ASM-008"},
+		{"x86 width", `private int32 f(int64 n) { return asm x86(int32) { v = {n}; mov out, v; }; }`, "ASM-007"},
+		{"x86 opcode", `private int32 f() { return asm x86(int32) { v = {1}; mov out, v; movsd out, v; }; }`, "ASM-004"},
 		{"unbraced-input", `private int32 f() { return asm x86_64(int32) { v = 1; mov out, v; }; }`, "PARSE-001"},
 		{"late-input", `private int32 f() { return asm x86_64(int32) { mov out, v; v = {1}; }; }`, "PARSE-001"},
 	} {

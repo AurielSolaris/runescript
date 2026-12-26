@@ -6,9 +6,11 @@ import gzip
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 from statistics import median
 import subprocess
+import sys
 import tarfile
 import tempfile
 from time import perf_counter_ns
@@ -18,6 +20,9 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 SUITE = ROOT / "examples" / "r-utils"
+sys.path.insert(0, str(ROOT / "bench" / "tools"))
+from native_lanes import native_lanes
+
 ENV = dict(os.environ, LC_ALL="C", NO_COLOR="1")
 DATA = b"".join(
     f"{(index * 7919) % 10007:05d},group-{index % 13:02d},"
@@ -224,24 +229,52 @@ def verify_codec(case, stock, vm, directory):
         raise RuntimeError(f"r-{case.applet} could not decode {stock} output: {result.stderr!r}")
 
 
-def benchmark(runescript, directory, runs, selected):
-    print("| Applet | Workload | VM (ms) | ASM (ms) | Installed (ms) |")
-    print("| --- | --- | ---: | ---: | ---: |")
+def portable_helper(directory):
+    # The native-capable applets do not use Input.record or its rune.unix import.
+    source = (SUITE / "cli.rsc").read_text().replace('use "rune.unix";\n', "")
+    source, count = re.subn(
+        r"(?ms)^    public Array<uint8> record\(uint8 separator\) \{\n.*?^    \}\n",
+        "", source,
+    )
+    if count != 1:
+        raise RuntimeError("unable to prepare the portable applet helper")
+    (directory / "cli.rsc").write_text(source)
+
+
+def benchmark(runescript, directory, runs, selected, x86):
+    lanes = ["RuneScript VM", "JS", "ASM x64", "ASM x32",
+             "ASM x64 (with SIMD)", "ASM x32 (with SIMD)", "Installed"] if x86 else ["RuneScript VM", "ASM x64", "Installed"]
+    print("| Applet | Workload | " + " | ".join(lanes) + " |")
+    print("|---|---|" + "---:|" * len(lanes))
     for case in CASES:
         if selected and case.applet not in selected:
             continue
         stock = find_tool(case.applet)
         if stock is None:
-            print(f"| `r-{case.applet}` | {case.description} | — | — | unavailable |", flush=True)
+            print(f"| `r-{case.applet}` | {case.description} | " + "— | " * (len(lanes) - 1) + "unavailable |", flush=True)
             continue
         script = SUITE / f"r-{case.applet}.rsc"
         vm = [runescript, "run", "--module-dir", str(SUITE), str(script)]
         actual = [stock, *(case.stock_args if case.stock_args is not None else case.args)]
-        commands = {"VM": [*vm, *case.args], "Installed": actual}
-        if case.native:
+        commands = {"RuneScript VM": [*vm, *case.args], "Installed": actual}
+        if case.native and x86:
+            applet = directory / case.applet
+            applet.mkdir()
+            portable_helper(applet)
+            shutil.copy(SUITE / "limits.rsc", applet)
+            source = applet / script.name
+            shutil.copy(script, source)
+            js = applet / "main.mjs"
+            checked([runescript, "build", "--target", "js", "-o", js, source], applet)
+            vm = [runescript, "run", "--module-dir", applet, source]
+            commands["RuneScript VM"] = [*vm, *case.args]
+            commands["JS"] = ["node", js, *case.args]
+            commands.update({name: [*argv, *case.args]
+                             for name, argv in native_lanes(runescript, source, applet, cwd=applet).items()})
+        elif case.native:
             binary = directory / f"native-{case.applet}"
             checked([runescript, "build", "--target", "native", "-o", str(binary), str(script)], SUITE)
-            commands["ASM"] = [str(binary), *case.args]
+            commands["ASM x64"] = [str(binary), *case.args]
         if case.applet in {"bzip2", "gzip", "xz", "zstd"}:
             verify_codec(case, stock, vm, directory)
         expected = trial(case, actual, directory)[1]
@@ -257,15 +290,15 @@ def benchmark(runescript, directory, runs, selected):
                                        f"{repr(output)[:250]} != {repr(expected)[:250]}")
                 if iteration > 0:
                     samples[key].append(elapsed)
-        asm = f"{median(samples['ASM']):.2f}" if "ASM" in samples else "—"
-        print(f"| `r-{case.applet}` | {case.description} | {median(samples['VM']):.2f} | "
-              f"{asm} | {median(samples['Installed']):.2f} |", flush=True)
+        cells = [f"{median(samples[lane]):.2f}" if lane in samples else "—" for lane in lanes]
+        print(f"| `r-{case.applet}` | {case.description} | " + " | ".join(cells) + " |", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runescript", type=Path, help="use an existing CLI build")
     parser.add_argument("--runs", type=int, default=5, help="timed repetitions per target")
+    parser.add_argument("--x86", action="store_true", help="include JS and all four native builds for cat, cmp, and head")
     parser.add_argument("applets", nargs="*", metavar="APPLET")
     args = parser.parse_args()
     unknown = set(args.applets) - {case.applet for case in CASES}
@@ -282,7 +315,7 @@ def main():
         else:
             runescript = str(directory / "runescript")
             checked(["go", "build", "-o", runescript, "./cmd/runescript"], ROOT)
-        benchmark(runescript, directory, args.runs, set(args.applets))
+        benchmark(runescript, directory, args.runs, set(args.applets), args.x86)
 
 
 if __name__ == "__main__":

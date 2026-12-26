@@ -40,3 +40,25 @@ python3 bench/r-utils/benchmark.py --runescript /tmp/runescript --runs 5
 ```
 
 The comparison script takes the original byte loop from Git revision `cf3bb88` and builds each variant in a temporary directory. Use `--baseline-ref` to select another revision containing that loop. The regular suite checks all applets against their installed counterparts.
+
+## ELF32 and ELF64 follow-up
+
+The expanded benchmark verifies ten equal, mismatch, and EOF cases before
+timing. It rotates the order of configurations for ten measured processes
+after one warm-up. The fixture is two equal 8 MiB files. Times include
+process startup and standard output/error capture. The Linux x86-64 host
+was an Intel Core Ultra 7 155H with Node.js 26.15.0, Go 1.27.5, GCC 16.2.1,
+and NASM 3.02. The ELF32 programs ran through native kernel compatibility.
+
+| Configuration | Quiet median (min–max), ms | Line tracking median (min–max), ms |
+|---|---:|---:|
+| RuneScript VM | 116.185 (108.446–123.731) | 129.821 (120.256–134.085) |
+| JS | 643.863 (541.901–751.339) | 685.550 (582.734–762.655) |
+| ASM x64 | 20.421 (18.087–24.826) | 24.821 (22.170–34.713) |
+| ASM x32 | 20.928 (16.275–26.683) | 25.096 (23.564–28.839) |
+| ASM x64 (with SIMD) | 14.224 (10.514–19.376) | 16.044 (12.800–21.843) |
+| ASM x32 (with SIMD) | 15.649 (12.005–17.471) | 16.383 (14.940–19.376) |
+| GNU cmp | 5.249 (3.625–6.741) | 8.830 (8.030–11.252) |
+
+Use `python3 bench/r-utils/inline-asm.py --runescript ./runescript --x86 --runs 10`
+to reproduce the expanded comparison.

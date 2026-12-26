@@ -27,6 +27,7 @@ func cmdRcatASM(fs *flag.FlagSet, args []string, w io.Writer) error {
 func benchmarkRcat(fs *flag.FlagSet, args []string, w io.Writer, includeASM bool) error {
 	runs := fs.Int("runs", 10, "timed runs per implementation")
 	cat := fs.String("cat", "cat", "path to GNU cat")
+	x86 := fs.Bool("x86", false, "include JavaScript and all four native configurations")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -41,28 +42,53 @@ func benchmarkRcat(fs *flag.FlagSet, args []string, w io.Writer, includeASM bool
 	if err != nil || !strings.Contains(string(version), "GNU coreutils") {
 		return fmt.Errorf("%q must be GNU cat", *cat)
 	}
-	tc, err := setup(false)
+	tc, err := setup(*x86)
 	if err != nil {
 		return err
 	}
 	defer tc.Close()
 
-	var handwritten, compiled string
+	includeASM = includeASM || *x86
+	rcat := filepath.Join(tc.Root, "examples", "rcat.rsc")
+	commands := [][]string{{tc.RuneScript, "run", rcat}}
+	lanes := []string{"RuneScript VM"}
+	if *x86 {
+		js := filepath.Join(tc.Work, "rcat.mjs")
+		if err := tc.BuildRS(rcat, js); err != nil {
+			return err
+		}
+		commands = append(commands, []string{tc.Node, js})
+		lanes = append(lanes, "JS")
+	}
+	commands = append(commands, []string{exe})
+	lanes = append(lanes, "GNU cat")
 	if includeASM {
 		source, err := os.ReadFile(filepath.Join(tc.Root, "examples", "rcat.asm"))
 		if err != nil {
 			return err
 		}
-		handwritten = filepath.Join(tc.Work, "rcat-handwritten")
+		handwritten := filepath.Join(tc.Work, "rcat-handwritten")
 		if err := asmgen.Link(source, handwritten); err != nil {
 			return err
 		}
-		compiled = filepath.Join(tc.Work, "rcat-asm")
-		sourcePath := filepath.Join(tc.Root, "examples", "rcat.rsc")
-		cmd := exec.Command(tc.RuneScript, "build", "--target", "native", "-o", compiled, sourcePath)
-		if output, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("compiling rcat for NASM: %w: %s", err, output)
+		for i, impl := range nativeImplementations {
+			if i > 0 && !*x86 {
+				break
+			}
+			compiled := filepath.Join(tc.Work, "rcat-"+impl.name)
+			args := []string{"build", "--target", "native", "--arch", impl.arch, "-o", compiled}
+			if impl.simd {
+				args = append(args, "--simd")
+			}
+			cmd := exec.Command(tc.RuneScript, append(args, rcat)...)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("compiling rcat for %s: %w: %s", impl.name, err, output)
+			}
+			commands = append(commands, []string{compiled})
+			lanes = append(lanes, impl.label)
 		}
+		commands = append(commands, []string{handwritten})
+		lanes = append(lanes, "Handwritten NASM")
 	}
 
 	pattern := make([]byte, 256)
@@ -71,18 +97,9 @@ func benchmarkRcat(fs *flag.FlagSet, args []string, w io.Writer, includeASM bool
 	}
 	fmt.Fprintf(w, "rcat (%s) vs %s on %s/%s. Median of %d runs, including process startup and stdout pipe drain.\n\n",
 		tc.RSVersion, firstLine(string(version)), runtime.GOOS, runtime.GOARCH, *runs)
-	fmt.Fprint(w, "| Workload | Bytes | rcat (ms) | GNU cat (ms) |")
-	if includeASM {
-		fmt.Fprint(w, " Compiler rcat-asm (ms) | Handwritten NASM (ms) |")
-	}
-	fmt.Fprintln(w)
-	divider := "|---|---:|---:|---:|"
-	if includeASM {
-		divider += "---:|---:|"
-	}
-	fmt.Fprintln(w, divider)
+	fmt.Fprintln(w, "| Workload | Bytes | "+strings.Join(lanes, " | ")+" |")
+	fmt.Fprintln(w, "|---|---:|"+strings.Repeat("---:|", len(lanes)))
 
-	rcat := filepath.Join(tc.Root, "examples", "rcat.rsc")
 	for _, work := range []struct {
 		name string
 		size int
@@ -100,16 +117,8 @@ func benchmarkRcat(fs *flag.FlagSet, args []string, w io.Writer, includeASM bool
 		} else if err := os.WriteFile(input, data, 0o600); err != nil {
 			return err
 		}
-		commands := [][]string{
-			append([]string{tc.RuneScript, "run", rcat}, operands...),
-			append([]string{exe}, operands...),
-		}
-		if includeASM {
-			commands = append(commands, append([]string{compiled}, operands...), append([]string{handwritten}, operands...))
-		}
-
 		run := func(argv []string, out io.Writer) (Sample, error) {
-			cmd := exec.Command(argv[0], argv[1:]...)
+			cmd := exec.Command(argv[0], append(argv[1:], operands...)...)
 			cmd.Stdout = out
 			if work.pipe {
 				cmd.Stdin = bytes.NewReader(data)

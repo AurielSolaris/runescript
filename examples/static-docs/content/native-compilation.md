@@ -1,10 +1,10 @@
 ---
 section: "Guide"
 title: "Compiling to x86 and x86-64"
-summary: "NASM, GNU libc, and building rcat"
+summary: "Linux ELF32 and ELF64, optional SIMD, and building rcat"
 order: 26
 source: "docs/guide/26-native-compilation.md"
-description: "Compiling to x86 and x86-64 — NASM, GNU libc, and building rcat"
+description: "Compiling to x86 and x86-64 — Linux ELF32 and ELF64, optional SIMD, and building rcat"
 ---
 
 RuneScript can compile a subset of the language to NASM assembly for
@@ -16,11 +16,21 @@ output may be added in the future.
 
 ## Choose an architecture
 
-The baseline is `--arch x86-64`. Use `--arch x86` for an ELF32 executable
-on i686 with SSE2. On a 64-bit host this needs a multilib compiler, a
-32-bit glibc development environment and a kernel with i386 compatibility.
-The 32-bit backend preserves eight-byte RuneScript slots and uses four-byte
-pointers for object headers and garbage collection.
+Use `--arch x86-64` (the default) for a System V ELF64 executable and
+`--arch x86` for a System V ELF32 executable. The 32-bit emitter and bundled
+runtime target i386 instructions with x87 floating point. The 32-bit glibc,
+dynamic loader, and any other shared libraries can have a higher CPU minimum.
+On a 64-bit host, install a multilib C toolchain and 32-bit glibc development
+files, and use a kernel with ELF32 execution support. The 32-bit backend
+preserves eight-byte RuneScript slots and uses four-byte pointers.
+
+Pass `--simd` to either `--target asm` or `--target native` to enable packed
+byte kernels. On x86 this also enables SSE2 floating-point instructions and
+sets the minimum to i686 with SSE2. On x86-64 it enables the packed kernels
+for the selected profile. Scalar SSE2 instructions remain part of the
+x86-64 calling convention and floating-point implementation. RuneScript's
+SIMD choice is made at build time. Calls delegated to system libraries
+use the system libraries' own CPU selection.
 
 The `x86-64-v2`, `x86-64-v3`, `x86-64-v4` and `native` options select
 compiler flags for the embedded C runtime and [Rune libc](https://github.com/AurielSolaris/runescript/blob/main/libc/README.md).
@@ -48,7 +58,9 @@ memory management, and runtime error reporting.
 ```sh
 runescript build --target asm -o rcat-generated.asm examples/rcat.rsc
 nasm -f elf64 -o rcat-generated.o rcat-generated.asm
-cc -I. -o rcat-asm rcat-generated.o -O2 -ffp-contract=off -fno-strict-aliasing internal/asmgen/target/native_runtime.c
+cc -I. -m64 -march=x86-64 -DRUNE_SCALAR_BYTE_KERNELS -fno-tree-vectorize \
+  -O2 -ffp-contract=off -fno-strict-aliasing -o rcat-asm rcat-generated.o \
+  internal/asmgen/target/native_runtime.c
 ```
 
 To link a 32-bit build manually, use the same source revision for both steps.
@@ -56,8 +68,23 @@ To link a 32-bit build manually, use the same source revision for both steps.
 ```sh
 runescript build --target asm --arch x86 -o rcat32.asm examples/rcat.rsc
 nasm -f elf32 -o rcat32.o rcat32.asm
-cc -I. -m32 -march=i686 -msse2 -mfpmath=sse -ffp-contract=off -O2 -fno-strict-aliasing -o rcat32 rcat32.o internal/asmgen/target/native_runtime.c
+cc -I. -m32 -march=i386 -mno-mmx -mno-sse -mfpmath=387 \
+  -DRUNE_SCALAR_BYTE_KERNELS -fno-tree-vectorize -O2 -ffp-contract=off \
+  -fno-strict-aliasing -o rcat32 rcat32.o internal/asmgen/target/native_runtime.c
+readelf -h rcat32
+./rcat32 README.md
 ```
+
+The ELF header for `rcat32` should show `ELF32` and `Intel 80386`. Missing
+32-bit headers, startup files, or libraries usually indicate an incomplete
+multilib installation. If linking works and execution fails, check that
+the ELF interpreter named by `readelf -l rcat32` is installed and that the
+kernel can execute ELF32 binaries.
+
+For an x86 SIMD build, pass `--simd` when emitting the assembly and use
+`-m32 -march=i686 -msse2 -mfpmath=sse` for the manual C build. For an
+x86-64 SIMD build, use the chosen profile and omit
+`-DRUNE_SCALAR_BYTE_KERNELS -fno-tree-vectorize`.
 
 All 32-bit programs and programs that call `trace` use the C runtime. For a non-default 64-bit profile,
 add the matching `-march=` option to the manual C command.
@@ -96,7 +123,7 @@ Functions can use up to 64 local and temporary stack slots. Nullable
 such as `return` across a `finally` clause remain unsupported. A reachable
 unsupported construct causes a build error.
 
-## Inline assembly on x86-64
+## Typed inline assembly
 
 Put an assembly expression in a return from a top-level helper function.
 A binding such as `value = {input};` evaluates the RuneScript expression
@@ -126,22 +153,26 @@ protected int main() {
 This program prints `67305985`. Build it with
 `runescript build --target native --arch x86-64 source.rsc`.
 The assembly result must match the helper's return type exactly unless the
-return applies an explicit conversion supported by the native backend. Code
-that uses inline assembly requires an x86-64 assembly or executable build.
+return applies an explicit conversion supported by the native backend.
+The example also works as a 32-bit build by replacing `asm x86_64` with
+`asm x86` and using `--arch x86`. On that target, the compiler lowers
+`bswap` to i386 instructions and sign- or zero-extends results into
+eight-byte RuneScript slots. Each assembly block must match the selected
+target architecture. Operands are restricted to named bindings and `out`.
 
 ## Run the existing benchmark suite
 
 Run `go run ./bench/rsbench verify` to check the compiled binaries
 against the suite's expected output. Then run
-`go run ./bench/rsbench run -size small` for the multi-target comparison
+`go run ./bench/rsbench run -x86 -size small` for the multi-target comparison
 or add `-impl rs-asm` to time the native target alone. Both runs check
 native output against a golden file or the VM's output.
 
 ## Compare file-copy performance
 
-Run `go run ./bench/rsbench rcat-asm -runs 10` from the repository root.
-The runner builds the native executable from RuneScript and separately
-assembles the handwritten NASM baseline. It compares both with the
-RuneScript VM and GNU cat, checks SHA-256 output before timing, and
+Run `go run ./bench/rsbench rcat-asm -x86 -runs 10` from the repository root.
+The runner builds both native architectures with and without SIMD and
+assembles the handwritten NASM baseline. It also runs the RuneScript VM,
+the JavaScript build, and GNU cat. It checks SHA-256 output before timing and
 reports medians including process startup and draining standard output.
 See the [measured results](https://github.com/AurielSolaris/runescript/blob/main/README.md#rcat-vs-gnu-cat).

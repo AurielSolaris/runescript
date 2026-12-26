@@ -47,6 +47,9 @@ difference comes from:
 |---|---|---|
 | `rs-vm` | RuneScript → the Go closure engine (`runescript run`) | CLI execution |
 | `rs-asm` | RuneScript → NASM → linked ELF (`runescript build --target native`) | native execution of the same RuneScript source |
+| `rs-asm-x32` | Linux ELF32, `--arch x86` | scalar i386/x87 |
+| `rs-asm-simd` | Linux ELF64, `--arch x86-64 --simd` | x86-64 with packed runtime kernels |
+| `rs-asm-x32-simd` | Linux ELF32, `--arch x86 --simd` | i686 with SSE2 |
 | `rs-js` | RuneScript → JavaScript (`runescript build`) → Node.js | the code generator and its runtime helpers |
 | `ts` | TypeScript 1.0 RC → JavaScript (`tsc`) → Node.js | the baseline |
 | `ts-<variant>` | another TypeScript version of the same program, e.g. `ts-checked` | an equivalent-semantics comparison |
@@ -88,6 +91,7 @@ go run ./bench/rsbench run -size small          # runtime (default: 2 warm-up + 
 go run ./bench/rsbench run -size medium -runs 20 a07_matmul a11_three_body
 go run ./bench/rsbench run -impl rs-js,ts       # only some implementations
 go run ./bench/rsbench run -impl rs-asm         # native timings, checked against the VM
+go run ./bench/rsbench run -x86 -size small      # VM, JS, four NASM modes, and TypeScript
 go run ./bench/rsbench run -category= -size test # time every suite program at its test size
 go run ./bench/rsbench size                     # generated JS: raw, minified, gzip, brotli
 go run ./bench/rsbench compile [-large]         # runescript check/build vs tsc on generated projects

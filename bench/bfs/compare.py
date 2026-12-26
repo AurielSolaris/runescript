@@ -1,4 +1,4 @@
-"""Benchmark BFS on the visualizer's maze across four execution lanes."""
+"""Benchmark BFS on the visualizer's maze across RuneScript, Python, and TypeScript."""
 
 import argparse
 from collections import deque
@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "bench" / "tools"))
+from native_lanes import native_lanes
 
 
 def run(*command, cwd=HERE, data=None):
@@ -79,22 +81,22 @@ def main():
         tmp = Path(tmp)
         cli = tmp / "runescript"
         rune = tmp / "rune.mjs"
-        native = tmp / "rune-native"
         ts = tmp / "typescript.js"
         run("go", "build", "-o", cli, "./cmd/runescript", cwd=ROOT)
         run(cli, "build", "--target", "js", "-o", rune, "main.rsc")
-        run(cli, "build", "--target", "native", "--arch", "x86-64", "-o", native, "main.rsc")
+        native = native_lanes(cli, "main.rsc", tmp, cwd=HERE)
         run("node", tsc, "--target", "ES5", "--noImplicitAny", "--module", "commonjs",
             "--out", ts, "main.ts")
 
         maze = run("node", rune, "--maze")
-        if run(native, "--maze") != maze:
+        if any(run(*command, "--maze") != maze for command in native.values()):
             raise SystemExit("RuneScript targets exported different mazes")
         expected = reference_trace(maze)
         batch_args = tuple(map(str, (args.repeats, args.warmups, args.samples)))
         commands = [
-            ("RuneScript → JS", ("node", rune), None),
-            ("RuneScript → ASM", (native,), None),
+            ("RuneScript VM", (cli, "run", "main.rsc"), None),
+            ("JS", ("node", rune), None),
+            *((label, command, None) for label, command in native.items()),
             ("Python", (sys.executable, HERE / "main.py"), maze),
             ("TypeScript → JS", ("node", ts), maze),
         ]

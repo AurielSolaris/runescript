@@ -8,7 +8,21 @@ import (
 
 type Architecture uint8
 
-const X86_64 Architecture = 1
+const (
+	X86_64 Architecture = iota + 1
+	X86
+)
+
+func ParseArchitecture(name string) Architecture {
+	switch name {
+	case "x86_64":
+		return X86_64
+	case "x86":
+		return X86
+	default:
+		return 0
+	}
+}
 
 type Opcode string
 
@@ -57,7 +71,7 @@ func ValueType(t *types.Type) bool {
 	return t != nil && (types.Identical(t, types.Int32) || types.Identical(t, types.Uint32))
 }
 
-// ResultConversion describes the supported x86-64 casts from an assembly result.
+// ResultConversion describes the supported native casts from an assembly result.
 func ResultConversion(from, to *types.Type) bool {
 	switch to.Kind {
 	case types.String:
@@ -71,7 +85,11 @@ func ResultConversion(from, to *types.Type) bool {
 	}
 }
 
-func Unsupported(site diagnostics.Span, target string) *diagnostics.Diagnostic {
-	return diagnostics.New(diagnostics.TargetInlineAsm, site, "inline assembly for x86_64 is unavailable on %s", target).
-		WithHelp("use `runescript build --target native --arch x86-64` or `runescript build --target asm --arch x86-64`")
+func Unsupported(site diagnostics.Span, target string, arch Architecture) *diagnostics.Diagnostic {
+	name, flag := "x86_64", "x86-64"
+	if arch == X86 {
+		name, flag = "x86", "x86"
+	}
+	return diagnostics.New(diagnostics.TargetInlineAsm, site, "inline assembly for %s is unavailable on %s", name, target).
+		WithHelp("use `runescript build --target native --arch " + flag + "` or `runescript build --target asm --arch " + flag + "`")
 }

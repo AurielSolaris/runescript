@@ -161,7 +161,7 @@ func (in *interp) expr(f *frame, e ir.Expr) Value {
 	case *ir.Not:
 		return boolean(!in.expr(f, e.X).Bool)
 	case *ir.InlineAsm:
-		panic(inlineasm.Unsupported(e.Site, "the Go VM"))
+		panic(inlineasm.Unsupported(e.Site, "the Go VM", e.Arch))
 	case *ir.Arith:
 		x, y := in.expr(f, e.X), in.expr(f, e.Y)
 		switch {

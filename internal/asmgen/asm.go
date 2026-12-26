@@ -6,6 +6,7 @@ import (
 
 	"github.com/AurielSolaris/runescript/internal/asmgen/arch/x86"
 	x64 "github.com/AurielSolaris/runescript/internal/asmgen/arch/x86-64"
+	"github.com/AurielSolaris/runescript/internal/inlineasm"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/libc"
 )
@@ -22,24 +23,45 @@ func UsesX86(arch string) bool {
 	return arch == X86 || (arch == "native" && runtime.GOARCH == "386")
 }
 
+// InlineArchitecture returns the diagnostic name and accepted inline ASM dialect.
+func InlineArchitecture(arch string) (string, inlineasm.Architecture) {
+	if UsesX86(arch) {
+		return "32-bit x86", inlineasm.X86
+	}
+	return X86_64, inlineasm.X86_64
+}
+
 func EmitFor(p *ir.Program, arch string) ([]byte, error) {
+	return EmitWithSIMD(p, arch, false)
+}
+
+// EmitWithSIMD carries the CPU feature selection into both NASM and Link.
+func EmitWithSIMD(p *ir.Program, arch string, simd bool) ([]byte, error) {
 	if err := ir.Verify(p); err != nil {
 		return nil, err
 	}
 	if _, err := libc.Flags(arch); err != nil {
 		return nil, err
 	}
-	if UsesX86(arch) {
-		if d := ir.InlineAsmDiagnostic(p, "32-bit x86"); d != nil {
-			return nil, d
+	name, dialect := InlineArchitecture(arch)
+	if d := ir.InlineAsmDiagnostic(p, name, dialect); d != nil {
+		return nil, d
+	}
+	var asm []byte
+	var err error
+	if dialect == inlineasm.X86 {
+		asm, err = x86.Emit(p, simd)
+	} else {
+		asm, err = x64.Emit(p)
+		if err == nil && arch != X86_64 {
+			asm = append([]byte(profilePrefix+arch+"\n"), asm...)
 		}
-		return x86.Emit(p)
 	}
-	asm, err := x64.Emit(p)
-	if err != nil || arch == X86_64 {
-		return asm, err
+	if err == nil && simd {
+		asm = append([]byte(simdMarker), asm...)
 	}
-	return append([]byte(profilePrefix+arch+"\n"), asm...), nil
+	return asm, err
 }
 
 const profilePrefix = "; RuneScript CPU "
+const simdMarker = "; RuneScript SIMD\n"

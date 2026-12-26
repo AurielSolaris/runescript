@@ -22,7 +22,7 @@ func TestNumbers(t *testing.T) {
 	if _, err := exec.LookPath("cc"); err != nil {
 		t.Skip(err)
 	}
-	t.Run("host", func(t *testing.T) { checkNumbers(t, nil) })
+	t.Run("host", func(t *testing.T) { checkNumbers(t, []string{"-msse2", "-mfpmath=sse"}) })
 	if runtime.GOARCH == "amd64" {
 		t.Run("x86", func(t *testing.T) {
 			probe := filepath.Join(t.TempDir(), "probe")
@@ -31,14 +31,22 @@ func TestNumbers(t *testing.T) {
 			if c.Run() != nil || exec.Command(probe).Run() != nil {
 				t.Skip("ELF32 toolchain or execution unavailable")
 			}
-			checkNumbers(t, []string{"-m32"})
+			for _, simd := range []bool{false, true} {
+				t.Run(fmt.Sprintf("simd=%t", simd), func(t *testing.T) {
+					flags, err := FlagsWithSIMD("x86", simd)
+					if err != nil {
+						t.Fatal(err)
+					}
+					checkNumbers(t, flags)
+				})
+			}
 		})
 	}
 }
 
 func checkNumbers(t *testing.T, flags []string) {
 	prog := filepath.Join(t.TempDir(), "numbers")
-	flags = append(flags, "-msse2", "-mfpmath=sse", "-O2", "-Wall", "-Werror", "-I.", "testdata/numbers.c", "-o", prog)
+	flags = append(flags, "-O2", "-Wall", "-Werror", "-I.", "testdata/numbers.c", "-o", prog)
 	if out, err := exec.Command("cc", flags...).CombinedOutput(); err != nil {
 		t.Fatalf("%s: %v", out, err)
 	}
