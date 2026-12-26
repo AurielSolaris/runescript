@@ -49,3 +49,9 @@ Rendering requires FFmpeg with libx264, Pillow, Fontconfig, Inter and JetBrains
 Mono. The [all-language race](All-Languages.mp4) slows time by a factor of 4,000.
 The [RuneScript race](RuneScript.mp4) slows time by a factor of 500. Each crossing represents
 one mean call duration.
+
+Pass `--x86` to `measure.py` to collect all four native configurations
+alongside the two VM modes, generated JavaScript on Node and Bun, and the
+same seven reference configurations. The expanded run writes
+`rs-x86.json` and `comparisons-x86.json`. The README's current table uses
+the expanded run. The videos use the original timing files.

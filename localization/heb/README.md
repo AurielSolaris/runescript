@@ -172,7 +172,7 @@ go test ./...
 
 ## בנייה לקוד מכונה ו־Rune libc
 
-בלינוקס אפשר לבנות קובצי הרצה ל־x86 ול־x86-64. בנייה ל־32 סיביות דורשת SSE2 וקובצי פיתוח של glibc ל־32 סיביות.
+בלינוקס אפשר לבנות קובצי הרצה ל־x86 ול־x86-64. בנייה ל־32 סיביות דורשת קובצי פיתוח של glibc ל־32 סיביות. הדגל `--simd` מפעיל SSE2 עבור x86.
 
 </div>
 
@@ -180,6 +180,7 @@ go test ./...
 runescript build --target native --arch x86 -o rcat32 examples/rcat.rsc
 runescript build --target native --arch x86-64 -o rcat64 examples/rcat.rsc
 runescript build --target asm --arch x86 -o rcat32.asm examples/rcat.rsc
+runescript build --target native --arch x86 --simd -o rcat32-simd examples/rcat.rsc
 ```
 
 <div dir="rtl">

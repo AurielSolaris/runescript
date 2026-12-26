@@ -15,6 +15,9 @@ from threading import Thread
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "bench" / "tools"))
+from native_lanes import native_lanes
+
 CASES = [
     ("http-get-text", 1_024, 800),
     ("http-get-bytes", 1_024, 800),
@@ -41,8 +44,8 @@ def commands_for(cli, native, http):
         "RuneScript VM": [cli, "run", source],
         "RuneScript register VM": [cli, "run", "--register-vm", source],
     }
-    if native and not http:
-        commands[NATIVE_LANE] = [native]
+    if not http:
+        commands.update(native)
     commands["Python"] = [sys.executable, HERE / "main.py"]
     commands["TypeScript / Node.js"] = ["node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", HERE / "main.ts"]
     return commands
@@ -125,6 +128,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", type=Path, help="use an existing RuneScript CLI")
     parser.add_argument("--native", action="store_true", help="include Linux x86-64 NASM for crypto")
+    parser.add_argument("--x86", action="store_true", help="include all four NASM configurations for crypto")
     parser.add_argument("--quick", action="store_true", help="verify every workload with short batches")
     parser.add_argument("--csv", type=Path, help="write the raw samples to a CSV file")
     args = parser.parse_args()
@@ -135,11 +139,16 @@ def main():
         else:
             cli = Path(folder) / "runescript"
             subprocess.run(["go", "build", "-o", cli, "./cmd/runescript"], cwd=ROOT, check=True)
-        native = None
-        if args.native:
-            native = Path(folder) / "crypto-native"
-            subprocess.run([cli, "build", "--target", "native", "-o", native, "crypto.rsc"], cwd=HERE, check=True)
+        native = {}
+        if args.x86:
+            native = native_lanes(cli, "crypto.rsc", folder, cwd=HERE)
+        elif args.native:
+            binary = Path(folder) / "crypto-native"
+            subprocess.run([cli, "build", "--target", "native", "-o", binary, "crypto.rsc"], cwd=HERE, check=True)
+            native[NATIVE_LANE] = [binary]
         lanes = list(commands_for(cli, native, False))
+        if args.x86:
+            lanes.insert(1, "JS")
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()

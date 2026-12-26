@@ -77,9 +77,9 @@ func (g *generator) trace(e *ir.Trace) {
 func (g *generator) native(e *ir.CallNative) {
 	f := e.Func
 	g.args(e.Args)
-	if f.Package == "math" && (f.Name == "sqrt" || f.Name == "signbit") {
-		g.line("    movsd xmm0, [esp]")
-		if f.Name == "sqrt" {
+	if f.Package == "math" && f.Name == "sqrt" {
+		if g.simd {
+			g.line("    movsd xmm0, [esp]")
 			g.line("    sqrtsd xmm0, xmm0")
 			if f.Result.Bits == 32 {
 				g.line("    cvtsd2ss xmm0, xmm0\n    cvtss2sd xmm0, xmm0")
@@ -87,9 +87,16 @@ func (g *generator) native(e *ir.CallNative) {
 			g.line("    movsd [esp], xmm0")
 			g.load("esp", 0)
 		} else {
-			g.line("    mov eax, [esp+4]\n    shr eax, 31\n    ucomisd xmm0, xmm0\n    setnp cl\n    and al, cl\n    xor edx, edx")
+			g.helper("rs_float", "ebx", strconv.Itoa(int('s')), strconv.Itoa(f.Result.Bits), "0")
 		}
 		g.drop(1)
+		return
+	}
+	if f.Package == "math" && f.Name == "signbit" {
+		g.load("esp", 0)
+		g.drop(1)
+		g.floatNaN()
+		g.line("    xor al, 1\n    shr edx, 31\n    and eax, edx\n    xor edx, edx")
 		return
 	}
 	op, ok := abi.HostFunctions[f.Package+"."+f.JSName]

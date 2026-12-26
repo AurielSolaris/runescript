@@ -77,13 +77,18 @@ type generator struct {
 	err                                   error
 	graphics                              bool
 	crypto                                bool
+	simd                                  bool
 	constructorEnd                        int
 }
 type loopLabels struct{ end, next, handlers, finally int }
 
-func Emit(p *ir.Program) ([]byte, error) {
-	g := generator{functions: make(map[*ir.Func]int)}
-	g.code.WriteString(Header + prelude)
+func Emit(p *ir.Program, simd bool) ([]byte, error) {
+	g := generator{functions: make(map[*ir.Func]int), simd: simd}
+	g.code.WriteString(Header)
+	if !simd {
+		g.line("cpu 386")
+	}
+	g.code.WriteString(prelude)
 	g.functionID(p.Entry)
 	for n := 0; n < len(g.pending); n++ {
 		g.fn = g.pending[n]

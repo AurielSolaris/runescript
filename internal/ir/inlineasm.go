@@ -24,7 +24,8 @@ func (v *verifier) asmReturn(e *InlineAsm, cast *Convert) {
 		v.fnBeingVerified.Pkg == "" || !slices.Contains(v.program.Funcs, v.fnBeingVerified) {
 		v.fail("inline assembly outside a top-level helper")
 	}
-	if e.Arch != inlineasm.X86_64 || !inlineasm.ValueType(e.T) || len(e.Inputs) < 1 || len(e.Inputs) > 2 || len(e.Code) == 0 {
+	if e.Arch != inlineasm.X86_64 && e.Arch != inlineasm.X86 ||
+		!inlineasm.ValueType(e.T) || len(e.Inputs) < 1 || len(e.Inputs) > 2 || len(e.Code) == 0 {
 		v.fail("invalid inline assembly contract")
 	}
 	result := e.T
@@ -57,12 +58,12 @@ func (v *verifier) asmReturn(e *InlineAsm, cast *Convert) {
 
 // InlineAsmDiagnostic checks verified IR before a backend that cannot emit it.
 // Verified blocks can only occur in top-level function bodies.
-func InlineAsmDiagnostic(p *Program, target string) *diagnostics.Diagnostic {
+func InlineAsmDiagnostic(p *Program, target string, supported ...inlineasm.Architecture) *diagnostics.Diagnostic {
 	var failure *diagnostics.Diagnostic
 	for _, f := range p.Funcs {
 		if !Walk(f.Body, func(node any) WalkAction {
-			if e, ok := node.(*InlineAsm); ok {
-				failure = inlineasm.Unsupported(e.Site, target)
+			if e, ok := node.(*InlineAsm); ok && !slices.Contains(supported, e.Arch) {
+				failure = inlineasm.Unsupported(e.Site, target, e.Arch)
 				return WalkStop
 			}
 			return WalkChildren

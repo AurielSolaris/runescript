@@ -192,7 +192,7 @@ func compileExpr(e ir.Expr) expression {
 		x := compileExpr(e.X)
 		return func(in *interp, f *frame) Value { return boolean(!x(in, f).Bool) }
 	case *ir.InlineAsm:
-		panic(inlineasm.Unsupported(e.Site, "the Go VM"))
+		panic(inlineasm.Unsupported(e.Site, "the Go VM", e.Arch))
 	case *ir.Arith:
 		if e.T.Kind == types.Float {
 			calc := compileFloat(e)

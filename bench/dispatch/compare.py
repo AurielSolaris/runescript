@@ -1,13 +1,16 @@
-"""Compare direct, inherited and interface dispatch in the VM and JavaScript."""
+"""Compare direct, inherited and interface dispatch across RuneScript targets."""
 
 import argparse
 from pathlib import Path
 from statistics import median
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "bench" / "tools"))
+from native_lanes import native_lanes
 
 
 def main():
@@ -29,10 +32,9 @@ def main():
         subprocess.run(["go", "build", "-o", cli, "./cmd/runescript"], cwd=ROOT, check=True)
         subprocess.run([cli, "build", "--target", "js", "-o", js, "main.rsc"], cwd=HERE, check=True)
         print(f"{args.samples} batches of {args.calls:,} calls after {args.warmups} warmups per lane.")
-        for label, command in (
-            ("RuneScript VM", (cli, "run", "main.rsc")),
-            ("RuneScript → JS", ("node", js)),
-        ):
+        commands = {"RuneScript VM": [cli, "run", "main.rsc"], "JS": ["node", js]}
+        commands.update(native_lanes(cli, "main.rsc", directory, cwd=HERE))
+        for label, command in commands.items():
             output = subprocess.check_output([*command, *params], cwd=HERE, text=True)
             cases = [[], [], []]
             for line in output.splitlines():

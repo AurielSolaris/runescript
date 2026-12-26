@@ -28,3 +28,8 @@ Go 1.27.5, Python 3.14.10, Node 26.15.0, and TypeScript 0.9.7.
 | my-atoi | 8.817 | 15.461 | 36.963 | match |
 | pow | 8.582 | 14.121 | 34.078 | match |
 | three-sum-closest | 8.211 | 13.587 | 30.838 | match |
+
+The benchmark also checks generated JavaScript and the four Linux NASM
+configurations. See the [current benchmark table](../../README.md#leetcode-examples-across-three-languages).
+Native cells are available for examples that compile with the native
+standard-library subset.

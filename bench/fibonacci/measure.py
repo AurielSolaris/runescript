@@ -6,6 +6,13 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from native_lanes import native_lanes
+
+x86 = "--x86" in sys.argv
+if x86:
+    sys.argv.remove("--x86")
+
 ref = Path(sys.argv[1]).resolve()
 compiler = sys.argv[2] if len(sys.argv) > 2 else "runescript"
 source = Path("main.rsc").resolve()
@@ -25,18 +32,23 @@ def measure(name, command):
     print(name, mean, runs, result, flush=True)
 
 with tempfile.TemporaryDirectory() as work:
-    js, native = Path(work, "main.mjs"), Path(work, "native")
-    for target, path in [("js", js), ("native", native)]:
-        subprocess.run([compiler, "build", "--target", target, "-o", path, source], check=True)
-    for name, command in {
+    js = Path(work, "main.mjs")
+    subprocess.run([compiler, "build", "--target", "js", "-o", js, source], check=True)
+    commands = {
         "RS-VM · Closure": [compiler, "run", source],
         "RS-VM · Register": [compiler, "run", "--register-vm", source],
-        "RS-ASM": [native],
         "RS-JS · Bun": ["bun", js],
         "RS-JS · Node": ["node", js],
-    }.items():
+    }
+    if x86:
+        commands.update(native_lanes(compiler, source, work, cwd=source.parent))
+    else:
+        native = Path(work, "native")
+        subprocess.run([compiler, "build", "--target", "native", "-o", native, source], check=True)
+        commands["RS-ASM"] = [native]
+    for name, command in commands.items():
         measure(name, command)
-    Path("rs.json").write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n")
+    Path("rs-x86.json" if x86 else "rs.json").write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n")
 
 results.clear()
 with tempfile.TemporaryDirectory() as work:
@@ -57,4 +69,4 @@ with tempfile.TemporaryDirectory() as work:
         "Python": ["python3", "py/run.py"],
     }.items():
         measure(name, command)
-    Path("comparisons.json").write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n")
+    Path("comparisons-x86.json" if x86 else "comparisons.json").write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n")

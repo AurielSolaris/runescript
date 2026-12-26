@@ -87,3 +87,8 @@ clang -O3 -I../lib/c -masm=intel -S c/levenshtein.c -o clang-lev.s
 g++ -march=native -std=c++23 -O3 -Ofast -I../lib/cpp -masm=intel -S cpp/run.cpp -o gpp-lev.s
 clang++ -march=native -std=c++23 -O3 -Ofast -I../lib/cpp -masm=intel -S cpp/run.cpp -o clangpp-lev.s
 ```
+
+Pass `--x86` to both `measure.py` and `compare.py` for the expanded README
+table. This adds the four native configurations and writes
+`rs-x86.json` and `comparisons-x86.json`. Keep the original timing files
+when rendering the original videos.

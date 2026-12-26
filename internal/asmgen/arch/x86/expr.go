@@ -83,10 +83,7 @@ func (g *generator) expr(e ir.Expr) {
 	case *ir.FloatTest:
 		g.expr(e.X)
 		if e.Name == "isNaN" {
-			g.push()
-			g.line("    movsd xmm0, [esp]")
-			g.drop(1)
-			g.line("    ucomisd xmm0, xmm0\n    setp al")
+			g.floatNaN()
 		} else {
 			g.line("    and edx, 0x7ff00000\n    cmp edx, 0x7ff00000\n    setne al")
 		}
@@ -192,6 +189,8 @@ func (g *generator) expr(e ir.Expr) {
 		g.call(nil, e.Args, e.Site)
 	case *ir.CallNative:
 		g.native(e)
+	case *ir.InlineAsm:
+		g.inlineAsm(e)
 	case *ir.Trace:
 		g.trace(e)
 	case *ir.NewError:
@@ -231,12 +230,37 @@ func (g *generator) expr(e ir.Expr) {
 			if i == e.Index {
 				continue
 			}
-			g.line("    movq xmm0, [ecx+%d]\n    movq [eax+%d], xmm0", 8*i, 8*i)
+			g.copySlot(i, "ecx", 8*i)
 		}
-		g.line("    movq xmm0, [esp]\n    movq [eax+%d], xmm0\n    xor edx, edx", 8*e.Index)
+		g.copySlot(e.Index, "esp", 0)
+		g.line("    xor edx, edx")
 		g.drop(2)
 	default:
 		g.unsupported("expression %T", e)
+	}
+}
+
+// floatNaN tests EDX:EAX and puts the result in AL, preserving both ECX and EDX.
+func (g *generator) floatNaN() {
+	nan := g.label()
+	g.line("    push edx\n    and edx, 0x7fffffff\n    cmp edx, 0x7ff00000\n    pop edx")
+	g.jump("jne", nan)
+	g.line("    test eax, eax\n    setne al")
+	done := g.label()
+	g.jump("jmp", done)
+	g.mark(nan)
+	g.line("    seta al")
+	g.mark(done)
+}
+
+// copySlot preserves the destination object in EAX and the source base.
+func (g *generator) copySlot(index int, base string, offset int) {
+	if g.simd {
+		g.line("    movq xmm0, [%s+%d]\n    movq [eax+%d], xmm0", base, offset, 8*index)
+		return
+	}
+	for half := 0; half < 8; half += 4 {
+		g.line("    mov edx, [%s+%d]\n    mov [eax+%d], edx", base, offset+half, 8*index+half)
 	}
 }
 
@@ -253,9 +277,16 @@ func (g *generator) compare(e *ir.Compare) {
 	g.args([]ir.Expr{e.X, e.Y})
 	cc := map[ir.Operator]string{ir.OpEqual: "e", ir.OpNotEqual: "ne", ir.OpLess: "b", ir.OpLessEqual: "be", ir.OpGreater: "a", ir.OpGreaterEqual: "ae"}[e.Op]
 	if kind == types.Float {
-		g.line("    movsd xmm0, [esp+8]\n    movsd xmm1, [esp]")
-		g.drop(2)
-		g.line("    ucomisd xmm0, xmm1\n    set%s al", cc)
+		if g.simd {
+			g.line("    movsd xmm0, [esp+8]\n    movsd xmm1, [esp]")
+			g.drop(2)
+			g.line("    ucomisd xmm0, xmm1")
+		} else {
+			g.line("    fld qword [esp]\n    fld qword [esp+8]\n    fucompp")
+			g.drop(2)
+			g.line("    fstsw ax\n    sahf")
+		}
+		g.line("    set%s al", cc)
 		if e.Op == ir.OpNotEqual {
 			g.line("    setp cl\n    or al, cl")
 		} else {

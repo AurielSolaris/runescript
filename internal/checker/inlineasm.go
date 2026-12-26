@@ -1,16 +1,21 @@
 package checker
 
 import (
+	"slices"
+
 	"github.com/AurielSolaris/runescript/internal/ast"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/inlineasm"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
 
-func (info *Info) InlineAsmDiagnostics(target string) []*diagnostics.Diagnostic {
+func (info *Info) InlineAsmDiagnostics(target string, supported ...inlineasm.Architecture) []*diagnostics.Diagnostic {
 	var ds []*diagnostics.Diagnostic
 	for e := range info.InlineAsm {
-		ds = append(ds, inlineasm.Unsupported(e.Arch.Span, target))
+		arch := inlineasm.ParseArchitecture(e.Arch.Name)
+		if !slices.Contains(supported, arch) {
+			ds = append(ds, inlineasm.Unsupported(e.Arch.Span, target, arch))
+		}
 	}
 	return diagnostics.SortByPosition(ds)
 }
@@ -23,9 +28,9 @@ func (c *checker) asmExpr(e *ast.AsmExpr) *types.Type {
 	case c.topFunction == nil || c.asmReturn != e:
 		c.errorf(diagnostics.AsmPlacement, e.Keyword, "inline assembly must be returned from a top-level helper").
 			WithHelp("return the block directly or wrap it in one explicit cast")
-	case e.Arch.Name != "x86_64":
+	case inlineasm.ParseArchitecture(e.Arch.Name) == 0:
 		c.errorf(diagnostics.AsmArchitecture, e.Arch.Span, "unsupported assembly architecture '%s'", e.Arch.Name).
-			WithHelp("use x86_64")
+			WithHelp("use x86 or x86_64")
 	default:
 		return c.checkAsmBody(e)
 	}

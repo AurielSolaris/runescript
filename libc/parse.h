@@ -2,7 +2,11 @@
 #include "big.h"
 #include "decimal.h"
 #include "memory.h"
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
+#if defined(__SSE2__) && !defined(RUNE_SCALAR_BYTE_KERNELS)
 // Consume eight ASCII digits only after the caller has checked the span.
 // Saturating subtraction tests all eight lanes before any accumulation.
 static inline int rune_digits8(const unsigned char *s, uint32_t *out) {
@@ -15,6 +19,7 @@ static inline int rune_digits8(const unsigned char *s, uint32_t *out) {
     *out = _mm_cvtsi128_si32(halves) * 10000u + _mm_cvtsi128_si32(_mm_srli_si128(halves, 4));
     return 1;
 }
+#endif
 
 static inline double rune_from_bits(uint64_t bits) {
     double value;
@@ -185,6 +190,7 @@ static inline enum rune_parse_result rune_parse_general(const unsigned char *s, 
     for (int part = 0; part < 2; part++) {
         size_t start = i;
         while (i < n && s[i] >= '0' && s[i] <= '9') {
+#if defined(__SSE2__) && !defined(RUNE_SCALAR_BYTE_KERNELS)
             uint32_t chunk;
             if (n - i >= 8 && kept <= 10 && (kept || s[i] != '0') && rune_digits8(s + i, &chunk)) {
                 small = small * 100000000 + chunk;
@@ -193,6 +199,7 @@ static inline enum rune_parse_result rune_parse_general(const unsigned char *s, 
                 digits += 8;
                 continue;
             }
+#endif
             unsigned digit = s[i++] - '0';
             digits++;
             if (!kept && !digit) {
@@ -246,6 +253,7 @@ static inline enum rune_parse_result rune_parse_general(const unsigned char *s, 
     }
     int scale = (int)point - (int)kept;
     if (kept <= 19) {
+#if defined(__SSE2__)
         // Both operands must be exactly representable for a single IEEE rounding.
         if (small <= (UINT64_C(1) << 53) && scale >= -22 && scale <= 22 &&
             (_mm_getcsr() & _MM_ROUND_MASK) == _MM_ROUND_NEAREST) {
@@ -254,6 +262,7 @@ static inline enum rune_parse_result rune_parse_general(const unsigned char *s, 
             *out = neg ? -x : x;
             return RUNE_OK;
         }
+#endif
 #if defined(__SIZEOF_INT128__)
         if (scale >= -27 && scale <= 27) {
             *out = rune_from_bits(sign | rune_small_ratio(small, scale));
@@ -291,16 +300,19 @@ static inline enum rune_parse_result rune_parse_f64(const unsigned char *s, size
                 *out = neg ? -(double)value : (double)value;
                 return RUNE_OK;
             }
+#if defined(__SSE2__) || defined(__SIZEOF_INT128__)
             if (i + 1 < n && s[i] == '.') {
                 size_t frac = ++i;
                 while (i < n && (unsigned)(s[i] - '0') < 10) value = value * 10 + s[i++] - '0';
                 if (i == n) {
+#if defined(__SSE2__)
                     if (value <= (UINT64_C(1) << 53) &&
                         (_mm_getcsr() & _MM_ROUND_MASK) == _MM_ROUND_NEAREST) {
                         double x = (double)value / rune_pow10[i - frac];
                         *out = neg ? -x : x;
                         return RUNE_OK;
                     }
+#endif
 #if defined(__SIZEOF_INT128__)
                     if (value) {
                         *out = rune_from_bits(((uint64_t)neg << 63) |
@@ -310,6 +322,7 @@ static inline enum rune_parse_result rune_parse_f64(const unsigned char *s, size
 #endif
                 }
             }
+#endif
         }
     }
     return rune_parse_general(s, n, out);

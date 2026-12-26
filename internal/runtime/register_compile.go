@@ -175,7 +175,7 @@ func (c *registerCompiler) expr(e ir.Expr) int {
 	case *ir.Null:
 		i.op, i.literal = regLiteral, scalar{null: true}
 	case *ir.InlineAsm:
-		panic(inlineasm.Unsupported(e.Site, "the Go VM"))
+		panic(inlineasm.Unsupported(e.Site, "the Go VM", e.Arch))
 	case *ir.Arith:
 		i.x, i.y, i.expr = c.expr(e.X), c.expr(e.Y), e
 		switch {

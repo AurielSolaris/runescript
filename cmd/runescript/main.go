@@ -44,12 +44,13 @@ const usage = `usage:
   runescript build [flags] --target web [-o <directory>] [--source-map] [--extract-css] [--minify] [--split-routes] [project]
                              build static and hydrated pages with rune:dom
                              --analyze, --report-size or --explain-deps
-  runescript build [flags] --target asm [--arch <cpu>] [-o <out.asm>] <file>
+  runescript build [flags] --target asm [--arch <cpu>] [--simd] [-o <out.asm>] <file>
                              emit Linux x86 or x86-64 NASM
-  runescript build [flags] --target native [--arch <cpu>] [-o <executable>] <file>
+  runescript build [flags] --target native [--arch <cpu>] [--simd] [-o <executable>] <file>
                              assemble and link a supported program using NASM and cc
                              CPUs: x86, x86-64 (default), x86-64-v2,
                              x86-64-v3, x86-64-v4, native
+                             --simd enables packed code and requires SSE2 for x86
   runescript init web [--template minimal|dashboard|docs|desktop] [directory]
   runescript preview [--port <n>] [--open] [dist]
   runescript test --browser [--chrome <path>] [project]
@@ -297,6 +298,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	fs, policy := flags("build", stderr)
 	target := fs.String("target", "js", "")
 	arch := fs.String("arch", "", "")
+	simd := fs.Bool("simd", false, "")
 	out := fs.String("o", "", "")
 	sourceMap := fs.Bool("source-map", false, "")
 	analyze := fs.Bool("analyze", false, "")
@@ -321,6 +323,10 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	nativeTarget := *target == "asm" || *target == "native"
+	if *simd && !nativeTarget {
+		fmt.Fprintln(stderr, "runescript: --simd requires --target asm or native")
+		return exitUsage
+	}
 	if *arch != "" && !nativeTarget {
 		fmt.Fprintln(stderr, "runescript: --arch requires --target asm or native")
 		return exitUsage
@@ -444,7 +450,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if nativeTarget {
-		return buildNative(in, *arch, *out, *target == "native", stderr)
+		return buildNative(in, *arch, *out, *target == "native", *simd, stderr)
 	}
 	opts := jsgen.Options{Version: Version}
 	if *sourceMap {
@@ -490,7 +496,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func buildNative(in driver.Input, arch, output string, link bool, stderr io.Writer) int {
+func buildNative(in driver.Input, arch, output string, link, simd bool, stderr io.Writer) int {
 	info, ds, err := driver.CheckInput(in)
 	if len(ds) > 0 {
 		report(stderr, ds)
@@ -500,13 +506,12 @@ func buildNative(in driver.Input, arch, output string, link bool, stderr io.Writ
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitUsage
 	}
-	if asmgen.UsesX86(arch) {
-		if ds := info.InlineAsmDiagnostics("32-bit x86"); len(ds) != 0 {
-			report(stderr, ds)
-			return exitCompileError
-		}
+	name, dialect := asmgen.InlineArchitecture(arch)
+	if ds := info.InlineAsmDiagnostics(name, dialect); len(ds) != 0 {
+		report(stderr, ds)
+		return exitCompileError
 	}
-	asm, err := asmgen.EmitFor(ir.LowerWithoutStatementSpans(info), arch)
+	asm, err := asmgen.EmitWithSIMD(ir.LowerWithoutStatementSpans(info), arch, simd)
 	if err != nil {
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitCompileError

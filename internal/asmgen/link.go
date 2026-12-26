@@ -43,6 +43,7 @@ func Link(asm []byte, output string) error {
 		return fmt.Errorf("native linking requires Linux x86 or x86-64; use --target asm to emit NASM source")
 	}
 	profile, format := X86_64, "elf64"
+	asm, simd := bytes.CutPrefix(asm, []byte(simdMarker))
 	if bytes.HasPrefix(asm, []byte(profilePrefix)) {
 		name, body, ok := bytes.Cut(asm[len(profilePrefix):], []byte("\n"))
 		if !ok {
@@ -56,7 +57,7 @@ func Link(asm []byte, output string) error {
 	if bytes.HasPrefix(body, []byte(x86.Header)) {
 		profile, format = X86, "elf32"
 	}
-	flags, err := libc.Flags(profile)
+	flags, err := libc.FlagsWithSIMD(profile, simd)
 	if err != nil {
 		return err
 	}
