@@ -23,18 +23,20 @@ private int compare(cli.Input left, cli.Input right, string first, string second
             }
             return 1;
         }
-        while (atLeft < a.length && atRight < b.length) {
-            if (a[atLeft] != b[atRight]) {
-                if (!silent) {
-                    trace(first + " " + second + " differ: byte " + (string) byteNumber + ", line " + (string) line);
-                }
-                return 1;
+        int available = a.length - atLeft;
+        int rightAvailable = b.length - atRight;
+        if (rightAvailable < available) { available = rightAvailable; }
+        int matched = io.stream.commonPrefix(a, atLeft, b, atRight, available);
+        if (!silent) { line += (int64) io.stream.countByte(a, atLeft, matched, 10); }
+        byteNumber += (int64) matched;
+        if (matched < available) {
+            if (!silent) {
+                trace(first + " " + second + " differ: byte " + (string) byteNumber + ", line " + (string) line);
             }
-            if (a[atLeft] == 10) { line++; }
-            byteNumber++;
-            atLeft++;
-            atRight++;
+            return 1;
         }
+        atLeft += matched;
+        atRight += matched;
     }
     return 0;
 }

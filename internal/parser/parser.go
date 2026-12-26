@@ -825,6 +825,9 @@ var assignOps = map[string]bool{"+=": true, "-=": true, "*=": true, "/=": true, 
 // simpleStmt parses a declaration, assignment, increment, or call without
 // its terminating ';'. Declarations are allowed only when allowDecl is set.
 func (p *parser) simpleStmt(allowDecl bool) ast.Stmt {
+	if p.asmStart() {
+		p.failHelp(diagnostics.ParseUnexpected, p.tok().Span, "use the expression as the return value of a top-level helper", "assembly requires a return value")
+	}
 	if p.typedNullStart() {
 		return p.exprOrSet()
 	}
@@ -1171,6 +1174,9 @@ func (p *parser) typedNullStart() bool {
 }
 
 func (p *parser) primary() ast.Expr {
+	if p.asmStart() {
+		return p.asmExpr()
+	}
 	t := p.tok()
 	if p.typedNullStart() {
 		typ := p.typeRef("type before '.null'")

@@ -107,6 +107,8 @@ const (
 	HostCryptoVerifyHMAC
 	HostCryptoSeal
 	HostCryptoOpen
+	HostStreamCommonPrefix
+	HostStreamCountByte
 )
 
 func UsesGraphics(op int) bool {
@@ -123,6 +125,7 @@ var HostFunctions = map[string]int{
 	"process.args": HostArgs, "string.hasPrefix": HostPrefix, "io.error": HostError,
 	"io.streamOpen": HostOpen, "io.streamReadInput": HostReadInput, "io.streamReadFile": HostReadFile,
 	"io.streamWrite": HostWrite, "io.streamClose": HostClose,
+	"io.streamCommonPrefix": HostStreamCommonPrefix, "io.streamCountByte": HostStreamCountByte,
 	"string.len": HostStringLen, "string.runeCount": HostRuneCount,
 	"string.index": HostStringIndex, "string.lastIndex": HostStringLastIndex,
 	"string.count": HostStringCount, "string.hasSuffix": HostStringSuffix,

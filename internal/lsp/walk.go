@@ -234,6 +234,11 @@ func children(n node) []node {
 		}
 	case *ast.ParenExpr:
 		add(n.X)
+	case *ast.AsmExpr:
+		add(n.Result)
+		for _, binding := range n.Bindings {
+			add(binding.Value)
+		}
 	case *ast.CastExpr:
 		add(n.Type, n.X)
 	case *ast.NewExpr:

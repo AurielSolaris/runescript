@@ -9,6 +9,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/ast"
 	"github.com/AurielSolaris/runescript/internal/conv"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
+	"github.com/AurielSolaris/runescript/internal/inlineasm"
 	"github.com/AurielSolaris/runescript/internal/loader"
 	"github.com/AurielSolaris/runescript/internal/types"
 	"github.com/AurielSolaris/runescript/stdlib"
@@ -214,6 +215,8 @@ func (c *checker) expr(e ast.Expr) operand {
 
 func (c *checker) exprInner(e ast.Expr) operand {
 	switch e := e.(type) {
+	case *ast.AsmExpr:
+		return operand{typ: c.asmExpr(e)}
 	case *ast.IntLit:
 		return operand{typ: types.UntypedConst, konst: new(big.Int).SetUint64(e.Value)}
 	case *ast.FloatLit:
@@ -1065,6 +1068,13 @@ func (c *checker) cast(e *ast.CastExpr) *types.Type {
 			d.WithHelp("use the error's fields, e.g. e.message")
 		}
 		return types.InvalidT
+	}
+	if block, ok := unparen(e.X).(*ast.AsmExpr); ok && block == c.asmReturn {
+		if !types.Identical(c.result, to) || !inlineasm.ResultConversion(from, to) {
+			c.errorf(diagnostics.AsmResult, e.Type.Span, "cannot return assembly result '%s' as '%s' through '%s' on x86-64", from, c.result, to).
+				WithHelp("cast to the function result using a supported native conversion, such as int32 to int64")
+			return types.InvalidT
+		}
 	}
 	return to
 }

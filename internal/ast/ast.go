@@ -642,3 +642,25 @@ func (*MElement) markup()          {}
 func (*MText) markup()             {}
 func (*MInterp) markup()           {}
 func (*MIf) markup()               {}
+
+// AsmExpr binds RuneScript expressions before executing a sequence of instructions.
+type AsmExpr struct {
+	Arch                 *Ident
+	Result               *TypeRef
+	Bindings             []AsmBinding
+	Instructions         []AsmInstruction
+	Keyword, Close, Span Span
+}
+
+type AsmBinding struct {
+	Name  *Ident
+	Value Expr
+}
+
+type AsmInstruction struct {
+	Mnemonic *Ident
+	Operands []*Ident
+}
+
+func (e *AsmExpr) NodeSpan() Span { return e.Span }
+func (*AsmExpr) expr()            {}

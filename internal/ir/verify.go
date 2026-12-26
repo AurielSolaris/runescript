@@ -15,7 +15,7 @@ import (
 // before generating code, so a checker bug cannot turn into unguarded
 // output.
 func Verify(p *Program) (err error) {
-	v := &verifier{seen: map[*Func]bool{}}
+	v := &verifier{seen: map[*Func]bool{}, program: p}
 	defer func() {
 		if r := recover(); r != nil {
 			if e, ok := r.(verifyError); ok {
@@ -31,6 +31,7 @@ func Verify(p *Program) (err error) {
 	for _, f := range p.Funcs {
 		v.fn(f)
 	}
+	v.fn(p.Entry)
 	return nil
 }
 
@@ -39,10 +40,12 @@ type verifyError struct{ msg string }
 func (e verifyError) Error() string { return "ir: internal compiler error: " + e.msg }
 
 type verifier struct {
-	seen        map[*Func]bool
-	result      *types.Type // result type of the function being verified
-	loops       int
-	constructor bool
+	program         *Program
+	fnBeingVerified *Func
+	seen            map[*Func]bool
+	result          *types.Type // result type of the function being verified
+	loops           int
+	constructor     bool
 	// wideOK is set while verifying an operand that may be a wide
 	// intermediate (Arith.Wide).
 	wideOK bool
@@ -69,10 +72,13 @@ func (v *verifier) fn(f *Func) {
 			v.fail("parameter %q of %q has type %s, signature says %s", p.Name, f.Name, p.Type, f.Type.Params[i])
 		}
 	}
+	previous := v.fnBeingVerified
+	v.fnBeingVerified = f
 	savedResult, savedLoops, savedCtor := v.result, v.loops, v.constructor
 	v.result, v.loops, v.constructor = f.Type.Result, 0, false
 	v.block(f.Body)
 	v.result, v.loops, v.constructor = savedResult, savedLoops, savedCtor
+	v.fnBeingVerified = previous
 }
 
 // storable rejects types no value can have.
@@ -133,6 +139,16 @@ func (v *verifier) stmt(s Stmt) {
 		}
 		if v.result.Kind == types.Void {
 			v.fail("void function returns a value")
+		}
+		switch value := s.Value.(type) {
+		case *InlineAsm:
+			v.asmReturn(value, nil)
+			return
+		case *Convert:
+			if block, ok := value.X.(*InlineAsm); ok {
+				v.asmReturn(block, value)
+				return
+			}
 		}
 		v.same(v.result, s.Value, "return value")
 	case *ConstructorBody:
@@ -205,6 +221,8 @@ func (v *verifier) expr(e Expr) *types.Type {
 	wideOK := v.wideOK
 	v.wideOK = false
 	switch e := e.(type) {
+	case *InlineAsm:
+		v.fail("inline assembly must be the returned value of a top-level helper")
 	case *Null:
 		if e.T.Kind == types.Void {
 			v.fail("null of type void")

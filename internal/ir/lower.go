@@ -8,6 +8,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/ast"
 	"github.com/AurielSolaris/runescript/internal/checker"
 	"github.com/AurielSolaris/runescript/internal/dom"
+	"github.com/AurielSolaris/runescript/internal/inlineasm"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
 
@@ -570,14 +571,21 @@ func (l *lowerer) value(e ast.Expr) Expr {
 }
 
 func requireValue(e Expr, site Span) Expr {
+	if knownValue(e) {
+		return e
+	}
+	return &RequireValue{X: e, Site: site}
+}
+
+func knownValue(e Expr) bool {
 	switch e.(type) {
 	case *IntConst, *FloatConst, *StringConst, *BoolConst, *CharConst,
 		*FuncRef, *Lambda, *ArrayLit, *SetLit, *StructLit, *ObjectNew, *NewError,
 		*RequireValue, *IsNull, *Arith, *Bits, *Complement, *Shift, *Neg,
-		*Not, *Logic, *Compare, *Concat, *Convert, *ArrayLen:
-		return e
+		*Not, *Logic, *Compare, *Concat, *Convert, *ArrayLen, *InlineAsm:
+		return true
 	}
-	return &RequireValue{X: e, Site: site}
+	return false
 }
 
 func (l *lowerer) expr(e ast.Expr) Expr {
@@ -593,6 +601,12 @@ func (l *lowerer) expr(e ast.Expr) Expr {
 	switch e := e.(type) {
 	case *ast.FloatLit:
 		l.ice("float literal at %s was not given a type", e.Span.Start)
+	case *ast.AsmExpr:
+		inputs := make([]Expr, 0, len(e.Bindings))
+		for _, binding := range e.Bindings {
+			inputs = append(inputs, l.value(binding.Value))
+		}
+		return &InlineAsm{Arch: inlineasm.X86_64, T: l.info.Types[e], Inputs: inputs, Code: l.info.InlineAsm[e], Site: e.Arch.Span}
 	case *ast.CastExpr:
 		return &Convert{X: requireValue(widen(l.expr(e.X)), e.X.NodeSpan()), To: l.concrete(e, l.info.Types[e]), Site: e.Span}
 	case *ast.ThisExpr:

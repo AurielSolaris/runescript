@@ -75,17 +75,27 @@ func RunRegisterEnv(p *ir.Program, env *stdlib.Env) (int, error) {
 // compiled code between runs. Each run gets fresh execution state. Calls to the
 // returned function must be sequential.
 func CachedRunner(p *ir.Program, useRegisters bool) func(*stdlib.Env) (int, error) {
+	if d := ir.InlineAsmDiagnostic(p, "the Go VM"); d != nil {
+		return func(*stdlib.Env) (int, error) { return 0, d }
+	}
 	closures := make(map[*ir.Func]statement)
 	var registers map[*ir.Func]*registerCode
 	if useRegisters {
 		registers = make(map[*ir.Func]*registerCode)
 	}
 	return func(env *stdlib.Env) (int, error) {
-		return runEnv(p, env, closures, registers)
+		return runCompatible(p, env, closures, registers)
 	}
 }
 
 func runEnv(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statement, registers map[*ir.Func]*registerCode) (code int, err error) {
+	if d := ir.InlineAsmDiagnostic(p, "the Go VM"); d != nil {
+		return 0, d
+	}
+	return runCompatible(p, env, codeCache, registers)
+}
+
+func runCompatible(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statement, registers map[*ir.Func]*registerCode) (code int, err error) {
 	out := env.Stdout
 	if len(p.Externs) > 0 {
 		// The driver reports this as ASX-TARGET-002 before calling Run.
@@ -97,6 +107,8 @@ func runEnv(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statement, re
 	defer func() {
 		if r := recover(); r != nil {
 			switch r := r.(type) {
+			case *diagnostics.Diagnostic:
+				err = r
 			case *Error:
 				err = r
 			case thrown:

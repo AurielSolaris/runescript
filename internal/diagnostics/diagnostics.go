@@ -106,6 +106,16 @@ const (
 	TargetNeedsNative  Code = "TARGET-003"
 	TargetNeedsLiteral Code = "TARGET-004"
 	TargetNoJavaScript Code = "TARGET-005"
+	TargetInlineAsm    Code = "TARGET-006"
+
+	AsmInMain       Code = "ASM-001"
+	AsmPlacement    Code = "ASM-002"
+	AsmArchitecture Code = "ASM-003"
+	AsmInstruction  Code = "ASM-004"
+	AsmOutput       Code = "ASM-005"
+	AsmResult       Code = "ASM-006"
+	AsmInput        Code = "ASM-007"
+	AsmOperand      Code = "ASM-008"
 
 	// Templates (rune:dom).
 	TmplPlacement       Code = "TMPL-001" // a template that does not end a function returning Element

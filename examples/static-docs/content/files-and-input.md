@@ -221,7 +221,12 @@ EOF. Read and write failures throw an `Error`.
 | `io.stream.write(Array<uint8> bytes)` | Writes the bytes to stdout |
 | `io.stream.open(string path)` | Opens a file and returns an `io.Reader` |
 | `io.stream.read(io.Reader reader, int limit)` | Reads the next chunk from the file |
+| `io.stream.commonPrefix(a, startA, b, startB, length)` | Counts matching bytes from the beginning of two byte-array ranges, stopping at the first difference |
+| `io.stream.countByte(bytes, start, length, value)` | Counts occurrences of a `uint8` value within a byte-array range |
 | `io.stream.close(io.Reader reader)` | Closes the reader. Closing it again succeeds. Reading from a closed reader throws an error. |
+
+The byte-range operations use zero-based starts and a nonnegative length.
+An out-of-bounds range throws `RangeError`.
 
 This program copies stdin to stdout in chunks of up to 4,096 bytes.
 Each write sends the bytes as-is.

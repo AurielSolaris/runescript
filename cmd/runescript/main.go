@@ -500,6 +500,12 @@ func buildNative(in driver.Input, arch, output string, link bool, stderr io.Writ
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitUsage
 	}
+	if asmgen.UsesX86(arch) {
+		if ds := info.InlineAsmDiagnostics("32-bit x86"); len(ds) != 0 {
+			report(stderr, ds)
+			return exitCompileError
+		}
+	}
 	asm, err := asmgen.EmitFor(ir.LowerWithoutStatementSpans(info), arch)
 	if err != nil {
 		fmt.Fprintf(stderr, "runescript: %v\n", err)

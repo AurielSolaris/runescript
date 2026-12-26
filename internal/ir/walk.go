@@ -117,6 +117,8 @@ func (w walker) node(node any) bool {
 		return w.node(n.X) && walkEach(w, n.Args)
 	case *Neg:
 		return w.node(n.X)
+	case *InlineAsm:
+		return walkEach(w, n.Inputs)
 	case *Convert:
 		return w.node(n.X)
 	case *NewError:

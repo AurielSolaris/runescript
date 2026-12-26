@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"github.com/AurielSolaris/runescript/internal/conv"
+	"github.com/AurielSolaris/runescript/internal/inlineasm"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
@@ -190,6 +191,8 @@ func compileExpr(e ir.Expr) expression {
 	case *ir.Not:
 		x := compileExpr(e.X)
 		return func(in *interp, f *frame) Value { return boolean(!x(in, f).Bool) }
+	case *ir.InlineAsm:
+		panic(inlineasm.Unsupported(e.Site, "the Go VM"))
 	case *ir.Arith:
 		if e.T.Kind == types.Float {
 			calc := compileFloat(e)

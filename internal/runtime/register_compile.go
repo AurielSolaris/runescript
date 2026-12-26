@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"github.com/AurielSolaris/runescript/internal/inlineasm"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
 )
@@ -173,6 +174,8 @@ func (c *registerCompiler) expr(e ir.Expr) int {
 		i.op, i.literal = regLiteral, scalar{bits: int64(e.Value)}
 	case *ir.Null:
 		i.op, i.literal = regLiteral, scalar{null: true}
+	case *ir.InlineAsm:
+		panic(inlineasm.Unsupported(e.Site, "the Go VM"))
 	case *ir.Arith:
 		i.x, i.y, i.expr = c.expr(e.X), c.expr(e.Y), e
 		switch {
