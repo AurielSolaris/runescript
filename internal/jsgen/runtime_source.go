@@ -76,6 +76,9 @@ func (g *gen) runtimeSelection() []bool {
 	for pkg := range g.stdPkgs {
 		keep[pkg] = true
 	}
+	if g.stdMethods["matrix.det"] {
+		keep["math"] = true // determinant uses the shared frexp and ldexp helpers
+	}
 	for _, pkg := range hostPackages {
 		if keep[pkg] {
 			keep["host"] = true

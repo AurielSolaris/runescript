@@ -211,6 +211,18 @@ func (g *generator) native(e *ir.CallNative) {
 		kind = 1 // std:string slice faults are RangeError.
 	}
 	site := g.faultFormatKind(diagnostics.RunNativeFailed, e.Site, message, kind)
+	if abi.UsesMatrix(op) {
+		g.host, g.matrix = true, true
+		for _, arg := range e.Args {
+			g.expr(arg)
+			g.push()
+		}
+		nullSite := g.faultFormat(diagnostics.RunNullValue, e.Site, "%s")
+		g.line("    lea rax, [rs_data_%d]", nullSite)
+		g.push()
+		g.invokeHost(op, len(e.Args)+1, &site)
+		return
+	}
 	if abi.UsesCrypto(op) {
 		g.host, g.crypto = true, true
 		for _, arg := range e.Args {

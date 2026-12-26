@@ -52,7 +52,10 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        STRING_BUILDER_RESET, STRING_REPLACER, STRING_REPLACE_WITH, STRING_BYTES,
        CRYPTO_RANDOM_BYTES, CRYPTO_RANDOM_TEXT, CRYPTO_SHA256, CRYPTO_SHA512,
        CRYPTO_HMAC, CRYPTO_VERIFY_HMAC, CRYPTO_SEAL, CRYPTO_OPEN,
-       STREAM_COMMON_PREFIX, STREAM_COUNT_BYTE };
+       STREAM_COMMON_PREFIX, STREAM_COUNT_BYTE,
+       MATRIX_ZEROS, MATRIX_IDENTITY, MATRIX_ROWS, MATRIX_COLS, MATRIX_ADD, MATRIX_SUB,
+       MATRIX_SCALE, MATRIX_MUL, MATRIX_MUL_VEC, MATRIX_TRANSPOSE, MATRIX_DET,
+       MATRIX_INVERSE, MATRIX_SOLVE, MATRIX_FORMAT };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -786,6 +789,10 @@ static bool set_append(Set *set, Slot value) {
 #include "native_crypto.h"
 #endif
 
+#ifdef RS_USE_MATRIX
+#include "native_matrix.h"
+#endif
+
 // Arguments are in reverse order on the generated stack.
 static bool byte_range(Array *array, int64_t start, int64_t length, const Site *site) {
     if (array->layout != SLOT_BYTE) {
@@ -825,6 +832,12 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     case CRYPTO_RANDOM_BYTES: case CRYPTO_RANDOM_TEXT: case CRYPTO_SHA256: case CRYPTO_SHA512:
     case CRYPTO_HMAC: case CRYPTO_VERIFY_HMAC: case CRYPTO_SEAL: case CRYPTO_OPEN:
         return crypto_host(operation, stack + 1, count - 1, site, (const Site *)(uintptr_t)stack[0]);
+#endif
+#ifdef RS_USE_MATRIX
+    case MATRIX_ZEROS: case MATRIX_IDENTITY: case MATRIX_ROWS: case MATRIX_COLS:
+    case MATRIX_ADD: case MATRIX_SUB: case MATRIX_SCALE: case MATRIX_MUL: case MATRIX_MUL_VEC:
+    case MATRIX_TRANSPOSE: case MATRIX_DET: case MATRIX_INVERSE: case MATRIX_SOLVE: case MATRIX_FORMAT:
+        return matrix_host(operation, first, second, site, (const Site *)(uintptr_t)stack[0]);
 #endif
     case JSON_PARSE: case JSON_STRINGIFY: case JSON_LENGTH: case JSON_ITEMS:
     case JSON_GET: case JSON_INT: case JSON_FLOAT: case JSON_BOOL:

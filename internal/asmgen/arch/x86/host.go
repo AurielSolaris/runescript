@@ -109,6 +109,15 @@ func (g *generator) native(e *ir.CallNative) {
 		g.graphics = true
 		message = "%s"
 	}
+	if abi.UsesMatrix(op) {
+		g.matrix = true
+		nullSite := g.site(diagnostics.RunNullValue, e.Site, "%s")
+		g.address("eax", nullSite)
+		g.line("    xor edx, edx")
+		g.push()
+		g.host(op, len(e.Args)+1, g.site(diagnostics.RunNativeFailed, e.Site, message))
+		return
+	}
 	if abi.UsesCrypto(op) {
 		g.crypto = true
 		nullSite := g.site(diagnostics.RunNullValue, e.Site, "operation requires a non-null value")

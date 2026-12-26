@@ -64,6 +64,24 @@ func TestMatrix(t *testing.T) {
 	}
 }
 
+func TestMatrixDeterminantScaling(t *testing.T) {
+	for _, power := range []int{-700, 700} {
+		pivot := math.Ldexp(1, power)
+		balance := math.Ldexp(1, -power)
+		a := [][]float64{{pivot, 0, 0, 0}, {0, -pivot, 0, 0},
+			{0, 0, balance, 0}, {0, 0, 0, balance}}
+		if got := mDet(a); got != -1 {
+			t.Errorf("pivots with exponent %d: determinant = %v, want -1", power, got)
+		}
+	}
+	if got := mDet([][]float64{{math.MaxFloat64, 0}, {0, 2}}); !math.IsInf(got, 1) {
+		t.Errorf("positive overflow: determinant = %v, want +Inf", got)
+	}
+	if got := mDet([][]float64{{math.SmallestNonzeroFloat64, 0}, {0, -0.5}}); got != 0 || !math.Signbit(got) {
+		t.Errorf("negative underflow: determinant = %v, want -0", got)
+	}
+}
+
 // TestMatrixHasNoFusableProducts checks that matrix.go wraps every float
 // product that feeds an addition or subtraction (including += and -=) in
 // float64(...): otherwise the Go compiler may fuse the two into one

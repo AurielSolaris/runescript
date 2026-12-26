@@ -46,11 +46,12 @@ const usage = `usage:
                              --analyze, --report-size or --explain-deps
   runescript build [flags] --target asm [--arch <cpu>] [--simd] [-o <out.asm>] <file>
                              emit Linux x86 or x86-64 NASM
-  runescript build [flags] --target native [--arch <cpu>] [--simd] [-o <executable>] <file>
+  runescript build [flags] --target native [--arch <cpu>] [--simd] [--cuda] [-o <executable>] <file>
                              assemble and link a supported program using NASM and cc
                              CPUs: x86, x86-64 (default), x86-64-v2,
                              x86-64-v3, x86-64-v4, native
                              --simd enables packed code and requires SSE2 for x86
+                             --cuda enables GPU matrix multiplication on Linux x86-64
   runescript init web [--template minimal|dashboard|docs|desktop] [directory]
   runescript preview [--port <n>] [--open] [dist]
   runescript test --browser [--chrome <path>] [project]
@@ -299,6 +300,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	target := fs.String("target", "js", "")
 	arch := fs.String("arch", "", "")
 	simd := fs.Bool("simd", false, "")
+	cuda := fs.Bool("cuda", false, "")
 	out := fs.String("o", "", "")
 	sourceMap := fs.Bool("source-map", false, "")
 	analyze := fs.Bool("analyze", false, "")
@@ -323,6 +325,10 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	nativeTarget := *target == "asm" || *target == "native"
+	if *cuda && (*target != "native" || *arch == asmgen.X86) {
+		fmt.Fprintln(stderr, "runescript: --cuda requires --target native on Linux x86-64")
+		return exitUsage
+	}
 	if *simd && !nativeTarget {
 		fmt.Fprintln(stderr, "runescript: --simd requires --target asm or native")
 		return exitUsage
@@ -450,7 +456,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if nativeTarget {
-		return buildNative(in, *arch, *out, *target == "native", *simd, stderr)
+		return buildNative(in, *arch, *out, *target == "native", *simd, *cuda, stderr)
 	}
 	opts := jsgen.Options{Version: Version}
 	if *sourceMap {
@@ -496,7 +502,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func buildNative(in driver.Input, arch, output string, link, simd bool, stderr io.Writer) int {
+func buildNative(in driver.Input, arch, output string, link, simd, cuda bool, stderr io.Writer) int {
 	info, ds, err := driver.CheckInput(in)
 	if len(ds) > 0 {
 		report(stderr, ds)
@@ -517,7 +523,7 @@ func buildNative(in driver.Input, arch, output string, link, simd bool, stderr i
 		return exitCompileError
 	}
 	if link {
-		err = asmgen.Link(asm, output)
+		err = asmgen.LinkWithCUDA(asm, output, cuda)
 	} else {
 		err = os.WriteFile(output, asm, 0o644)
 	}

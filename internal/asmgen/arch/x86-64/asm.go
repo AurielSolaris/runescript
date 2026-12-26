@@ -47,6 +47,9 @@ func Emit(p *ir.Program) ([]byte, error) {
 		if g.crypto {
 			header += abi.CryptoMarker
 		}
+		if g.matrix {
+			header += abi.MatrixMarker
+		}
 		return append([]byte(header+hostHeader), g.code.Bytes()...), nil
 	}
 	return g.code.Bytes(), nil
@@ -65,6 +68,7 @@ type generator struct {
 	err               error
 	host              bool
 	graphics          bool
+	matrix            bool
 	crypto            bool
 	handlers, finally int
 	oldIndexWord      int

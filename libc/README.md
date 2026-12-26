@@ -48,6 +48,21 @@ accepts the entire signed 64-bit range.
 See the [matrix test instructions](testdata/README.md) and the
 [memory benchmark](../bench/libc/memory.c).
 
+## Matrices
+
+The native runtime uses [the blocked CPU product](matrix.h) for
+`std:matrix.mul`. It updates output rows contiguously and accumulates each
+dot product in ascending inner-index order. Native builds compile with
+floating-point contraction disabled.
+
+Linux x86-64 builds with `--cuda` can use [a tiled binary64 kernel](linux/matrix_ptx.h)
+for large products. [The CUDA adapter](linux/matrix_cuda.h) loads
+`libcuda.so.1` and lets the driver compile the embedded PTX. It checks
+each operation before copying results back to the matrix. CPU fallback
+uses the original inputs, including on hosts without a CUDA installation.
+The [matrix guide](../docs/guide/22-csv-matrix-semver.md#native-builds-and-cuda)
+shows the build command.
+
 ## Allocation
 
 The single-threaded native runtime calls `rune_malloc`, `rune_calloc`,

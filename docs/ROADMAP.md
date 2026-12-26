@@ -206,6 +206,7 @@ with paths relative to the current working directory. (`std:` works since v0.2.)
 - [x] `std:csv`: parse and format `Array<Array<string>>` (RFC 4180, any separator, errors with line and column) (2026-10-26)
 - [x] `std:json`: an opaque `json.Value` (the first opaque std type) read with checked functions, built with `from…` functions, and written with `json.stringify`/`stringifyIndent`; one parser on both targets, tested against random valid and broken texts (2026-10-20)
 - [x] `std:matrix`: functions over `Array<Array<float64>>` (owner chose a library, no new type): products, transpose, determinant, inverse, solve, bit-identical on both targets (2026-10-26)
+- [x] Native `std:matrix` on Linux x86 and x86-64, blocked CPU multiplication, scaled determinant accumulation, and optional CUDA multiplication on Linux x86-64.
 - [x] `struct`: value semantics (copy on assignment), named-field literals, nested field writes, `==` by field (2026-10-17)
 - [x] Struct methods and constructors, with read-only `this` in methods and writable `this` in constructors
 
