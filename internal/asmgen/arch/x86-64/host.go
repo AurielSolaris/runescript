@@ -207,7 +207,7 @@ func (g *generator) native(e *ir.CallNative) {
 	if op == abi.HostStringReplacer {
 		kind = 3
 	}
-	if op == abi.HostStringSlice {
+	if op == abi.HostStringSlice || op == abi.HostStreamCommonPrefix || op == abi.HostStreamCountByte {
 		kind = 1 // std:string slice faults are RangeError.
 	}
 	site := g.faultFormatKind(diagnostics.RunNativeFailed, e.Site, message, kind)

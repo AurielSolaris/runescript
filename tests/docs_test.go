@@ -9,14 +9,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AurielSolaris/runescript/internal/asmgen"
 	"github.com/AurielSolaris/runescript/internal/driver"
+	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/jsbuild"
 	"github.com/AurielSolaris/runescript/internal/jsgen"
 	"github.com/AurielSolaris/runescript/internal/runtime"
 )
 
 var (
-	fenceRE        = regexp.MustCompile("(?s)```actionscript\r?\n(.*?)```")
+	fenceRE        = regexp.MustCompile("(?s)```actionscript( native-x86-64)?\r?\n(.*?)```")
 	compileErrRE   = regexp.MustCompile(`// error: (ASX-[A-Z]+-\d+)`)
 	runtimeErrRE   = regexp.MustCompile(`// runtime error: (ASX-RUN-\d+)`)
 	externRE       = regexp.MustCompile(`(?m)^(extern "|use "rune:dom";)`)
@@ -37,13 +39,13 @@ func TestDocExamples(t *testing.T) {
 			}
 			text := string(read(t, path))
 			for i, m := range fenceRE.FindAllStringSubmatch(text, -1) {
-				src := m[1]
+				src := m[2]
 				if !strings.HasPrefix(strings.TrimSpace(src), "package") {
 					continue
 				}
 				total++
 				name := strings.TrimPrefix(filepath.ToSlash(path), "../") + "#" + string(rune('A'+i%26))
-				t.Run(name, func(t *testing.T) { checkDocProgram(t, src) })
+				t.Run(name, func(t *testing.T) { checkDocProgram(t, src, strings.TrimSpace(m[1])) })
 			}
 		}
 	}
@@ -52,11 +54,21 @@ func TestDocExamples(t *testing.T) {
 	}
 }
 
-func checkDocProgram(t *testing.T, src string) {
+func checkDocProgram(t *testing.T, src, target string) {
 	if m := compileErrRE.FindStringSubmatch(src); m != nil {
 		_, diags := driver.Check([]byte(src))
 		if len(diags) == 0 || diags[0].Code.String() != m[1] {
 			t.Errorf("expected %s, got %v\n%s", m[1], diags, src)
+		}
+		return
+	}
+	if target == "native-x86-64" {
+		info, diags := driver.Check([]byte(src))
+		if len(diags) > 0 {
+			t.Fatalf("native doc program does not check: %v\n%s", diags, src)
+		}
+		if _, err := asmgen.Emit(ir.LowerWithoutStatementSpans(info)); err != nil {
+			t.Fatalf("native doc program does not compile: %v\n%s", err, src)
 		}
 		return
 	}

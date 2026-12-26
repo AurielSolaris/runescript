@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
+	"github.com/AurielSolaris/runescript/internal/inlineasm"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
 	"math"
@@ -159,6 +160,8 @@ func (in *interp) expr(f *frame, e ir.Expr) Value {
 		return x
 	case *ir.Not:
 		return boolean(!in.expr(f, e.X).Bool)
+	case *ir.InlineAsm:
+		panic(inlineasm.Unsupported(e.Site, "the Go VM"))
 	case *ir.Arith:
 		x, y := in.expr(f, e.X), in.expr(f, e.Y)
 		switch {

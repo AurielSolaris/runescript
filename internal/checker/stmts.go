@@ -28,7 +28,7 @@ func (c *checker) stmt(s ast.Stmt) {
 		// block (and inside its own body, for recursion).
 		t := c.declareFunc(s)
 		if s.Body != nil {
-			c.funcBody(s, t)
+			c.funcBody(s, t, false)
 		}
 	case *ast.VarDecl:
 		t := c.resolveType(s.Type)
@@ -194,6 +194,16 @@ func (c *checker) assignStmt(s *ast.AssignStmt) {
 }
 
 func (c *checker) returnStmt(s *ast.ReturnStmt) {
+	value := unparen(s.Value)
+	cast, casted := value.(*ast.CastExpr)
+	if casted {
+		value = unparen(cast.X)
+	}
+	if block, ok := value.(*ast.AsmExpr); ok {
+		c.asmReturn, c.asmCasted = block, casted
+		defer func() { c.asmReturn, c.asmCasted = nil, false }()
+	}
+
 	if c.result == nil { // first return of a lambda whose result is inferred
 		c.result = types.VoidT
 		if s.Value != nil {

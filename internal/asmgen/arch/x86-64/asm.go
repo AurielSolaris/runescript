@@ -315,6 +315,8 @@ func (g *generator) expr(e ir.Expr) {
 		g.line("    btc rax, 63")
 	case *ir.FloatTest:
 		g.floatTest(e)
+	case *ir.InlineAsm:
+		g.inlineAsm(e)
 	case *ir.IntConst:
 		g.line("    mov rax, %d", e.Value)
 	case *ir.BoolConst:

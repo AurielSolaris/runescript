@@ -88,7 +88,7 @@ func (u structUses) check(root any, skip *ir.Assign) bool {
 		case *ir.ObjectSet, *ir.ConstructorBody, *ir.ConstructorReturn, *ir.Throw,
 			*ir.CharConst, *ir.IndexOld, *ir.ObjectGet, *ir.ObjectNew,
 			*ir.ArrayPop, *ir.ArrayCall, *ir.NewError, *ir.Bits, *ir.Complement, *ir.Shift,
-			*ir.CallExtern, *ir.Template, *ir.NewSignal, *ir.SignalGet, *ir.SignalSet, *ir.RenderApp:
+			*ir.CallExtern, *ir.InlineAsm, *ir.Template, *ir.NewSignal, *ir.SignalGet, *ir.SignalSet, *ir.RenderApp:
 			return ir.WalkStop
 		}
 		return ir.WalkChildren

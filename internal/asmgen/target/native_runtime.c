@@ -51,7 +51,8 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        STRING_CUT, STRING_BUILDER, STRING_WRITE, STRING_BUILT, STRING_BUILT_LEN,
        STRING_BUILDER_RESET, STRING_REPLACER, STRING_REPLACE_WITH, STRING_BYTES,
        CRYPTO_RANDOM_BYTES, CRYPTO_RANDOM_TEXT, CRYPTO_SHA256, CRYPTO_SHA512,
-       CRYPTO_HMAC, CRYPTO_VERIFY_HMAC, CRYPTO_SEAL, CRYPTO_OPEN };
+       CRYPTO_HMAC, CRYPTO_VERIFY_HMAC, CRYPTO_SEAL, CRYPTO_OPEN,
+       STREAM_COMMON_PREFIX, STREAM_COUNT_BYTE };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -786,6 +787,25 @@ static bool set_append(Set *set, Slot value) {
 #endif
 
 // Arguments are in reverse order on the generated stack.
+static bool byte_range(Array *array, int64_t start, int64_t length, const Site *site) {
+    if (array->layout != SLOT_BYTE) {
+        // The VM checks all elements when a byte array crosses the host boundary.
+        for (size_t i = 0; i < array->size; i++) {
+            if (array_load(array, i) == (Slot)INT64_MIN) {
+                fail(site, "operation requires a non-null value");
+                rs_pending->kind = 2;
+                return false;
+            }
+        }
+    }
+    if (start < 0 || length < 0 || (uint64_t)start > array->size ||
+        (uint64_t)length > array->size - (size_t)start) {
+        fail(site, "byte range out of bounds");
+        return false;
+    }
+    return true;
+}
+
 Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     collect((uintptr_t *)stack);
     Slot first = count ? stack[count - 1] : 0;
@@ -947,6 +967,34 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
         return read_chunk(site, NULL, (int64_t)first);
     case READ_FILE:
         return read_chunk(site, (Reader *)(uintptr_t)first, (int64_t)second);
+    case STREAM_COMMON_PREFIX: {
+        Array *left = (Array *)(uintptr_t)first;
+        Array *right = (Array *)(uintptr_t)stack[count - 3];
+        int64_t left_start = (int64_t)second, right_start = (int64_t)stack[count - 4];
+        int64_t length = (int64_t)stack[count - 5];
+        if (!byte_range(left, left_start, length, site) || !byte_range(right, right_start, length, site) || !length)
+            return 0;
+        if (left->layout == SLOT_BYTE && right->layout == SLOT_BYTE)
+            return rune_memprefix((const unsigned char *)left->items + left_start,
+                                 (const unsigned char *)right->items + right_start, (size_t)length);
+        size_t i = 0;
+        while (i < (size_t)length && array_load(left, left_start + i) == array_load(right, right_start + i))
+            i++;
+        return i;
+    }
+    case STREAM_COUNT_BYTE: {
+        Array *array = (Array *)(uintptr_t)first;
+        int64_t start = (int64_t)second, length = (int64_t)stack[count - 3];
+        unsigned char value = stack[count - 4];
+        if (!byte_range(array, start, length, site) || !length)
+            return 0;
+        if (array->layout == SLOT_BYTE)
+            return rune_memcount((const unsigned char *)array->items + start, value, (size_t)length);
+        size_t total = 0;
+        for (size_t i = 0; i < (size_t)length; i++)
+            total += array_load(array, start + i) == value;
+        return total;
+    }
     case WRITE: {
         Array *array = (Array *)(uintptr_t)first;
         const unsigned char *data = (const unsigned char *)array->items;

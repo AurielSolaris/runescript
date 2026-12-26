@@ -2,6 +2,7 @@ package stdlib
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"strings"
@@ -42,6 +43,15 @@ func init() {
 			colorLine(env, yellow, str(a[0]))
 			return nil
 		}, S),
+		streamFunc("commonPrefix", "streamCommonPrefix", I, func(_ *Env, a []any) any {
+			left := byteSpan(a[0].([]byte), a[1].(int64), a[4].(int64))
+			right := byteSpan(a[2].([]byte), a[3].(int64), a[4].(int64))
+			return int64(commonBytePrefix(left, right))
+		}, BA, I, BA, I, I),
+		streamFunc("countByte", "streamCountByte", I, func(_ *Env, a []any) any {
+			data := byteSpan(a[0].([]byte), a[1].(int64), a[2].(int64))
+			return int64(bytes.Count(data, []byte{byte(a[3].(int64))}))
+		}, BA, I, I, types.Uint8),
 		streamFunc("write", "streamWrite", V, func(env *Env, a []any) any {
 			data := a[0].([]byte)
 			if n, err := env.Stdout.Write(data); err != nil || n != len(data) {
@@ -98,6 +108,32 @@ func init() {
 		}),
 	)
 	register(p)
+}
+
+func byteSpan(data []byte, start, count int64) []byte {
+	if start < 0 || count < 0 || start > int64(len(data)) || count > int64(len(data))-start {
+		panic(Fault{Type: "RangeError", Message: "byte range out of bounds"})
+	}
+	return data[start : start+count]
+}
+
+// Use the standard library allocator-free byte comparisons, which dispatch
+// to the CPU's supported implementations.
+func commonBytePrefix(left, right []byte) int {
+	if bytes.Equal(left, right) {
+		return len(left)
+	}
+	matched := 0
+	for len(left) > 1 {
+		middle := len(left) / 2
+		if bytes.Equal(left[:middle], right[:middle]) {
+			matched += middle
+			left, right = left[middle:], right[middle:]
+		} else {
+			left, right = left[:middle], right[:middle]
+		}
+	}
+	return matched
 }
 
 func streamFunc(name, jsName string, result *types.Type, impl func(*Env, []any) any, params ...*types.Type) *Func {

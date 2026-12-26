@@ -28,7 +28,7 @@ const expected = new Set();
 for (const [source, { slug, ...meta }] of pages) {
   const body = read(source).replace(/^# .+\n/, "")
     .replace(/^Next: .*$/gm, "")
-    .replace(/^```actionscript$/gm, "```runescript")
+    .replace(/^```actionscript(?: native-x86-64)?$/gm, "```runescript")
     .replace(/\]\(([^)#:\s]+)(#[^)]*)?\)/g, (_, path, fragment = "") => {
       const target = posix.join(posix.dirname(source), path);
       const page = pages.get(target);

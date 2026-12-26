@@ -92,6 +92,9 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 	if err := ir.Verify(p); err != nil {
 		return Output{}, nil, err
 	}
+	if d := ir.InlineAsmDiagnostic(p, "JavaScript"); d != nil {
+		return Output{}, []*diagnostics.Diagnostic{d}, nil
+	}
 	live := reachable(p.Entry)
 	g := &gen{development: opts.Development, indent: 1, liveFuncs: live.funcs, sites: map[diagnostics.Pos]int{}, files: map[*diagnostics.Source]int{},
 		helpers: map[string]bool{}, tables: map[string]bool{}, stdPkgs: map[string]bool{}, stdMethods: map[string]bool{},

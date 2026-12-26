@@ -90,4 +90,6 @@ python3 bench/r-utils/benchmark.py --runs 5
 python3 bench/r-utils/benchmark.py --runs 5 cat cmp head
 ```
 
+The [byte-comparison benchmark](../../bench/r-utils/inline-asm-results.md) measures the original loop, an inline-assembly variant, and the new scalar and SIMD runtime paths.
+
 See the [measured results](../../README.md#r-utils-vs-installed-linux-commands).

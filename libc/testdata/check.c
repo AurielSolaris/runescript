@@ -53,8 +53,11 @@ int main(int argc, char **argv) {
             rune_memcpy(b, a, n);
             if (b[n] != 0x42 || rune_memcmp(a, b, n) || rune_memchr(b, 0x42, n)) return 2;
             if (rune_memchr(b, 0x142, n + 1) != b + n || rune_memcmp(a, b, n + 1) <= 0) return 3;
+            if (rune_memprefix(a, b, n + 1) != n || rune_memcount(b, 0x80, n + 1) != n ||
+                rune_memcount(b, 0x42, n + 1) != 1) return 22;
             if (n) {
                 b[n / 2] = 0xff;
+                if (rune_memprefix(a, b, n) != n / 2 || rune_memcount(b, 0x80, n) != n - 1) return 23;
                 if (rune_memcmp(a, b, n + 1) >= 0 || rune_memchr(b, 255, n) != b + n / 2) return 4;
             }
         }

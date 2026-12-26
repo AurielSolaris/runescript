@@ -138,6 +138,13 @@ func RunInput(in Input, out io.Writer) (int, []*diagnostics.Diagnostic, error) {
 	if diags != nil || err != nil {
 		return 0, diags, err
 	}
+	target := "the Go VM"
+	if in.RegisterVM {
+		target = "the register VM"
+	}
+	if diags := info.InlineAsmDiagnostics(target); len(diags) != 0 {
+		return 0, diags, nil
+	}
 	if diags := needsJS(info); diags != nil {
 		return 0, diags, nil
 	}
@@ -199,6 +206,9 @@ func CheckWASMInput(in Input) (*loader.Program, []*diagnostics.Diagnostic, error
 	info, ds, err := CheckInput(in)
 	if ds != nil || err != nil {
 		return nil, ds, err
+	}
+	if ds := info.InlineAsmDiagnostics("WebAssembly"); len(ds) != 0 {
+		return nil, ds, nil
 	}
 	if ds := needsJS(info); ds != nil {
 		return nil, ds, nil

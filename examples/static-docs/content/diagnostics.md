@@ -134,6 +134,20 @@ Templates belong to `rune:dom` ([chapter 15](web-pages.html)).
 | `ASX-ENTRY-003` | More than one file defines `main`; a program has exactly one |
 | `ASX-TARGET-002` | `runescript run` was given a program that only the JavaScript target can run: it has extern functions, or uses `rune:dom`, `rune:events`, `rune:scheduler` or `rune:router` |
 
+## Inline assembly
+
+| Code | Meaning |
+|---|---|
+| `ASX-ASM-001` | Inline assembly appears directly in top-level `main` |
+| `ASX-ASM-002` | The block is outside the return of a top-level helper |
+| `ASX-ASM-003` | The block names an unsupported assembly architecture |
+| `ASX-ASM-004` | An instruction or its operand count is unsupported |
+| `ASX-ASM-005` | The block never initializes `out`, or reads it before initialization |
+| `ASX-ASM-006` | The result type is unsupported, mismatches the function result, or needs a native conversion that is unavailable |
+| `ASX-ASM-007` | An input binding has an invalid name, count, or type |
+| `ASX-ASM-008` | An instruction uses an undeclared input or tries to write somewhere other than `out` |
+| `ASX-TARGET-006` | The execution or build target cannot preserve the native assembly block |
+
 ## Warnings
 
 A warning points at code that is legal but probably a mistake. The program

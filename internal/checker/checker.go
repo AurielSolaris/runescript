@@ -18,6 +18,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/ast"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/dom"
+	"github.com/AurielSolaris/runescript/internal/inlineasm"
 	"github.com/AurielSolaris/runescript/internal/loader"
 	"github.com/AurielSolaris/runescript/internal/types"
 	"github.com/AurielSolaris/runescript/stdlib"
@@ -26,7 +27,8 @@ import (
 // Info is the result of checking, consumed by the runtime.
 type Info struct {
 	// Program is the program that was checked.
-	Program *loader.Program
+	Program   *loader.Program
+	InlineAsm map[*ast.AsmExpr][]inlineasm.Instruction
 	// Types holds the resolved type of every checked expression.
 	Types map[ast.Expr]*types.Type
 	// Consts holds the value of integer constant expressions that were
@@ -172,6 +174,9 @@ type checker struct {
 	dom    bool                // the file uses rune:dom
 
 	// state of the function or lambda being checked
+	topFunction  *ast.FuncDecl
+	asmReturn    *ast.AsmExpr
+	asmCasted    bool
 	fnName       string
 	result       *types.Type // nil while inferring a lambda's result type
 	loopDepth    int
@@ -208,6 +213,7 @@ func Check(prog *loader.Program) (*Info, []*diagnostics.Diagnostic) {
 	c := &checker{
 		info: &Info{
 			Program:   prog,
+			InlineAsm: map[*ast.AsmExpr][]inlineasm.Instruction{},
 			Types:     map[ast.Expr]*types.Type{},
 			Consts:    map[ast.Expr]int64{},
 			Callees:   map[*ast.CallExpr]*FuncSym{},
@@ -293,7 +299,7 @@ func Check(prog *loader.Program) (*Info, []*diagnostics.Diagnostic) {
 		c.enterFile(f)
 		for _, fn := range f.AST.Funcs {
 			if fn.Body != nil {
-				c.funcBody(fn, sigs[fn])
+				c.funcBody(fn, sigs[fn], true)
 			}
 		}
 		c.aggregateBodies()
@@ -721,8 +727,11 @@ func firstDecl(f *FuncSym) *ast.FuncDecl {
 }
 
 // funcBody checks a function definition's body inside a new boundary scope.
-func (c *checker) funcBody(fn *ast.FuncDecl, t *types.Type) {
+func (c *checker) funcBody(fn *ast.FuncDecl, t *types.Type, topLevel bool) {
 	defer c.saveFuncState()()
+	if topLevel {
+		c.topFunction = fn
+	}
 	c.fnName = "function '" + fn.Name.Name + "'"
 	c.result = t.Result
 	c.push(true)
@@ -739,9 +748,12 @@ func (c *checker) funcBody(fn *ast.FuncDecl, t *types.Type) {
 // restores it, for checking nested functions and lambdas.
 func (c *checker) saveFuncState() func() {
 	name, result, loops, tmpl, this, hidden, writable := c.fnName, c.result, c.loopDepth, c.lastTemplate, c.this, c.thisHidden, c.thisWritable
+	topFunction, asmReturn, asmCasted := c.topFunction, c.asmReturn, c.asmCasted
+	c.topFunction, c.asmReturn, c.asmCasted = nil, nil, false
 	c.loopDepth, c.lastTemplate = 0, nil
 	c.this, c.thisHidden, c.thisWritable = nil, this != nil || hidden, false // functions do not capture `this`
 	return func() {
+		c.topFunction, c.asmReturn, c.asmCasted = topFunction, asmReturn, asmCasted
 		c.fnName, c.result, c.loopDepth, c.lastTemplate, c.this, c.thisHidden, c.thisWritable = name, result, loops, tmpl, this, hidden, writable
 	}
 }

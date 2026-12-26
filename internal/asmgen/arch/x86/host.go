@@ -115,7 +115,7 @@ func (g *generator) native(e *ir.CallNative) {
 	if op == abi.HostStringReplacer {
 		kind = 3
 	}
-	if op == abi.HostStringSlice {
+	if op == abi.HostStringSlice || op == abi.HostStreamCommonPrefix || op == abi.HostStreamCountByte {
 		kind = 1
 	}
 	if op == abi.HostStringJoin || op == abi.HostStringReplacer {

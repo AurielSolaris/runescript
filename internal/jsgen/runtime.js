@@ -2530,6 +2530,21 @@ function createRuntime() {
       input.pos = end;
       return bytes;
     },
+    streamCommonPrefix(a, startA, b, startB, length) {
+      if (startA < 0 || startB < 0 || length < 0 || length > a.length - startA || length > b.length - startB)
+        throw new Fault("RangeError", "byte range out of bounds");
+      let i = 0;
+      while (i < length && a[startA + i] === b[startB + i]) i++;
+      return i;
+    },
+    streamCountByte(data, start, length, value) {
+      if (start < 0 || length < 0 || length > data.length - start)
+        throw new Fault("RangeError", "byte range out of bounds");
+      let count = 0;
+      for (let i = start; i < start + length; i++)
+        if (data[i] === value) count++;
+      return count;
+    },
     streamWrite(bytes) {
       if (host.stdoutBytes === null) throw new Fault("Error", "binary standard output needs run({ stdoutBytes })");
       try {

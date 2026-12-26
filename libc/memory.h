@@ -72,6 +72,40 @@ static inline void *rune_memchr(const void *src, int value, size_t n) {
     return NULL;
 }
 
+// Return the number of equal bytes from the beginning of the two ranges.
+static inline size_t rune_memprefix(const unsigned char *a, const unsigned char *b, size_t n) {
+    size_t i = 0;
+#if defined(__SSE2__) && !defined(RUNE_SCALAR_BYTE_KERNELS)
+    // The platform's memcmp chooses a suitable CPU implementation. This
+    // handles the common equal case without scanning twice.
+    if (n > 128 && !__builtin_memcmp(a, b, n))
+        return n;
+    while (n - i >= sizeof(rune_pack)) {
+        rune_mask diff = RUNE_ALL ^ rune_equal(rune_load(a + i), rune_load(b + i));
+        if (diff)
+            return i + __builtin_ctzll(diff);
+        i += sizeof(rune_pack);
+    }
+#endif
+    while (i < n && a[i] == b[i])
+        i++;
+    return i;
+}
+
+static inline size_t rune_memcount(const unsigned char *data, unsigned char byte, size_t n) {
+    size_t total = 0, i = 0;
+#if defined(__SSE2__) && !defined(RUNE_SCALAR_BYTE_KERNELS)
+    rune_pack value = rune_splat(byte);
+    while (n - i >= sizeof(rune_pack)) {
+        total += __builtin_popcountll(rune_equal(rune_load(data + i), value));
+        i += sizeof(rune_pack);
+    }
+#endif
+    for (; i < n; i++)
+        total += data[i] == byte;
+    return total;
+}
+
 static inline size_t rune_strlen(const char *s) {
     const char *end = s;
     while (*end)

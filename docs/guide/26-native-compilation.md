@@ -89,6 +89,39 @@ Functions can use up to 64 local and temporary stack slots. Nullable
 such as `return` across a `finally` clause remain unsupported. A reachable
 unsupported construct causes a build error.
 
+## Inline assembly on x86-64
+
+Put an assembly expression in a return from a top-level helper function.
+A binding such as `value = {input};` evaluates the RuneScript expression
+inside the inner braces and makes its value available to instructions as a
+read-only operand. Bind one or two inputs of the exact declared assembly
+result type, `int32` or `uint32`, before the first instruction. Initialize
+`out` with `mov out, value;` and then use `and`, `or`, or `xor` with a named
+input, or `not` and `bswap` on `out`. The compiler assigns registers.
+
+```actionscript native-x86-64
+package main;
+
+private int32 swapBytes(int32 input) {
+    return asm x86_64(int32) {
+        value = {input};
+        mov out, value;
+        bswap out;
+    };
+}
+
+protected int main() {
+    trace(swapBytes(0x01020304));
+    return 0;
+}
+```
+
+This program prints `67305985`. Build it with
+`runescript build --target native --arch x86-64 source.rsc`.
+The assembly result must match the helper's return type exactly unless the
+return applies an explicit conversion supported by the native backend. Code
+that uses inline assembly requires an x86-64 assembly or executable build.
+
 ## Run the existing benchmark suite
 
 Run `go run ./bench/rsbench verify` to check the compiled binaries
