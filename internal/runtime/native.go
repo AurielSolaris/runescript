@@ -80,7 +80,7 @@ func (in *interp) native(e *ir.CallNative, args []Value) Value {
 	case types.Float:
 		return Value{Kind: types.Float, F: out.(float64), Bits: f.Result.Bits}
 	case types.Opaque:
-		return Value{Kind: types.Opaque, Opq: out}
+		return Value{Kind: types.Opaque, Opq: out, Null: out == nil}
 	case types.Struct:
 		fields := make([]Value, len(f.Result.Fields))
 		for i, v := range out.([]any) {

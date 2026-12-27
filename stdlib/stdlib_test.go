@@ -47,6 +47,12 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 						args[i] = &httpStreamOptions{}
 					case "http.StreamResponse":
 						args[i] = &httpStreamResponse{}
+					case "socket.Listener", "socket.Connection":
+						args[i] = &socketDescriptor{closed: true}
+					case "socket.ReadResult":
+						args[i] = &socketReadResult{}
+					case "socket.Peer":
+						args[i] = &socketPeer{}
 					case "string.Builder":
 						args[i] = new(strings.Builder)
 					case "string.Replacer":
@@ -111,6 +117,14 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 					_, ok = out.(*httpStreamOptions)
 				case "http.StreamResponse":
 					_, ok = out.(*httpStreamResponse)
+				case "socket.Listener", "socket.Connection":
+					_, ok = out.(*socketDescriptor)
+				case "socket.Interest":
+					_, ok = out.(*socketInterest)
+				case "socket.ReadResult":
+					_, ok = out.(*socketReadResult)
+				case "socket.Peer":
+					_, ok = out.(*socketPeer)
 				case "string.Builder":
 					_, ok = out.(*strings.Builder)
 				case "string.Replacer":
@@ -162,6 +176,7 @@ func call(t *testing.T, f *Func, args []any) (out any, faulted bool) {
 	if f.EnvImpl != nil {
 		env := NewEnv(io.Discard, io.Discard, nil, nil)
 		defer env.CloseFileReaders()
+		defer env.CloseSockets()
 		dir := t.TempDir()
 		env.Getwd = func() (string, error) { return dir, nil }
 		return f.EnvImpl(env, args), false

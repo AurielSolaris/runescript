@@ -32,6 +32,7 @@ type Env struct {
 	graphics    *graphicsSession
 	fileReaders map[*fileReader]struct{}
 	httpStreams map[*httpStreamResponse]struct{}
+	sockets     map[*socketDescriptor]struct{}
 }
 
 // NewEnv is an Env with the process's own streams, arguments, and

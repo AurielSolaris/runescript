@@ -29,6 +29,7 @@ Browser modules use the optional JavaScript target. See
 | [`std:http`](../docs/guide/49-std-http.md) | Go VM | Buffered HTTP in [`http.go`](http.go) and streaming in [`http_stream.go`](http_stream.go) |
 | [`std:env`](../docs/guide/20-files-and-input.md#environment-variables) | Go VM | [`environment.go`](environment.go): read, list, and modify process environment variables |
 | [`std:crypto`](../docs/guide/50-std-crypto.md) | Go VM and Linux NASM | [Go bindings](crypto.go) and [OpenSSL bindings](../libc/linux/crypto.h) |
+| [`std:socket`](../docs/guide/51-std-socket.md) | Linux Go VM | [`socket_linux.go`](socket_linux.go): Unix stream sockets, readiness waits, and peer credentials |
 
 Functions that reach outside the program (`std:io`, `std:process`,
 `std:fs`, `std:path`) take an [`Env`](env.go): the program's streams,
