@@ -40,21 +40,43 @@ protected int main() {
     float64 missing;
     try { matrix.mulVec([[1.0]], [missing]); }
     catch (TypeError e) { trace(e.message); }
+    Array<Array<float32>> a32 = [[16777216.0, 1.0, -16777216.0]];
+    Array<Array<float32>> b32 = [[1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0]];
+    Array<Array<float32>> p32 = matrix.mul32(a32, b32);
+    Array<float32> v32 = matrix.mulVec32(a32, [1.0, 1.0, 1.0]);
+    trace(matrix.rows32(p32), matrix.cols32(p32), p32[0][0], p32[0][4], v32[0]);
+    Array<Array<float32>> id32 = matrix.identity32(2);
+    Array<Array<float32>> z32 = matrix.zeros32(2, 2);
+    Array<Array<float32>> m32 = matrix.transpose32(matrix.scale32(matrix.sub32(matrix.add32(id32, id32), z32), 0.25));
+    trace(m32[0][0], m32[1][1]);
+    try { matrix.mul32([[1.0]], [[1.0], [2.0]]); }
+    catch (ArgumentError e) { trace("binary32 shape"); }
+    float32 missing32;
+    try { matrix.mulVec32([[1.0]], [missing32]); }
+    catch (TypeError e) { trace("binary32 null"); }
     return 0;
 }`)
 	var want, stderr bytes.Buffer
 	if code := cli([]string{"run", source}, &want, &stderr); code != 0 {
 		t.Fatalf("VM exited %d: %s", code, &stderr)
 	}
+	if !bytes.HasSuffix(want.Bytes(), []byte("1 5 0 0 0\n0.5 0.5\nbinary32 shape\nbinary32 null\n")) {
+		t.Fatalf("unexpected binary32 results: %s", &want)
+	}
 	for _, profile := range []struct {
 		name, target, arch string
+		simd               bool
 	}{
 		{name: "javascript", target: "js"},
 		{name: "x86", target: "native", arch: "x86"},
 		{name: "x86-64", target: "native", arch: "x86-64"},
+		{name: "x86-64 SIMD", target: "native", arch: "x86-64", simd: true},
 	} {
 		t.Run(profile.name, func(t *testing.T) {
 			args := []string{"build", "--target", profile.target}
+			if profile.simd {
+				args = append(args, "--simd")
+			}
 			out := filepath.Join(t.TempDir(), "matrix")
 			var runner string
 			if profile.arch != "" {

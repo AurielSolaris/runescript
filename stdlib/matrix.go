@@ -48,6 +48,24 @@ func init() {
 		fn("solve", V, func(a []any) any { return mSolve(m(a[0]), a[1].([]float64)) }, M, V),
 		fn("format", S, func(a []any) any { return mFormat(m(a[0])) }, M),
 	)
+	F32 := types.Float32
+	V32 := types.NewArray(F32)
+	M32 := types.NewArray(V32)
+	m32 := func(a any) [][]float32 { return a.([][]float32) }
+	p.add(
+		fn("zeros32", M32, func(a []any) any {
+			return mAlloc[float32](mSize(a[0].(int64), "the number of rows"), mSize(a[1].(int64), "the number of columns"))
+		}, I, I),
+		fn("identity32", M32, func(a []any) any { return mIdentityOf[float32](mSize(a[0].(int64), "the size")) }, I),
+		fn("rows32", I, func(a []any) any { r, _ := mShape(m32(a[0])); return int64(r) }, M32),
+		fn("cols32", I, func(a []any) any { _, c := mShape(m32(a[0])); return int64(c) }, M32),
+		fn("add32", M32, func(a []any) any { return mAddSub(m32(a[0]), m32(a[1]), false) }, M32, M32),
+		fn("sub32", M32, func(a []any) any { return mAddSub(m32(a[0]), m32(a[1]), true) }, M32, M32),
+		fn("scale32", M32, func(a []any) any { return mScale(m32(a[0]), float32(a[1].(float64))) }, M32, F32),
+		fn("mul32", M32, func(a []any) any { return mMul(m32(a[0]), m32(a[1])) }, M32, M32),
+		fn("mulVec32", V32, func(a []any) any { return mMulVec(m32(a[0]), a[1].([]float32)) }, M32, V32),
+		fn("transpose32", M32, func(a []any) any { return mTranspose(m32(a[0])) }, M32),
+	)
 	register(p)
 }
 
@@ -72,7 +90,7 @@ func mCount(n int, noun string) string {
 }
 
 // mShape returns the size of m, which must be rectangular.
-func mShape(m [][]float64) (rows, cols int) {
+func mShape[T float32 | float64](m [][]T) (rows, cols int) {
 	if len(m) == 0 {
 		return 0, 0
 	}
@@ -95,11 +113,16 @@ func mSquare(m [][]float64) int {
 }
 
 func mZeros(rows, cols int) [][]float64 {
+	return mAlloc[float64](rows, cols)
+}
+
+func mAlloc[T float32 | float64](rows, cols int) [][]T {
+	// Reserve the same conservative byte budget at both precisions.
 	if rows > 0 && cols > int(^uint(0)>>1)/8/rows {
 		rangeFault("the matrix is too large")
 	}
-	out := make([][]float64, rows)
-	data := make([]float64, rows*cols)
+	out := make([][]T, rows)
+	data := make([]T, rows*cols)
 	for i := range out {
 		start, end := i*cols, (i+1)*cols
 		out[i] = data[start:end:end]
@@ -108,7 +131,11 @@ func mZeros(rows, cols int) [][]float64 {
 }
 
 func mIdentity(n int) [][]float64 {
-	out := mZeros(n, n)
+	return mIdentityOf[float64](n)
+}
+
+func mIdentityOf[T float32 | float64](n int) [][]T {
+	out := mAlloc[T](n, n)
 	for i := range out {
 		out[i][i] = 1
 	}
@@ -127,7 +154,7 @@ func mCopy(m [][]float64) [][]float64 {
 	return out
 }
 
-func mAddSub(a, b [][]float64, sub bool) [][]float64 {
+func mAddSub[T float32 | float64](a, b [][]T, sub bool) [][]T {
 	ar, ac := mShape(a)
 	br, bc := mShape(b)
 	if ar != br || ac != bc {
@@ -137,7 +164,7 @@ func mAddSub(a, b [][]float64, sub bool) [][]float64 {
 		}
 		argFault("cannot %s a %dx%d matrix and a %dx%d matrix", verb, ar, ac, br, bc)
 	}
-	out := mZeros(ar, ac)
+	out := mAlloc[T](ar, ac)
 	for i := range out {
 		for j := range out[i] {
 			if sub {
@@ -150,9 +177,9 @@ func mAddSub(a, b [][]float64, sub bool) [][]float64 {
 	return out
 }
 
-func mScale(m [][]float64, k float64) [][]float64 {
+func mScale[T float32 | float64](m [][]T, k T) [][]T {
 	r, c := mShape(m)
-	out := mZeros(r, c)
+	out := mAlloc[T](r, c)
 	for i := range out {
 		for j := range out[i] {
 			out[i][j] = m[i][j] * k
@@ -161,13 +188,13 @@ func mScale(m [][]float64, k float64) [][]float64 {
 	return out
 }
 
-func mMul(a, b [][]float64) [][]float64 {
+func mMul[T float32 | float64](a, b [][]T) [][]T {
 	ar, ac := mShape(a)
 	br, bc := mShape(b)
 	if ac != br {
 		argFault("cannot multiply a %dx%d matrix by a %dx%d matrix: the first has %s, the second %s", ar, ac, br, bc, mCount(ac, "column"), mCount(br, "row"))
 	}
-	out := mZeros(ar, bc)
+	out := mAlloc[T](ar, bc)
 	if bc == 0 {
 		return out
 	}
@@ -180,7 +207,7 @@ func mMul(a, b [][]float64) [][]float64 {
 			for k := base; k < end; k++ {
 				x := a[i][k]
 				for j, y := range b[k] {
-					row[j] += float64(x * y)
+					row[j] += T(x * y)
 				}
 			}
 		}
@@ -188,25 +215,25 @@ func mMul(a, b [][]float64) [][]float64 {
 	return out
 }
 
-func mMulVec(m [][]float64, v []float64) []float64 {
+func mMulVec[T float32 | float64](m [][]T, v []T) []T {
 	r, c := mShape(m)
 	if len(v) != c {
 		argFault("cannot multiply a %dx%d matrix by a vector of length %d", r, c, len(v))
 	}
-	out := make([]float64, r)
+	out := make([]T, r)
 	for i := 0; i < r; i++ {
-		s := 0.0
+		var s T
 		for k := 0; k < c; k++ {
-			s += float64(m[i][k] * v[k])
+			s += T(m[i][k] * v[k])
 		}
 		out[i] = s
 	}
 	return out
 }
 
-func mTranspose(m [][]float64) [][]float64 {
+func mTranspose[T float32 | float64](m [][]T) [][]T {
 	r, c := mShape(m)
-	out := mZeros(c, r)
+	out := mAlloc[T](c, r)
 	for i := 0; i < r; i++ {
 		for j := 0; j < c; j++ {
 			out[j][i] = m[i][j]

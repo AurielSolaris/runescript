@@ -15,6 +15,13 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 	for _, path := range Paths() {
 		for _, f := range Lookup(path).All() {
 			name := f.Name
+			lanes := 0
+			if path == "simd" {
+				lanes = 2
+				if strings.HasSuffix(name, "32") {
+					lanes = 4
+				}
+			}
 			args := make([]any, len(f.Params))
 			for i, p := range f.Params {
 				switch p.Kind {
@@ -49,14 +56,18 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 						args[i] = []string{}
 					case p.Elem.Kind == types.Opaque:
 						args[i] = []any{}
+					case p.Elem.Kind == types.Float && p.Elem.Bits == 32:
+						args[i] = make([]float32, lanes)
 					case p.Elem.Kind == types.Float:
-						args[i] = []float64{}
+						args[i] = make([]float64, lanes)
 					case p.Elem.Kind == types.Array && p.Elem.Elem.Kind == types.String:
 						args[i] = [][]string{}
+					case p.Elem.Kind == types.Array && p.Elem.Elem.Kind == types.Float && p.Elem.Elem.Bits == 32:
+						args[i] = [][]float32{}
 					case p.Elem.Kind == types.Array && p.Elem.Elem.Kind == types.Float:
 						args[i] = [][]float64{}
 					default:
-						args[i] = []byte{}
+						args[i] = make([]byte, lanes)
 					}
 				case types.Func:
 					if p.Result.Kind == types.Char {
@@ -106,10 +117,14 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 					_, ok = out.([]string)
 				case e.Kind == types.Opaque:
 					_, ok = out.([]any)
+				case e.Kind == types.Float && e.Bits == 32:
+					_, ok = out.([]float32)
 				case e.Kind == types.Float:
 					_, ok = out.([]float64)
 				case e.Kind == types.Array && e.Elem.Kind == types.String:
 					_, ok = out.([][]string)
+				case e.Kind == types.Array && e.Elem.Kind == types.Float && e.Elem.Bits == 32:
+					_, ok = out.([][]float32)
 				case e.Kind == types.Array && e.Elem.Kind == types.Float:
 					_, ok = out.([][]float64)
 				default:

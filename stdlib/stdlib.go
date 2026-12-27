@@ -2,7 +2,7 @@
 // natively in Go and made available with `use "std:<name>";`.
 //
 // Native functions exchange values with the runtime as plain Go values:
-// int64 for every integer type, float64, string, bool, rune for char,
+// int64 for every integer type, float64 for scalar floats, string, bool, rune for char,
 // []string for Array<string>, []byte for Array<uint8>, the package's own Go
 // values for its opaque types (json.Value) and []any for arrays of them,
 // and Go functions for callbacks. The runtime

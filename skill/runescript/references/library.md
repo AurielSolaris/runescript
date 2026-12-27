@@ -13,7 +13,8 @@ Import a library with `use "std:<package>";` and call its qualifier, such as `st
 | CLI environment | `std:process`, `std:io` | `process.args()` contains values after the source argument. Use fixtures for stdin, argv, output, error output, and nonzero exit codes. |
 | Files and paths | `std:fs`, `std:path` | Select bytes or decoded text intentionally. Use path helpers instead of concatenating separators. Filesystem availability depends on host services and backend coverage. |
 | JSON | `std:json` | Convert `json.Value` with `json.get`, `json.at`, `json.items` and checked `json.as*` calls. Use `json.has` for optional members. Copy validated fields into typed structs. Integer readers care about the original JSON number form. |
-| CSV, matrix, version | `std:csv`, `std:matrix`, `std:semver` | Use shaped arrays such as `Array<Array<string>>` for CSV and `Array<Array<float64>>` for matrix work. Use the SemVer API for ordering and ranges. |
+| CSV and versions | `std:csv`, `std:semver` | Use shaped arrays such as `Array<Array<string>>` for CSV. Use the SemVer API for ordering and ranges. |
+| Numerical arrays | `std:matrix`, `std:simd` | Use unsuffixed matrix calls with binary64 arrays and the `32` variants with binary32 arrays. Use `std:simd` for fixed-lane array operations. |
 | Timing and math | `std:time`, `std:math` | Use typed numeric signatures. `time.nowNanoSec()` provides an `int64` timestamp for interval measurement. `time.sleep` blocks and is unsuitable for browser main-thread timers. |
 | HTML, Markdown, URLs | `std:html`, `std:markdown`, `std:url` | Use escape helpers outside templates, and use an explicitly supported HTML result at the rendering boundary. JavaScript Markdown support may require source literals for compile-time rendering. |
 | HTTP and cryptography | `std:http`, `std:crypto` | Confirm target support. The synchronous HTTP client is Go-backed. Use registered crypto APIs for supported operations. Native crypto may require the system OpenSSL development package. |
@@ -45,3 +46,12 @@ The final return satisfies the checker, which does not treat the loop itself as 
 - For filesystem, process, stream and path details use [files and input](../../../docs/guide/20-files-and-input.md). For text methods use [std:string](../../../docs/guide/10-std-string.md). For data handling see [JSON](../../../docs/guide/21-json.md) and [CSV, matrices and versions](../../../docs/guide/22-csv-matrix-semver.md). For content APIs see [Markdown and URLs](../../../docs/guide/44-markdown-url.md).
 - For JavaScript check `internal/jsgen/runtime.js` and the library call handling in `internal/jsgen/expr.go`. Node's CLI adapter supplies host capabilities. A browser module executed through `run(options)` may require explicit file or binary-output adapters. For native, `internal/asmgen/abi/abi.go` lists mapped host calls, with some built-ins handled directly in the emitters. Build the actual usage to check reachability and target limitations.
 - Keep imports distinct. `use "rune:dom";` is browser functionality, `use "rune.gfx";` is graphics, and `extern "rune:fs" ...;` is JavaScript host interop. When `std:fs` covers the use case, it avoids an unnecessary extern boundary.
+
+For numerical code, annotate array literals with the intended precision.
+For example, use `Array<Array<float32>>` with `matrix.mul32`, and
+`Array<float32>` with `simd.dot32`. SIMD accepts 4 or 8 binary32 lanes
+and 2 or 4 binary64 lanes. Check shape errors, null elements and
+NaN handling across the requested targets. The guide lists which native
+operations use packed arithmetic, when CUDA is used, and the error
+bounds of `expApprox32` and `expApprox64`.
+[Matrix and SIMD guide](../../../docs/guide/22-csv-matrix-semver.md)

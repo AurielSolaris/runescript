@@ -55,7 +55,14 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        STREAM_COMMON_PREFIX, STREAM_COUNT_BYTE,
        MATRIX_ZEROS, MATRIX_IDENTITY, MATRIX_ROWS, MATRIX_COLS, MATRIX_ADD, MATRIX_SUB,
        MATRIX_SCALE, MATRIX_MUL, MATRIX_MUL_VEC, MATRIX_TRANSPOSE, MATRIX_DET,
-       MATRIX_INVERSE, MATRIX_SOLVE, MATRIX_FORMAT };
+       MATRIX_INVERSE, MATRIX_SOLVE, MATRIX_FORMAT,
+       MATRIX_ADD32, MATRIX_SUB32, MATRIX_SCALE32, MATRIX_MUL32, MATRIX_MUL_VEC32,
+       SIMD_ADD32, SIMD_SUB32, SIMD_MUL32, SIMD_DIV32,
+       SIMD_EQ32, SIMD_LT32, SIMD_DOT32, SIMD_SUM32, SIMD_MIN32, SIMD_MAX32,
+       SIMD_SHUFFLE32, SIMD_EXP32, SIMD_EXP_APPROX32,
+       SIMD_ADD64, SIMD_SUB64, SIMD_MUL64, SIMD_DIV64,
+       SIMD_EQ64, SIMD_LT64, SIMD_DOT64, SIMD_SUM64, SIMD_MIN64, SIMD_MAX64,
+       SIMD_SHUFFLE64, SIMD_EXP64, SIMD_EXP_APPROX64 };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -791,6 +798,7 @@ static bool set_append(Set *set, Slot value) {
 
 #ifdef RS_USE_MATRIX
 #include "native_matrix.h"
+#include "native_simd.h"
 #endif
 
 // Arguments are in reverse order on the generated stack.
@@ -837,7 +845,16 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     case MATRIX_ZEROS: case MATRIX_IDENTITY: case MATRIX_ROWS: case MATRIX_COLS:
     case MATRIX_ADD: case MATRIX_SUB: case MATRIX_SCALE: case MATRIX_MUL: case MATRIX_MUL_VEC:
     case MATRIX_TRANSPOSE: case MATRIX_DET: case MATRIX_INVERSE: case MATRIX_SOLVE: case MATRIX_FORMAT:
+    case MATRIX_ADD32: case MATRIX_SUB32: case MATRIX_SCALE32: case MATRIX_MUL32: case MATRIX_MUL_VEC32:
         return matrix_host(operation, first, second, site, (const Site *)(uintptr_t)stack[0]);
+    case SIMD_ADD32: case SIMD_SUB32: case SIMD_MUL32: case SIMD_DIV32:
+    case SIMD_EQ32: case SIMD_LT32: case SIMD_DOT32: case SIMD_SUM32: case SIMD_MIN32: case SIMD_MAX32:
+    case SIMD_SHUFFLE32: case SIMD_EXP32: case SIMD_EXP_APPROX32:
+    case SIMD_ADD64: case SIMD_SUB64: case SIMD_MUL64: case SIMD_DIV64:
+    case SIMD_EQ64: case SIMD_LT64: case SIMD_DOT64: case SIMD_SUM64: case SIMD_MIN64: case SIMD_MAX64:
+    case SIMD_SHUFFLE64: case SIMD_EXP64: case SIMD_EXP_APPROX64:
+        return simd_host(operation, (Array *)(uintptr_t)first, (Array *)(uintptr_t)second,
+                         site, (const Site *)(uintptr_t)stack[0]);
 #endif
     case JSON_PARSE: case JSON_STRINGIFY: case JSON_LENGTH: case JSON_ITEMS:
     case JSON_GET: case JSON_INT: case JSON_FLOAT: case JSON_BOOL:

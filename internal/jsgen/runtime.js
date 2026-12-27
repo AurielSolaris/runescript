@@ -3750,24 +3750,30 @@ function createRuntime() {
     return out;
   }
   const mCopy = (m) => m.map((row) => row.slice());
-  function mAddSub(a, b, sub) {
+  function mAddSub(a, b, sub, f32) {
     const [ar, ac] = mShape(a), [br, bc] = mShape(b);
     if (ar !== br || ac !== bc) mFault(`cannot ${sub ? "subtract" : "add"} a ${ar}x${ac} matrix and a ${br}x${bc} matrix`);
     const out = mZeros(ar, ac);
     for (let i = 0; i < ar; i++) {
-      for (let j = 0; j < ac; j++) out[i][j] = sub ? a[i][j] - b[i][j] : a[i][j] + b[i][j];
+      for (let j = 0; j < ac; j++) {
+        const value = sub ? a[i][j] - b[i][j] : a[i][j] + b[i][j];
+        out[i][j] = f32 ? Math.fround(value) : value;
+      }
     }
     return out;
   }
-  function mScale(m, k) {
+  function mScale(m, k, f32) {
     const [r, c] = mShape(m);
     const out = mZeros(r, c);
     for (let i = 0; i < r; i++) {
-      for (let j = 0; j < c; j++) out[i][j] = m[i][j] * k;
+      for (let j = 0; j < c; j++) {
+        const value = m[i][j] * k;
+        out[i][j] = f32 ? Math.fround(value) : value;
+      }
     }
     return out;
   }
-  function mMul(a, b) {
+  function mMul(a, b, f32) {
     const [ar, ac] = mShape(a), [br, bc] = mShape(b);
     if (ac !== br) mFault(`cannot multiply a ${ar}x${ac} matrix by a ${br}x${bc} matrix: the first has ${mCount(ac, "column")}, the second ${mCount(br, "row")}`);
     const out = mZeros(ar, bc);
@@ -3779,19 +3785,27 @@ function createRuntime() {
         const row = out[i], left = a[i];
         for (let k = base; k < end; k++) {
           const x = left[k], right = b[k];
-          for (let j = 0; j < bc; j++) row[j] += x * right[j];
+          if (f32) {
+            for (let j = 0; j < bc; j++) row[j] = Math.fround(row[j] + Math.fround(x * right[j]));
+          } else {
+            for (let j = 0; j < bc; j++) row[j] += x * right[j];
+          }
         }
       }
     }
     return out;
   }
-  function mMulVec(m, v) {
+  function mMulVec(m, v, f32) {
     const [r, c] = mShape(m);
     if (v.length !== c) mFault(`cannot multiply a ${r}x${c} matrix by a vector of length ${v.length}`);
     const out = [];
     for (let i = 0; i < r; i++) {
       let s = 0;
-      for (let k = 0; k < c; k++) s += m[i][k] * v[k];
+      if (f32) {
+        for (let k = 0; k < c; k++) s = Math.fround(s + Math.fround(m[i][k] * v[k]));
+      } else {
+        for (let k = 0; k < c; k++) s += m[i][k] * v[k];
+      }
       out.push(s);
     }
     return out;
@@ -3905,6 +3919,108 @@ function createRuntime() {
     inverse: mInverse,
     solve: mSolve,
     format: mFormat,
+    zeros32: (r, c) => mZeros(mSize(r, "the number of rows"), mSize(c, "the number of columns")),
+    identity32: (n) => mIdentity(mSize(n, "the size")),
+    rows32: (m) => mShape(m)[0],
+    cols32: (m) => mShape(m)[1],
+    add32: (a, b) => mAddSub(a, b, false, true),
+    sub32: (a, b) => mAddSub(a, b, true, true),
+    scale32: (m, k) => mScale(m, k, true),
+    mul32: (a, b) => mMul(a, b, true),
+    mulVec32: (m, v) => mMulVec(m, v, true),
+    transpose32: mTranspose,
+  };
+  //@end
+
+  //@section simd
+  function simdCheck(v, lanes) {
+    if (v.length !== lanes && v.length !== 2 * lanes)
+      throw new Fault("ArgumentError", `expected ${lanes} or ${2 * lanes} lanes, found ${v.length}`);
+  }
+  function simdPair(a, b, lanes) {
+    simdCheck(a, lanes);
+    simdCheck(b, lanes);
+    if (a.length !== b.length)
+      throw new Fault("ArgumentError", `vector lengths differ (${a.length} and ${b.length})`);
+  }
+  const simdRound = (value, lanes) => lanes === 4 ? Math.fround(value) : value;
+  const simdBinary = (lanes, op) => (a, b) => {
+    simdPair(a, b, lanes);
+    return a.map((value, i) => simdRound(op(value, b[i]), lanes));
+  };
+  const simdCompare = (lanes, op) => (a, b) => {
+    simdPair(a, b, lanes);
+    let mask = 0;
+    for (let i = 0; i < a.length; i++) if (op(a[i], b[i])) mask |= 1 << i;
+    return mask;
+  };
+  const simdDot = (lanes) => (a, b) => {
+    simdPair(a, b, lanes);
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum = simdRound(sum + simdRound(a[i] * b[i], lanes), lanes);
+    return sum;
+  };
+  const simdSum = (lanes) => (a) => {
+    simdCheck(a, lanes);
+    let sum = 0;
+    for (const value of a) sum = simdRound(sum + value, lanes);
+    return sum;
+  };
+  const simdExtrema = (lanes, op) => (a) => {
+    simdCheck(a, lanes);
+    return op(...a);
+  };
+  const simdShuffle = (lanes) => (a, order) => {
+    simdCheck(a, lanes);
+    if (a.length !== order.length)
+      throw new Fault("ArgumentError", `shuffle requires ${a.length} indices, found ${order.length}`);
+    return Array.from(order, (index) => {
+      if (index >= a.length) throw new Fault("RangeError", `shuffle index ${index} is outside ${a.length} lanes`);
+      return a[index];
+    });
+  };
+  function simdExpApprox(x) {
+    if (!(x >= -80 && x <= 80)) return Math.exp(x);
+    const k = Math.floor(x / Math.LN2 + 0.5);
+    const r = x - k * Math.LN2;
+    let term = 1, sum = 1;
+    for (let n = 1; n <= 7; n++) {
+      term *= r / n;
+      sum += term;
+    }
+    return sum * Math.pow(2, k);
+  }
+  const simdExp = (lanes, op) => (a) => {
+    simdCheck(a, lanes);
+    return a.map((x) => simdRound(op(x), lanes));
+  };
+  std.simd = {
+    add32: simdBinary(4, (a, b) => a + b),
+    add64: simdBinary(2, (a, b) => a + b),
+    sub32: simdBinary(4, (a, b) => a - b),
+    sub64: simdBinary(2, (a, b) => a - b),
+    mul32: simdBinary(4, (a, b) => a * b),
+    mul64: simdBinary(2, (a, b) => a * b),
+    div32: simdBinary(4, (a, b) => a / b),
+    div64: simdBinary(2, (a, b) => a / b),
+    eq32: simdCompare(4, (a, b) => a === b),
+    eq64: simdCompare(2, (a, b) => a === b),
+    lt32: simdCompare(4, (a, b) => a < b),
+    lt64: simdCompare(2, (a, b) => a < b),
+    dot32: simdDot(4),
+    dot64: simdDot(2),
+    sum32: simdSum(4),
+    sum64: simdSum(2),
+    min32: simdExtrema(4, Math.min),
+    min64: simdExtrema(2, Math.min),
+    max32: simdExtrema(4, Math.max),
+    max64: simdExtrema(2, Math.max),
+    shuffle32: simdShuffle(4),
+    shuffle64: simdShuffle(2),
+    exp32: simdExp(4, Math.exp),
+    exp64: simdExp(2, Math.exp),
+    expApprox32: simdExp(4, simdExpApprox),
+    expApprox64: simdExp(2, simdExpApprox),
   };
   //@end
 
