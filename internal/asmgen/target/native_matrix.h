@@ -111,6 +111,23 @@ static Array *matrix_product(Array *a, Array *b, size_t inner, size_t cols, cons
     return out;
 }
 
+static Array *matrix_product32(Array *a, Array *b, size_t inner, size_t cols, const Site *site) {
+    Array *out = matrix_new(a->size, cols, site);
+    if (!out || !a->size || !cols) return out;
+    float *row = rune_malloc(cols * sizeof(*row));
+    if (!row) no_memory();
+    for (size_t i = 0; i < a->size; i++) {
+        const double *left = matrix_data(a, i);
+        for (size_t j = 0; j < cols; j++) row[j] = 0;
+        for (size_t k = 0; k < inner; k++)
+            rune_matrix_accumulate32(row, (float)left[k], matrix_data(b, k), cols);
+        double *result = matrix_data(out, i);
+        for (size_t j = 0; j < cols; j++) result[j] = row[j];
+    }
+    rune_free(row);
+    return out;
+}
+
 static size_t matrix_pivot(Array *a, size_t k) {
     size_t p = k;
     for (size_t i = k + 1; i < a->size; i++)
@@ -224,6 +241,8 @@ static Slot matrix_format(Array *a, size_t cols) {
 static Slot matrix_host(int op, Slot first, Slot second, const Site *site, const Site *null_site) {
     const char *null_message = "operation requires a non-null value";
     char message[192];
+    bool binary32 = op >= MATRIX_ADD32 && op <= MATRIX_MUL_VEC32;
+    if (binary32) op -= MATRIX_ADD32 - MATRIX_ADD;
     if (op == MATRIX_ZEROS || op == MATRIX_IDENTITY) {
         if (first == (Slot)INT64_MIN || (op == MATRIX_ZEROS && second == (Slot)INT64_MIN))
             return fail(null_site, null_message);
@@ -254,7 +273,10 @@ static Slot matrix_host(int op, Slot first, Slot second, const Site *site, const
     case MATRIX_COLS: return cols;
     case MATRIX_FORMAT: return matrix_format(a, cols);
     case MATRIX_MUL:
-        if (cols == b->size) return (uintptr_t)matrix_product(a, b, cols, bc, site);
+        if (cols == b->size) {
+            if (binary32) return (uintptr_t)matrix_product32(a, b, cols, bc, site);
+            return (uintptr_t)matrix_product(a, b, cols, bc, site);
+        }
         snprintf(message, sizeof(message),
                  "cannot multiply a %zux%zu matrix by a %zux%zu matrix: the first has %zu column%s, the second %zu row%s",
                  rows, cols, b->size, bc, cols, cols == 1 ? "" : "s", b->size, b->size == 1 ? "" : "s");
@@ -269,8 +291,15 @@ static Slot matrix_host(int op, Slot first, Slot second, const Site *site, const
         for (size_t i = 0; i < rows; i++) {
             const double *row = matrix_data(a, i), *v = matrix_vector(b);
             double sum = 0;
-            for (size_t k = 0; k < cols; k++)
-                sum = rune_matrix_round(sum + rune_matrix_round(row[k] * v[k]));
+            if (binary32) {
+                float sum32 = 0;
+                for (size_t k = 0; k < cols; k++)
+                    sum32 = rune_matrix_round32(sum32 + rune_matrix_round32((float)row[k] * (float)v[k]));
+                sum = sum32;
+            } else {
+                for (size_t k = 0; k < cols; k++)
+                    sum = rune_matrix_round(sum + rune_matrix_round(row[k] * v[k]));
+            }
             matrix_vector(out)[i] = sum;
         }
         return (uintptr_t)out;
@@ -302,7 +331,11 @@ static Slot matrix_host(int op, Slot first, Slot second, const Site *site, const
             if (transpose) {
                 matrix_row(out, j)->items[i] = matrix_row(a, i)->items[j];
             } else if (op == MATRIX_SCALE) {
-                dest[j] = row[j] * rune_from_bits(second);
+                double factor = rune_from_bits(second);
+                dest[j] = binary32 ? (double)rune_matrix_round32((float)row[j] * (float)factor) : row[j] * factor;
+            } else if (binary32) {
+                float lhs = (float)row[j], rhs = (float)right[j];
+                dest[j] = rune_matrix_round32(op == MATRIX_ADD ? lhs + rhs : lhs - rhs);
             } else {
                 dest[j] = op == MATRIX_ADD ? row[j] + right[j] : row[j] - right[j];
             }

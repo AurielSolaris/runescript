@@ -23,7 +23,8 @@ Browser modules use the optional JavaScript target. See
 | `std:path` | 2026-10-17 | [`path.go`](path.go): Node.js's `path` semantics, tested against Node.js |
 | `std:json` | 2026-10-20 | [`json.go`](json.go): the opaque `json.Value`; one parser on both targets |
 | `std:csv` | 2026-10-26 | [`csv.go`](csv.go): RFC 4180, as `Array<Array<string>>` |
-| `std:matrix` | 2026-10-26 | [`matrix.go`](matrix.go): linear algebra on `Array<Array<float64>>`, bit-identical on both targets |
+| `std:matrix` | 2026-10-26 | [`matrix.go`](matrix.go): checked binary32 and binary64 matrix operations |
+| `std:simd` | Go VM, JavaScript and Linux NASM | [`simd.go`](simd.go): checked floating-point lane operations and scalar or packed native arithmetic |
 | `std:semver` | 2026-10-26 | [`semver.go`](semver.go): SemVer 2.0.0 with npm's ranges, tested against npm's semver package |
 | [`std:http`](../docs/guide/49-std-http.md) | Go VM | [`http.go`](http.go): synchronous HTTP client |
 | [`std:crypto`](../docs/guide/50-std-crypto.md) | Go VM and Linux NASM | [Go bindings](crypto.go) and [OpenSSL bindings](../libc/linux/crypto.h) |

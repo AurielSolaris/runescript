@@ -19,7 +19,7 @@ A complete program needs one `protected int main()` across its loaded files. Use
 | Task | Reference |
 | --- | --- |
 | Author or port code, resolve packages, choose types, use arrays or objects, or handle errors | [Language and modules](references/language.md) |
-| Select built-ins and standard library APIs, work with text, bytes, files, data, or services | [Standard library](references/library.md) |
+| Select built-ins and standard library APIs, work with text, bytes, files, matrices, SIMD, or services | [Standard library](references/library.md) |
 | Choose a CLI target, build JavaScript or native code, use inline assembly, or benchmark | [Targets and validation](references/targets.md) |
 | Build web components, reactive state, routed sites, static output, or browser smoke tests | [Browser and web](references/web.md) |
 | Diagnose a compiler issue or change the RuneScript implementation itself | [Repository navigation](references/repository.md) |

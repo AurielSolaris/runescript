@@ -124,6 +124,37 @@ const (
 	HostMatrixInverse
 	HostMatrixSolve
 	HostMatrixFormat
+	HostMatrixAdd32
+	HostMatrixSub32
+	HostMatrixScale32
+	HostMatrixMul32
+	HostMatrixMulVec32
+	HostSIMDAdd32
+	HostSIMDSub32
+	HostSIMDMul32
+	HostSIMDDiv32
+	HostSIMDEq32
+	HostSIMDLt32
+	HostSIMDDot32
+	HostSIMDSum32
+	HostSIMDMin32
+	HostSIMDMax32
+	HostSIMDShuffle32
+	HostSIMDExp32
+	HostSIMDExpApprox32
+	HostSIMDAdd64
+	HostSIMDSub64
+	HostSIMDMul64
+	HostSIMDDiv64
+	HostSIMDEq64
+	HostSIMDLt64
+	HostSIMDDot64
+	HostSIMDSum64
+	HostSIMDMin64
+	HostSIMDMax64
+	HostSIMDShuffle64
+	HostSIMDExp64
+	HostSIMDExpApprox64
 )
 
 func UsesGraphics(op int) bool {
@@ -134,8 +165,9 @@ func UsesCrypto(op int) bool {
 	return op >= HostCryptoRandomBytes && op <= HostCryptoOpen
 }
 
+// UsesMatrix reports use of the native float-array runtime and its fault sites.
 func UsesMatrix(op int) bool {
-	return op >= HostMatrixZeros && op <= HostMatrixFormat
+	return op >= HostMatrixZeros && op <= HostSIMDExpApprox64
 }
 
 var HostFunctions = map[string]int{
@@ -153,7 +185,46 @@ var HostFunctions = map[string]int{
 	"matrix.inverse":   HostMatrixInverse,
 	"matrix.solve":     HostMatrixSolve,
 	"matrix.format":    HostMatrixFormat,
-	"time.now":         HostTimeNow, "time.nowNanoSec": HostTimeNano, "time.nowMilliSec": HostTimeMilli,
+
+	"matrix.zeros32":     HostMatrixZeros,
+	"matrix.identity32":  HostMatrixIdentity,
+	"matrix.rows32":      HostMatrixRows,
+	"matrix.cols32":      HostMatrixCols,
+	"matrix.transpose32": HostMatrixTranspose,
+	"matrix.add32":       HostMatrixAdd32,
+	"matrix.sub32":       HostMatrixSub32,
+	"matrix.scale32":     HostMatrixScale32,
+	"matrix.mul32":       HostMatrixMul32,
+	"matrix.mulVec32":    HostMatrixMulVec32,
+
+	"simd.add32":       HostSIMDAdd32,
+	"simd.sub32":       HostSIMDSub32,
+	"simd.mul32":       HostSIMDMul32,
+	"simd.div32":       HostSIMDDiv32,
+	"simd.eq32":        HostSIMDEq32,
+	"simd.lt32":        HostSIMDLt32,
+	"simd.dot32":       HostSIMDDot32,
+	"simd.sum32":       HostSIMDSum32,
+	"simd.min32":       HostSIMDMin32,
+	"simd.max32":       HostSIMDMax32,
+	"simd.shuffle32":   HostSIMDShuffle32,
+	"simd.exp32":       HostSIMDExp32,
+	"simd.expApprox32": HostSIMDExpApprox32,
+	"simd.add64":       HostSIMDAdd64,
+	"simd.sub64":       HostSIMDSub64,
+	"simd.mul64":       HostSIMDMul64,
+	"simd.div64":       HostSIMDDiv64,
+	"simd.eq64":        HostSIMDEq64,
+	"simd.lt64":        HostSIMDLt64,
+	"simd.dot64":       HostSIMDDot64,
+	"simd.sum64":       HostSIMDSum64,
+	"simd.min64":       HostSIMDMin64,
+	"simd.max64":       HostSIMDMax64,
+	"simd.shuffle64":   HostSIMDShuffle64,
+	"simd.exp64":       HostSIMDExp64,
+	"simd.expApprox64": HostSIMDExpApprox64,
+
+	"time.now": HostTimeNow, "time.nowNanoSec": HostTimeNano, "time.nowMilliSec": HostTimeMilli,
 	"time.sleep": HostTimeSleep, "time.last": HostTimeLast,
 	"process.args": HostArgs, "string.hasPrefix": HostPrefix, "io.error": HostError,
 	"io.streamOpen": HostOpen, "io.streamReadInput": HostReadInput, "io.streamReadFile": HostReadFile,

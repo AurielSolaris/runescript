@@ -110,9 +110,9 @@ func (in *interp) native(e *ir.CallNative, args []Value) Value {
 }
 
 // goArray converts the array a, of type t, to the Go slice natives take
-// (see package stdlib): []string, []float64, []byte for Array<uint8>, []any
-// for an array of opaque values, and [][]string or [][]float64 for nested
-// arrays. The slice is a copy: a native cannot change the program's array.
+// (see package stdlib): []string, []float32, []float64, []byte for Array<uint8>,
+// []any for an array of opaque values, and nested slices for strings and
+// floats. The slice is a copy: a native cannot change the program's array.
 func (in *interp) goArray(a *ArrayValue, t *types.Type, site diagnostics.Span) any {
 	for _, v := range a.values {
 		in.requireValue(v, site)
@@ -129,6 +129,15 @@ func (in *interp) goArray(a *ArrayValue, t *types.Type, site diagnostics.Span) a
 		out := make([]string, len(a.values))
 		for i, v := range a.values {
 			out[i] = v.Str
+		}
+		return out
+	case e.Kind == types.Float && e.Bits == 32:
+		out := make([]float32, len(a.numbers))
+		for i, v := range a.numbers {
+			if v.null {
+				in.requireValue(v.value(e), site)
+			}
+			out[i] = float32(v.float())
 		}
 		return out
 	case e.Kind == types.Float:
@@ -153,6 +162,12 @@ func (in *interp) goArray(a *ArrayValue, t *types.Type, site diagnostics.Span) a
 		out := make([][]string, len(a.values))
 		for i, v := range a.values {
 			out[i] = in.goArray(v.Arr, e, site).([]string)
+		}
+		return out
+	case e.Kind == types.Array && e.Elem.Kind == types.Float && e.Elem.Bits == 32:
+		out := make([][]float32, len(a.values))
+		for i, v := range a.values {
+			out[i] = in.goArray(v.Arr, e, site).([]float32)
 		}
 		return out
 	case e.Kind == types.Array && e.Elem.Kind == types.Float:
@@ -188,6 +203,12 @@ func fromGoArray(out any, t *types.Type) *ArrayValue {
 			a.numbers[i].bits = int64(math.Float64bits(v))
 		}
 		return a
+	case []float32:
+		a := newArray(e, len(x))
+		for i, v := range x {
+			a.numbers[i].bits = int64(math.Float64bits(float64(v)))
+		}
+		return a
 	case []byte:
 		a := newArray(e, len(x))
 		for i, v := range x {
@@ -195,6 +216,11 @@ func fromGoArray(out any, t *types.Type) *ArrayValue {
 		}
 		return a
 	case [][]string:
+		elems = make([]Value, len(x))
+		for i, v := range x {
+			elems[i] = Value{Kind: types.Array, Arr: fromGoArray(v, e)}
+		}
+	case [][]float32:
 		elems = make([]Value, len(x))
 		for i, v := range x {
 			elems[i] = Value{Kind: types.Array, Arr: fromGoArray(v, e)}
