@@ -54,6 +54,7 @@ func TestHTTPStreamInGoVM(t *testing.T) {
 			}
 		case "/cancel", "/timeout", "/cleanup":
 			w.Header().Set("X-Layer", "pending")
+			w.Header().Set("Content-Length", "1")
 			w.(http.Flusher).Flush()
 			<-r.Context().Done()
 			disconnected <- r.URL.Path

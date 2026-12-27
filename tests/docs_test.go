@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ import (
 )
 
 var (
-	fenceRE        = regexp.MustCompile("(?s)```actionscript( native-x86-64)?\r?\n(.*?)```")
+	fenceRE        = regexp.MustCompile("(?s)```actionscript( native-x86-64| linux-vm)?\r?\n(.*?)```")
 	compileErrRE   = regexp.MustCompile(`// error: (ASX-[A-Z]+-\d+)`)
 	runtimeErrRE   = regexp.MustCompile(`// runtime error: (ASX-RUN-\d+)`)
 	externRE       = regexp.MustCompile(`(?m)^(extern "|use "rune:dom";)`)
@@ -55,6 +56,9 @@ func TestDocExamples(t *testing.T) {
 }
 
 func checkDocProgram(t *testing.T, src, target string) {
+	if target == "linux-vm" && goruntime.GOOS != "linux" {
+		t.Skip("example requires a Linux VM")
+	}
 	if m := compileErrRE.FindStringSubmatch(src); m != nil {
 		_, diags := driver.Check([]byte(src))
 		if len(diags) == 0 || diags[0].Code.String() != m[1] {

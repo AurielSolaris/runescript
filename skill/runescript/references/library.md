@@ -19,6 +19,7 @@ Import a library with `use "std:<package>";` and call its qualifier, such as `st
 | Timing and math | `std:time`, `std:math` | Use typed numeric signatures. `time.nowNanoSec()` provides an `int64` timestamp for interval measurement. `time.sleep` blocks and is unsuitable for browser main-thread timers. |
 | HTML, Markdown, URLs | `std:html`, `std:markdown`, `std:url` | Use escape helpers outside templates, and use an explicitly supported HTML result at the rendering boundary. JavaScript Markdown support may require source literals for compile-time rendering. |
 | HTTP | `std:http` | `http.get` and `http.request` buffer up to 16 MiB. Use `http.open` in the non-browser Go VM for larger responses or to check status before reading. |
+| Local IPC | `std:socket` | On the Linux Go VM, use pathname Unix stream sockets and `socket.wait` to service multiple peers. Check `socket.peer` before authorizing requests. |
 | Cryptography | `std:crypto` | Confirm backend support. Native crypto may require the system OpenSSL development package. |
 | Linux-specific OS tools | `rune.unix` | This is a Go/Linux host module used by r-utils. A successful VM run does not imply native coverage for OS values, archive codecs, or filesystem calls. |
 
@@ -44,6 +45,9 @@ The final return satisfies the checker, which does not treat the loop itself as 
 
 For an HTTP stream, create `http.streamOptions()`, pass it to `http.open`, and check the status before consuming the body. `http.read(response, maxBytes)` may return a short chunk and returns an empty array at EOF. Close the response in `finally` to release it after errors or early exits. Redirects are returned to the caller by default. Set deadlines and add PEM trust roots through the options when the service requires them.
 [HTTP guide](../../../docs/guide/49-std-http.md#streaming-responses)
+
+Unix stream sockets carry byte streams. Keep partial reads and writes in per-connection state. Check `socket.wouldBlock(result)` before treating empty `socket.data(result)` as EOF. `socket.close` releases the descriptor, and the program that owns the socket path removes it.
+[Socket guide](../../../docs/guide/51-std-socket.md)
 
 ## Locate a signature or availability
 

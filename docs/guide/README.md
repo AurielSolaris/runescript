@@ -56,6 +56,7 @@ The following chapters use their planned chapter numbers.
 48. [HMR, RuneScript DevTools and browser tests](48-browser-tools.md) covers live updates, inspection and smoke tests.
 49. [HTTP requests with `std:http`](49-std-http.md) covers buffered and streaming responses, deadlines, and TLS trust.
 50. [Cryptography with `std:crypto`](50-std-crypto.md) covers random bytes, hashes, HMAC, and authenticated encryption.
+51. [Unix stream sockets with `std:socket`](51-std-socket.md) covers local IPC, readiness waits, and Linux peer credentials.
 
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 
