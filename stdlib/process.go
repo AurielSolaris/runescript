@@ -16,13 +16,7 @@ func init() {
 			return append([]string{}, env.Args...) // a new array each call
 		}),
 		envFn("env", S, func(env *Env, a []any) any { return env.getenv(str(a[0])) }, S),
-		envFn("hasEnv", B, func(env *Env, a []any) any {
-			if env.Getenv != nil {
-				return env.Getenv(str(a[0])) != ""
-			}
-			_, ok := lookupEnv(str(a[0]))
-			return ok
-		}, S),
+		envFn("hasEnv", B, func(env *Env, a []any) any { return env.hasEnv(str(a[0])) }, S),
 		envFn("cwd", S, func(env *Env, a []any) any { return env.getwd() }),
 		envFn("platform", S, func(env *Env, a []any) any { return platformName(runtime.GOOS) }),
 	)

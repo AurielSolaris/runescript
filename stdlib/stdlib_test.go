@@ -43,6 +43,10 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 						args[i] = &fileReader{path: "closed"}
 					case "http.Response":
 						args[i] = &httpResponse{}
+					case "http.StreamOptions":
+						args[i] = &httpStreamOptions{}
+					case "http.StreamResponse":
+						args[i] = &httpStreamResponse{}
 					case "string.Builder":
 						args[i] = new(strings.Builder)
 					case "string.Replacer":
@@ -103,6 +107,10 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 					_, ok = out.(*fileReader)
 				case "http.Response":
 					_, ok = out.(*httpResponse)
+				case "http.StreamOptions":
+					_, ok = out.(*httpStreamOptions)
+				case "http.StreamResponse":
+					_, ok = out.(*httpStreamResponse)
 				case "string.Builder":
 					_, ok = out.(*strings.Builder)
 				case "string.Replacer":

@@ -31,6 +31,7 @@ type Env struct {
 	Windows     bool
 	graphics    *graphicsSession
 	fileReaders map[*fileReader]struct{}
+	httpStreams map[*httpStreamResponse]struct{}
 }
 
 // NewEnv is an Env with the process's own streams, arguments, and
@@ -47,6 +48,14 @@ func (e *Env) getenv(name string) string {
 		return e.Getenv(name)
 	}
 	return os.Getenv(name)
+}
+
+func (e *Env) hasEnv(name string) bool {
+	if e.Getenv != nil {
+		return e.Getenv(name) != ""
+	}
+	_, ok := lookupEnv(name)
+	return ok
 }
 
 func (e *Env) getwd() string {
