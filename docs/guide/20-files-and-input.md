@@ -6,6 +6,7 @@ Four standard packages connect a program to the world around it:
 |---|---|
 | `std:io` | Printing without a newline, error and warning lines, and reading standard input |
 | `std:process` | Command-line arguments, environment variables, the working directory, and the platform |
+| `std:env` | Read, list, and update the Go VM process environment |
 | `std:fs` | Reading and writing files, and making, listing, and removing directories |
 | `std:path` | Joining, splitting, and resolving paths, with the rules of Node.js's `path` module |
 
@@ -107,6 +108,24 @@ protected int main() {
     return 0;
 }
 ```
+
+## Environment variables
+
+Import `use "std:env";` to work with the process environment in the Go VM.
+
+| Function | Result |
+|---|---|
+| `env.get(name)` | The value, or an empty string if the variable is absent |
+| `env.has(name)` | Whether the variable exists, including when its value is empty |
+| `env.entries()` | A snapshot as an `Array<string>` of `NAME=value` entries |
+| `env.set(name, value)` | Sets or replaces a variable |
+| `env.unset(name)` | Removes a variable if it exists |
+
+Changes apply to the process running the VM. They are visible through
+`process.env` and inherited by child processes launched with the default
+environment. An invoking shell keeps its own environment. Names passed to
+`set` and `unset` must be nonempty and cannot contain `=` or a NUL byte.
+Values may be empty or contain `=`.
 
 ## Files and directories
 

@@ -11,13 +11,15 @@ Import a library with `use "std:<package>";` and call its qualifier, such as `st
 | Binary streams | `std:io`, `Array<uint8>` | `io.stream.read(limit)` or `read(reader, limit)` may return short chunks. An empty chunk marks EOF. Open a reader with `io.stream.open(path)`, close it on every path, and write bytes with `io.stream.write(bytes)`. |
 | Comparing binary chunks | `io.stream.commonPrefix(a, startA, b, startB, length)`, `io.stream.countByte(a, start, length, byte)` when present in the checkout | Zero-based ranges must fit both inputs. The first result is a matched length, and the second is a count. The bulk path can use packed operations without per-byte RuneScript calls. See `examples/r-utils/r-cmp.rsc` for partial chunks, line counts, and EOF handling. |
 | CLI environment | `std:process`, `std:io` | `process.args()` contains values after the source argument. Use fixtures for stdin, argv, output, error output, and nonzero exit codes. |
+| Process environment variables | `std:env` | Use `env.has(name)` to distinguish an empty value from a missing variable. `env.set` and `env.unset` change the Go VM process environment and affect children that inherit it. |
 | Files and paths | `std:fs`, `std:path` | Select bytes or decoded text intentionally. Use path helpers instead of concatenating separators. Filesystem availability depends on host services and backend coverage. |
 | JSON | `std:json` | Convert `json.Value` with `json.get`, `json.at`, `json.items` and checked `json.as*` calls. Use `json.has` for optional members. Copy validated fields into typed structs. Integer readers care about the original JSON number form. |
 | CSV and versions | `std:csv`, `std:semver` | Use shaped arrays such as `Array<Array<string>>` for CSV. Use the SemVer API for ordering and ranges. |
 | Numerical arrays | `std:matrix`, `std:simd` | Use unsuffixed matrix calls with binary64 arrays and the `32` variants with binary32 arrays. Use `std:simd` for fixed-lane array operations. |
 | Timing and math | `std:time`, `std:math` | Use typed numeric signatures. `time.nowNanoSec()` provides an `int64` timestamp for interval measurement. `time.sleep` blocks and is unsuitable for browser main-thread timers. |
 | HTML, Markdown, URLs | `std:html`, `std:markdown`, `std:url` | Use escape helpers outside templates, and use an explicitly supported HTML result at the rendering boundary. JavaScript Markdown support may require source literals for compile-time rendering. |
-| HTTP and cryptography | `std:http`, `std:crypto` | Confirm target support. The synchronous HTTP client is Go-backed. Use registered crypto APIs for supported operations. Native crypto may require the system OpenSSL development package. |
+| HTTP | `std:http` | `http.get` and `http.request` buffer up to 16 MiB. Use `http.open` in the non-browser Go VM for larger responses or to check status before reading. |
+| Cryptography | `std:crypto` | Confirm backend support. Native crypto may require the system OpenSSL development package. |
 | Linux-specific OS tools | `rune.unix` | This is a Go/Linux host module used by r-utils. A successful VM run does not imply native coverage for OS values, archive codecs, or filesystem calls. |
 
 ## Binary stream pattern
@@ -39,6 +41,9 @@ protected int main() {
 ```
 
 The final return satisfies the checker, which does not treat the loop itself as proof of termination. Test the program with invalid UTF-8, zero bytes, and more than one chunk when preserving exact bytes is required.
+
+For an HTTP stream, create `http.streamOptions()`, pass it to `http.open`, and check the status before consuming the body. `http.read(response, maxBytes)` may return a short chunk and returns an empty array at EOF. Close the response in `finally` to release it after errors or early exits. Redirects are returned to the caller by default. Set deadlines and add PEM trust roots through the options when the service requires them.
+[HTTP guide](../../../docs/guide/49-std-http.md#streaming-responses)
 
 ## Locate a signature or availability
 

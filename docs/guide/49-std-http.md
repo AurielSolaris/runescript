@@ -1,7 +1,8 @@
 # HTTP requests with `std:http`
 
 `std:http` wraps Go's [`net/http` client](https://pkg.go.dev/net/http#Client).
-The Go VM sends requests synchronously and reads the response before returning.
+`get` and `request` buffer the response before returning. Use `open` for
+responses you want to consume in chunks.
 
 Save this program as `fetch.rsc` and run
 `runescript run fetch.rsc https://example.org/`.
@@ -52,3 +53,40 @@ Browser-hosted Go VM builds are subject to the browser's networking rules.
 Calls require the Go VM. JavaScript and web builds report
 [`ASX-TARGET-005`](08-diagnostics.md#use-errors), and NASM does
 not implement this package.
+
+## Streaming responses
+
+`http.open(method, url, headers, body, options)` returns an
+`http.StreamResponse` once response headers arrive. The request body can
+be a string or `Array<uint8>`. Inspect the status and headers with
+`http.status`, `http.header`, and `http.headerValues`.
+
+```actionscript
+http.StreamOptions options = http.streamOptions();
+http.setTimeouts(options, 10000, 300000);
+Array<Array<string>> headers = [];
+http.StreamResponse response = http.open("GET", url, headers, "", options);
+try {
+    trace(http.status(response));
+    int64 size = 0;
+    Array<uint8> chunk = http.read(response, 65536);
+    while (chunk.length != 0) {
+        size += (int64) chunk.length;
+        chunk = http.read(response, 65536);
+    }
+    trace(size);
+} finally {
+    http.close(response);
+}
+```
+
+| Function | Behavior |
+|---|---|
+| `http.setTimeouts(options, headersMs, totalMs)` | Sets the response-header and total timeouts in milliseconds. Each defaults to 30 seconds, and zero disables that timeout. The total timeout includes body reads. |
+| `http.addRootCA(options, pem)` | Adds PEM certificates to the system trust roots for requests using these options. TLS verification stays enabled. |
+| `http.setFollowSameOriginRedirects(options, enabled)` | Opts into following redirects with the same scheme and host including the port. By default, `open` returns redirect responses to the caller. |
+| `http.read(response, maxBytes)` | Returns up to the requested number of bytes, with a maximum of 64 KiB per call. It returns an empty array at EOF. Timeouts and interrupted or incomplete responses throw an error. |
+| `http.close(response)` | Cancels the request and releases the body early. It is safe to call more than once. The VM also closes outstanding streams at program exit. |
+
+Streams have no 16 MiB body cap and return the bytes without automatic
+content decompression. Streaming is available in the non-browser Go VM.

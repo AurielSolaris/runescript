@@ -45,10 +45,11 @@ func init() {
 		fn("text", s, func(a []any) any { return decodeUTF8(a[0].(*httpResponse).body) }, response),
 	)
 	p.Overloads["request"][1].JSName = "requestBytes"
+	addHTTPStreamFunctions(p, headers, data, stringsArray)
 	register(p)
 }
 
-func sendHTTPRequest(method, url string, headers [][]string, body io.Reader) *httpResponse {
+func newHTTPRequest(method, url string, headers [][]string, body io.Reader) *http.Request {
 	req, err := http.NewRequest(method, url, body)
 	if err != nil {
 		argFault("invalid request: %s", err)
@@ -62,8 +63,11 @@ func sendHTTPRequest(method, url string, headers [][]string, body io.Reader) *ht
 		}
 		req.Header.Add(pair[0], pair[1])
 	}
+	return req
+}
 
-	res, err := httpClient.Do(req)
+func sendHTTPRequest(method, url string, headers [][]string, body io.Reader) *httpResponse {
+	res, err := httpClient.Do(newHTTPRequest(method, url, headers, body))
 	if err != nil {
 		panic(Fault{Type: "Error", Message: err.Error()})
 	}

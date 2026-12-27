@@ -23,7 +23,7 @@ complete program in these pages is compiled by the test suite
 17. [Typed nulls, concrete types, and generics](17-typed-nulls.md): how each type represents absence and how to check it
 18. [Numbers in depth](18-numbers.md): `int8` … `uint64`, hex and binary literals, bit operations, `std:math`
 19. [Structs](19-structs.md): declaring, building, and copying value types
-20. [Files, input, and output](20-files-and-input.md): `std:io`, `std:process`, `std:fs`, `std:path`, and a Brainfuck interpreter
+20. [Files, input, and output](20-files-and-input.md): `std:io`, `std:process`, `std:env`, `std:fs`, `std:path`, and a Brainfuck interpreter
 21. [JSON](21-json.md): `std:json`: parsing, reading with checked functions, building, and writing JSON
 22. [CSV, matrices, and versions](22-csv-matrix-semver.md): `std:csv`, `std:matrix`, and `std:semver`
 23. [Editors](23-editors.md): VS Code, Vim, Neovim, and Emacs, and the language server `runescript lsp`
@@ -54,7 +54,7 @@ The following chapters use their planned chapter numbers.
 46. [Component styling](46-styling.md) covers scoped CSS, dynamic classes, custom properties and SCSS.
 47. [Web CLI and bundle reports](47-web-cli.md) covers project creation, analysis and preview.
 48. [HMR, RuneScript DevTools and browser tests](48-browser-tools.md) covers live updates, inspection and smoke tests.
-49. [HTTP requests with `std:http`](49-std-http.md) covers requests, headers, and text and binary responses.
+49. [HTTP requests with `std:http`](49-std-http.md) covers buffered and streaming responses, deadlines, and TLS trust.
 50. [Cryptography with `std:crypto`](50-std-crypto.md) covers random bytes, hashes, HMAC, and authenticated encryption.
 
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
