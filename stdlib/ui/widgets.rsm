@@ -1,0 +1,195 @@
+package ui;
+use "std:string";
+
+public semver version = 0.1.0;
+
+public class TextState {
+    public string value;
+    public bool focused;
+
+    public TextState(string initial) {
+        this.value = initial;
+        this.focused = false;
+    }
+}
+
+public Node text(LayoutOptions config, string label) {
+    Node result = box(config);
+    result.label = label;
+    return result;
+}
+
+public Node textField(LayoutOptions config, TextState state) {
+    Node result = box(config);
+    result.field = state;
+    result.fill = rgba(42, 53, 75, 255);
+    result.radius = 6;
+    return result;
+}
+
+public Node outlinedTextField(LayoutOptions config, TextState state) {
+    Node result = textField(config, state);
+    result.outlined = true;
+    result.fill = rgba(0, 0, 0, 0);
+    return result;
+}
+
+public Node button(LayoutOptions config, string label, void() onClick) {
+    Node result = text(config, label);
+    result.action = onClick;
+    result.fill = rgba(57, 100, 179, 255);
+    result.radius = 7;
+    return result;
+}
+
+public Node iconButton(LayoutOptions config, string icon, void() onClick) {
+    return button(config, icon, onClick);
+}
+
+public Node rounded(Node source, int radius) {
+    Node styled = copyNode(source);
+    styled.radius = atLeast(0, atMost(4096, radius));
+    return styled;
+}
+
+public Node clip(Node source, bool enabled) {
+    Node styled = copyNode(source);
+    styled.clipChildren = enabled;
+    return styled;
+}
+
+public Node foreground(Node source, Color color) {
+    Node styled = copyNode(source);
+    styled.ink = color;
+    return styled;
+}
+
+public Node fontSize(Node source, int pixels) {
+    Node styled = copyNode(source);
+    styled.textPixels = atLeast(1, atMost(112, pixels));
+    return styled;
+}
+
+public Node fontFamily(Node source, bool monospace) {
+    Node styled = copyNode(source);
+    styled.monospace = monospace;
+    return styled;
+}
+
+protected string nodeText(Node item) {
+    if (!item.field.isNull) { return item.field.value; }
+    return item.label;
+}
+
+private Array<Node> lazyItems(int count, int first, int visible, Node(int) item) {
+    Array<Node> nodes = [];
+    int startIndex = atMost(atLeast(0, first), atLeast(0, count));
+    int amount = atMost(atMost(atLeast(0, visible), 4095), atLeast(0, count) - startIndex);
+    for (int i = 0; i < amount; i++) { nodes.push(item(startIndex + i)); }
+    return nodes;
+}
+
+public Node lazyColumn(LayoutOptions config, int count, int first, int visible, Node(int) item) {
+    Node list = column(config, lazyItems(count, first, visible, item));
+    list.scrollAxis = "column";
+    list.clipChildren = true;
+    return list;
+}
+
+public Node lazyRow(LayoutOptions config, int count, int first, int visible, Node(int) item) {
+    Node list = row(config, lazyItems(count, first, visible, item));
+    list.scrollAxis = "row";
+    list.clipChildren = true;
+    return list;
+}
+
+// Input is in logical coordinates. Later-painted controls take priority.
+public Node controlAt(Node tree, int width, int height, int x, int y) {
+    if (x < 0 || x >= width || y < 0 || y >= height) { return Node.null; }
+    Array<LayoutItem> items = [];
+    if (prepare(tree, width, height, items, fontAtlases()) != "") { return Node.null; }
+    for (int i = items.length - 1; i >= 0; i--) {
+        LayoutItem item = items[i];
+        if (containsPoint(item.bounds, x, y) && containsPoint(item.clip, x, y) &&
+            (!item.element.action.isNull || !item.element.field.isNull)) {
+            return item.element;
+        }
+    }
+    return Node.null;
+}
+
+public TextState textState(Node control) {
+    if (control.isNull) { return TextState.null; }
+    return control.field;
+}
+
+public bool activate(Node control) {
+    if (control.isNull || control.action.isNull) { return false; }
+    void() onClick = control.action;
+    onClick();
+    return true;
+}
+
+public TextState focusText(TextState previous, TextState next) {
+    if (!previous.isNull) { previous.focused = false; }
+    if (!next.isNull) { next.focused = true; }
+    return next;
+}
+
+public void insertText(TextState state, string input) {
+    if (!state.isNull && string.len(state.value) + string.len(input) <= 4096) {
+        state.value += input;
+    }
+}
+
+public void deleteText(TextState state) {
+    if (state.isNull || state.value == "") { return; }
+    Array<uint8> bytes = string.bytes(state.value);
+    int last = bytes.length - 1;
+    while (last > 0 && bytes[last] >= 128 && bytes[last] < 192) { last--; }
+    state.value = string.slice(state.value, 0, last);
+}
+
+public int scrollIndex(int first, int change, int count, int visible) {
+    int last = atLeast(0, atLeast(0, count) - atLeast(0, visible));
+    int current = atMost(last, atLeast(0, first));
+    return current + atMost(last - current, atLeast(-current, change));
+}
+
+public struct InputEvent {
+    string kind;
+    int x;
+    int y;
+    int step;
+    string value;
+}
+
+// Decodes the normalized event returned by the desktop adapter.
+public InputEvent inputEvent(string event) {
+    if (string.hasPrefix(event, "text ")) {
+        return InputEvent{kind: "text", x: 0, y: 0, step: 0,
+            value: string.slice(event, 5, string.len(event))};
+    }
+    Array<string> fields = string.fields(event);
+    if (fields.length == 3 && fields[0] == "click") {
+        return InputEvent{kind: "click", x: (int)fields[1], y: (int)fields[2], step: 0, value: ""};
+    }
+    if (fields.length == 4 && fields[0] == "scroll") {
+        return InputEvent{kind: "scroll", x: (int)fields[1], y: (int)fields[2], step: (int)fields[3], value: ""};
+    }
+    return InputEvent{kind: event, x: 0, y: 0, step: 0, value: ""};
+}
+
+public string scrollAxisAt(Node tree, int width, int height, int x, int y) {
+    if (x < 0 || x >= width || y < 0 || y >= height) { return ""; }
+    Array<LayoutItem> items = [];
+    if (prepare(tree, width, height, items, fontAtlases()) != "") { return ""; }
+    for (int i = items.length - 1; i >= 0; i--) {
+        LayoutItem item = items[i];
+        if (item.element.scrollAxis != "" && containsPoint(item.bounds, x, y) &&
+            containsPoint(item.clip, x, y)) {
+            return item.element.scrollAxis;
+        }
+    }
+    return "";
+}

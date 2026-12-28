@@ -3,6 +3,7 @@ package loader
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
@@ -20,6 +21,7 @@ func TestClassify(t *testing.T) {
 		{"rune:unix", UseStd, "rune:unix"},
 		{"rune.unix", UseStd, "rune:unix"},
 		{"rune:dom", UseRune, "dom"},
+		{"rune:ui", UseBundled, "ui"},
 		{"geom", UsePackage, "geom"},
 		{"org.x.geom", UsePackage, "org.x.geom"},
 		{"geom.rsc", UsePackage, "geom.rsc"}, // a package name, and an invalid one
@@ -91,5 +93,25 @@ func TestEntryName(t *testing.T) {
 	outside := filepath.Join(filepath.Dir(dir), "main.rsc")
 	if got := entryName(outside, dir); got != outside {
 		t.Errorf("outside: got %q", got)
+	}
+}
+
+func TestRejectBadUIStyles(t *testing.T) {
+	for _, test := range []struct {
+		css  string
+		want string
+	}{
+		{"Box { width: 101%; }", "unsupported value"},
+		{"Box { grid-template-columns: 1fr; }", "unsupported rune:ui CSS property"},
+		{"Box:hover { width: 10px; }", "unsupported selector"},
+		{"Box { width: 10px;", "expected '}'"},
+	} {
+		t.Run(test.css, func(t *testing.T) {
+			source := "package app; use \"rune:ui\"; protected ui.Node view() { template { <Box css=\"" + test.css + "\" /> } }"
+			_, errors := LoadSource(diagnostics.NewSource("test.rsc", []byte(source)), t.TempDir())
+			if len(errors) != 1 || errors[0].Code != diagnostics.TmplBadValue || !strings.Contains(errors[0].Message, test.want) {
+				t.Fatalf("got %v, want a CSS diagnostic containing %q", errors, test.want)
+			}
+		})
 	}
 }

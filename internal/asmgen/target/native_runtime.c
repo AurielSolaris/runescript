@@ -68,7 +68,7 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        SIMD_SHUFFLE32, SIMD_EXP32, SIMD_EXP_APPROX32,
        SIMD_ADD64, SIMD_SUB64, SIMD_MUL64, SIMD_DIV64,
        SIMD_EQ64, SIMD_LT64, SIMD_DOT64, SIMD_SUM64, SIMD_MIN64, SIMD_MAX64,
-       SIMD_SHUFFLE64, SIMD_EXP64, SIMD_EXP_APPROX64 };
+       SIMD_SHUFFLE64, SIMD_EXP64, SIMD_EXP_APPROX64, UI_DESKTOP_SHOW, UI_DESKTOP_FRAME, UI_DESKTOP_CLOSE };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -794,6 +794,15 @@ static bool set_append(Set *set, Slot value) {
     return true;
 }
 
+#ifdef RS_USE_UI_DESKTOP
+#include "libc/linux/ui_gl.h"
+static RuneUIWindow *ui_window;
+static void close_ui_window(void) {
+    rune_ui_close_gl(ui_window);
+    ui_window = NULL;
+}
+#endif
+
 #ifdef RS_RAYLIB_SONAME
 #include "native_graphics.h"
 #endif
@@ -834,6 +843,72 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     Bytes *a = (Bytes *)(uintptr_t)first;
     Bytes *b = (Bytes *)(uintptr_t)second;
     switch (operation) {
+#ifdef RS_USE_UI_DESKTOP
+    case UI_DESKTOP_CLOSE:
+        close_ui_window();
+        return 0;
+    case UI_DESKTOP_SHOW:
+    case UI_DESKTOP_FRAME: {
+        int64_t width = (int64_t)second, height = (int64_t)stack[1];
+        Array *pixels = (Array *)(uintptr_t)stack[0];
+        const char *invalid = NULL;
+        if (width <= 0 || height <= 0 || width > 4096 || height > 4096 ||
+            pixels->size != (size_t)(width * height * 4))
+            invalid = "invalid RGBA frame dimensions or byte count";
+        else if (memchr(a->data, 0, a->size))
+            invalid = "a window title cannot contain a zero byte";
+        if (invalid) {
+            fail(site, invalid);
+            rs_pending->kind = 3; // ArgumentError
+            return 0;
+        }
+        if (!byte_range(pixels, 0, pixels->size, site)) return 0;
+        const uint8_t *data = (const uint8_t *)pixels->items;
+        uint8_t *converted = NULL;
+        if (pixels->layout != SLOT_BYTE) {
+            converted = malloc(pixels->size);
+            if (!converted) return fail(site, "cannot allocate an OpenGL upload buffer");
+            for (size_t i = 0; i < pixels->size; i++)
+                converted[i] = (uint8_t)array_load(pixels, i);
+            data = converted;
+        }
+        const char *error = NULL;
+        if (ui_window && operation == UI_DESKTOP_SHOW) {
+            free(converted);
+            return fail(site, "an OpenGL window is already open");
+        }
+        if (!ui_window) {
+            char *title = malloc(a->size + 1);
+            if (!title) {
+                free(converted);
+                return fail(site, "cannot allocate a window title");
+            }
+            memcpy(title, a->data, a->size);
+            title[a->size] = 0;
+            error = rune_ui_open_gl(&ui_window, title, (int)width, (int)height);
+            free(title);
+            if (!error) {
+                static bool exit_registered;
+                if (!exit_registered) {
+                    atexit(close_ui_window);
+                    exit_registered = true;
+                }
+            }
+        }
+        char event[64];
+        if (!error) {
+            do {
+                error = rune_ui_frame_gl(ui_window, (int)width, (int)height, data, event);
+            } while (!error && operation == UI_DESKTOP_SHOW && strcmp(event, "close") != 0);
+            if (error || strcmp(event, "close") == 0) close_ui_window();
+        }
+        free(converted);
+        if (error) return fail(site, error);
+        if (operation == UI_DESKTOP_FRAME)
+            return (uintptr_t)copy_bytes(event, strlen(event));
+        return 0;
+    }
+#endif
 #ifdef RS_RAYLIB_SONAME
     case GFX_RGBA: case GFX_VECTOR: case GFX_OPEN: case GFX_CLOSE:
     case GFX_SHOULD_CLOSE: case GFX_SET_FPS: case GFX_DELTA_TIME:

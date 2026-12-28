@@ -1,0 +1,186 @@
+package ui;
+use "std:string";
+
+public semver version = 0.1.0;
+
+protected struct FontFace {
+    int size;
+    int width;
+    int height;
+    string advances;
+    string mask;
+}
+
+protected class GlyphAtlases {
+    public Array<FontFace> fonts;
+    public Array<Array<uint8>> decoded;
+
+    public GlyphAtlases() {
+        this.fonts = bundledFonts();
+        this.decoded = [];
+        for (int i = 0; i < this.fonts.length; i++) {
+            this.decoded.push(Array<uint8>.null);
+        }
+    }
+}
+
+private class FontCache {
+    public static GlyphAtlases shared = new GlyphAtlases();
+}
+
+protected GlyphAtlases fontAtlases() { return FontCache.shared; }
+
+private struct GlyphSource {
+    int offset;
+    int width;
+    int height;
+    int size;
+}
+
+private int glyphIndex(uint8 code) {
+    if (code < 32 || code > 126) { return 31; }
+    return (int)code - 32;
+}
+
+private int faceIndex(Node item) {
+    int index = 6;
+    if (item.textPixels == 10) { index = 0; }
+    if (item.textPixels == 14) { index = 2; }
+    if (item.textPixels == 18) { index = 4; }
+    if (item.monospace) { index++; }
+    return index;
+}
+
+private int glyphAdvance(Array<uint8> widths, int index, int size, int base) {
+    return atLeast(1, (((int)widths[index] - 65) * size + base / 2) / base);
+}
+
+protected int labelWidth(Node item, string label, GlyphAtlases atlas) {
+    FontFace face = atlas.fonts[faceIndex(item)];
+    Array<uint8> codes = string.bytes(label);
+    Array<uint8> widths = string.bytes(face.advances);
+    int width = (4 * item.textPixels + 27) / 28;
+    for (int i = 0; i < atMost(4096, codes.length); i++) {
+        uint8 code = codes[i];
+        if (code == 10 || code == 13) { break; }
+        if (code < 128 || code >= 192) {
+            width += glyphAdvance(widths, glyphIndex(code), item.textPixels, face.size);
+        }
+    }
+    return width;
+}
+
+protected int labelHeight(Node item, GlyphAtlases atlas) {
+    FontFace face = atlas.fonts[faceIndex(item)];
+    return (face.height * item.textPixels + face.size - 1) / face.size;
+}
+
+private int hexDigit(uint8 encoded) {
+    if (encoded >= 97) { return (int)encoded - 87; }
+    return (int)encoded - 48;
+}
+
+private Array<uint8> decodeMask(string source) {
+    Array<uint8> encoded = string.bytes(source);
+    Array<uint8> result = [];
+    for (int i = 0; i < encoded.length; i += 2) {
+        result.push((uint8)(16 * hexDigit(encoded[i]) + hexDigit(encoded[i + 1])));
+    }
+    return result;
+}
+
+private int atlasSample(Array<uint8> mask, GlyphSource dimensions, int x, int y) {
+    if (x < 0 || y < 0 || x >= dimensions.width || y >= dimensions.height) { return 0; }
+    return (int)mask[dimensions.offset + y * dimensions.width + x];
+}
+
+// Integrate source coverage over the destination pixel, keeping interval
+// endpoints as integers in units of 1/size of an atlas pixel.
+private int sampleArea(Array<uint8> mask, GlyphSource dimensions, int x, int y, int size, int base) {
+    int left = x * base;
+    int top = y * base;
+    int right = left + base;
+    int bottom = top + base;
+    int sum = 0;
+    for (int sy = top / size; sy * size < bottom && sy < dimensions.height; sy++) {
+        int rows = atMost(bottom, (sy + 1) * size) - atLeast(top, sy * size);
+        for (int sx = left / size; sx * size < right && sx < dimensions.width; sx++) {
+            int columns = atMost(right, (sx + 1) * size) - atLeast(left, sx * size);
+            sum += (int)mask[dimensions.offset + sy * dimensions.width + sx] * rows * columns;
+        }
+    }
+    return (sum + base * base / 2) / (base * base);
+}
+
+private int sampleLinear(Array<uint8> mask, GlyphSource dimensions, int x, int y, int size, int base) {
+    int factor = 2 * size;
+    int nx = (2 * x + 1) * base - size;
+    int ny = (2 * y + 1) * base - size;
+    int sx = nx / factor;
+    int sy = ny / factor;
+    if (nx < 0) { sx = -1; }
+    if (ny < 0) { sy = -1; }
+    int wx = nx - sx * factor;
+    int wy = ny - sy * factor;
+    int top = atlasSample(mask, dimensions, sx, sy) * (factor - wx) + atlasSample(mask, dimensions, sx + 1, sy) * wx;
+    int bottom = atlasSample(mask, dimensions, sx, sy + 1) * (factor - wx) + atlasSample(mask, dimensions, sx + 1, sy + 1) * wx;
+    return (top * (factor - wy) + bottom * wy + factor * size) / (factor * factor);
+}
+
+private int glyphSample(Array<uint8> mask, GlyphSource source, int x, int y, int size, int base) {
+    if (size == base) { return (int)mask[source.offset + y * source.width + x]; }
+    if (size < base) { return sampleArea(mask, source, x, y, size, base); }
+    return sampleLinear(mask, source, x, y, size, base);
+}
+
+private void drawGlyph(Array<uint8> pixels, int stride, Bounds region, Bounds cell,
+    Array<uint8> masks, GlyphSource source, int size, Color ink) {
+    Bounds visible = intersectBounds(region, cell);
+    int endY = visible.y + visible.height;
+    int endX = visible.x + visible.width;
+    for (int y = visible.y; y < endY; y++) {
+        for (int x = visible.x; x < endX; x++) {
+            int coverage = glyphSample(masks, source, x - cell.x, y - cell.y, size, source.size);
+            if (coverage != 0) {
+                blendOpacity(pixels, (y * stride + x) * 4, ink, ((int)ink.a * coverage + 127) / 255);
+            }
+        }
+    }
+}
+
+protected void drawLabel(Array<uint8> pixels, int width, int height, LayoutItem layoutItem, GlyphAtlases atlas) {
+    Bounds bounds = layoutItem.bounds;
+    Node item = layoutItem.element;
+    string label = nodeText(item);
+    bool caret = !item.field.isNull && item.field.focused;
+    if ((label == "" && !caret) || item.ink.a == 0) { return; }
+    int idx = faceIndex(item);
+    FontFace face = atlas.fonts[idx];
+    if (atlas.decoded[idx].isNull) { atlas.decoded[idx] = decodeMask(face.mask); }
+    Array<uint8> codes = string.bytes(label);
+    Array<uint8> widths = string.bytes(face.advances);
+    int inset = item.config.padding;
+    int left = bounds.x + inset;
+    int top = bounds.y + inset;
+    int right = bounds.x + bounds.width - inset;
+    int cellWidth = (face.width * item.textPixels + face.size - 1) / face.size;
+    int cellHeight = labelHeight(item, atlas);
+    Bounds content = Bounds{x: left, y: top, width: atLeast(0, bounds.width - 2 * inset),
+        height: atLeast(0, bounds.height - 2 * inset), parent: -1};
+    Bounds visible = intersectBounds(content, layoutItem.clip);
+    for (int n = 0; n < atMost(4096, codes.length) && left < right; n++) {
+        uint8 code = codes[n];
+        if (code == 10 || code == 13) { break; }
+        if (code >= 128 && code < 192) { continue; }
+        int glyph = glyphIndex(code);
+        Bounds area = Bounds{x: left, y: top, width: cellWidth, height: cellHeight, parent: -1};
+        GlyphSource source = GlyphSource{offset: glyph * face.width * face.height,
+            width: face.width, height: face.height, size: face.size};
+        drawGlyph(pixels, width, visible, area, atlas.decoded[idx], source, item.textPixels, item.ink);
+        left += glyphAdvance(widths, glyph, item.textPixels, face.size);
+    }
+    if (caret && left < right) {
+        Bounds mark = Bounds{x: left, y: top, width: 1, height: cellHeight, parent: -1};
+        fillRect(pixels, width, height, intersectBounds(mark, visible), item.ink);
+    }
+}

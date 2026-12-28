@@ -59,6 +59,8 @@ The following chapters use their planned chapter numbers.
 51. [Unix stream sockets with `std:socket`](51-std-socket.md) covers local IPC, readiness waits, and Linux peer credentials.
 52. [Linux processes and filesystem handles with `rune:unix`](52-rune-unix.md) covers child supervision, terminals, durable writes, and rooted file operations.
 
+53. [Native application UI with `rune:ui`](53-rune-ui.md) covers templates, styles, widgets, and Linux OpenGL presentation.
+
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 
 See [native target coverage](26-native-compilation.md#supported-language-features)

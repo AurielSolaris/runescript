@@ -202,7 +202,7 @@ func (a *analysis) describeUse(u *ast.UseDecl) string {
 	switch kind {
 	case loader.UseStd:
 		return a.stdText(name)
-	case loader.UsePackage, loader.UseFile:
+	case loader.UsePackage, loader.UseFile, loader.UseBundled:
 		for _, lu := range a.file.Uses {
 			if lu.Decl == u && lu.Target != nil {
 				var files []string

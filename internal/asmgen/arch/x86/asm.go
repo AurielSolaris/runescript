@@ -83,6 +83,7 @@ type generator struct {
 	loop                                  loopLabels
 	err                                   error
 	graphics                              bool
+	uiDesktop                             bool
 	matrix                                bool
 	crypto                                bool
 	simd                                  bool
@@ -120,6 +121,9 @@ func Emit(p *ir.Program, simd bool, cSymbols map[*ir.Func]string) ([]byte, error
 	}
 	if g.matrix {
 		header += abi.MatrixMarker
+	}
+	if g.uiDesktop {
+		header += abi.UIDesktopMarker
 	}
 	return append([]byte(header), g.code.Bytes()...), nil
 }

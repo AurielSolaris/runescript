@@ -122,6 +122,12 @@ builds use system Raylib for the supported window, drawing, and input
 primitives. [Native compilation](docs/guide/26-native-compilation.md) ·
 [Graphics](docs/guide/25-native-graphics.md)
 
+`rune:ui` provides typed application templates, CSS-like styles, and basic
+widgets. Its RuneScript layout engine draws through its own software
+renderer. Linux windows present those pixels through system OpenGL on
+the Go VM and native x86 and x86-64. [rune:ui guide](docs/guide/53-rune-ui.md) ·
+[Interactive demo](examples/ui/README.md)
+
 The Linux Go VM provides `rune:unix` for synchronous and asynchronous
 processes, child supervision, interactive terminals, and durable operations
 under an open filesystem root. Child exits and PTY output can share a

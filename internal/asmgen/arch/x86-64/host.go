@@ -199,6 +199,9 @@ func (g *generator) native(e *ir.CallNative) {
 		return
 	}
 	message := e.Pkg + "." + f.Name + ": %s"
+	if abi.UsesUIDesktop(op) {
+		g.uiDesktop = true
+	}
 	if abi.UsesGraphics(op) {
 		g.graphics = true
 		message = "%s"
