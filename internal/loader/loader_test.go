@@ -18,6 +18,7 @@ func TestClassify(t *testing.T) {
 		{"rune:gfx", UseStd, "rune:gfx"},
 		{"rune.gui", UseStd, "rune:gui"},
 		{"rune:unix", UseStd, "rune:unix"},
+		{"rune.unix", UseStd, "rune:unix"},
 		{"rune:dom", UseRune, "dom"},
 		{"geom", UsePackage, "geom"},
 		{"org.x.geom", UsePackage, "org.x.geom"},

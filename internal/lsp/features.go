@@ -225,6 +225,9 @@ func qualifier(u *loader.Use) string {
 	case u.Decl.Alias != nil:
 		return u.Decl.Alias.Name
 	case u.Kind == loader.UseStd:
+		if pkg := stdlib.Lookup(u.Name); pkg != nil {
+			return pkg.Qualifier
+		}
 		return u.Name[strings.LastIndex(u.Name, ".")+1:]
 	}
 	return ""
@@ -257,7 +260,14 @@ func (a *analysis) stdText(name string) string {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	return code("use \"std:"+name+"\"") + "\n\nStandard library package: " + strings.Join(names, ", ")
+	return code("use \""+libraryPath(pkg)+"\"") + "\n\nStandard library package: " + strings.Join(names, ", ")
+}
+
+func libraryPath(pkg *stdlib.Package) string {
+	if pkg.NativeOnly {
+		return pkg.Path
+	}
+	return "std:" + pkg.Path
 }
 
 func (a *analysis) nativeText(qual string, f *stdlib.Func) string {
@@ -270,7 +280,7 @@ func (a *analysis) nativeText(qual string, f *stdlib.Func) string {
 	for _, g := range fs {
 		lines = append(lines, nativeSig(qual, g))
 	}
-	return code(lines...) + "\n\nstd:" + f.Package
+	return code(lines...) + "\n\n" + libraryPath(pkg)
 }
 
 func nativeSig(qual string, f *stdlib.Func) string {

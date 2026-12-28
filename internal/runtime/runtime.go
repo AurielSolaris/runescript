@@ -106,6 +106,7 @@ func runCompatible(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statem
 	defer env.CloseFileReaders()
 	defer env.CloseHTTPStreams()
 	defer env.CloseSockets()
+	defer env.CloseUnixHandles()
 	defer func() {
 		if r := recover(); r != nil {
 			switch r := r.(type) {

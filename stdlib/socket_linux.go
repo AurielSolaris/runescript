@@ -13,13 +13,15 @@ import (
 const socketChunkSize = 64 * 1024
 const socketFlags = unix.SOCK_NONBLOCK | unix.SOCK_CLOEXEC
 
+var socketInterestType = types.NewOpaque("socket.Interest")
+
 func init() {
 	const path = "socket"
 	s, i, b, v := types.StringT, types.Int, types.BoolT, types.VoidT
 	data := types.NewArray(types.Uint8)
 	listener := types.NewOpaque("socket.Listener")
 	conn := types.NewOpaque("socket.Connection")
-	interest := types.NewOpaque("socket.Interest")
+	interest := socketInterestType
 	readResult := types.NewOpaque("socket.ReadResult")
 	peer := types.NewOpaque("socket.Peer")
 	p := &Package{Path: path, Qualifier: path, NoJavaScript: true, Types: map[string]*types.Type{
@@ -177,7 +179,7 @@ func acceptSocket(env *Env, listener int) any {
 
 func socketWatch(descriptor *socketDescriptor, events int16) *socketInterest {
 	descriptor.openFD()
-	return &socketInterest{descriptor: descriptor, events: events}
+	return &socketInterest{fd: descriptor.openFD, events: events}
 }
 
 func waitSockets(interests []any, timeoutMs int64) []byte {
@@ -187,7 +189,7 @@ func waitSockets(interests []any, timeoutMs int64) []byte {
 	pollFDs := make([]unix.PollFd, len(interests))
 	for i, value := range interests {
 		interest := value.(*socketInterest)
-		pollFDs[i] = unix.PollFd{Fd: int32(interest.descriptor.openFD()), Events: interest.events}
+		pollFDs[i] = unix.PollFd{Fd: int32(interest.fd()), Events: interest.events}
 	}
 	ready := make([]byte, len(pollFDs))
 	deadline := time.Now().Add(time.Duration(timeoutMs) * time.Millisecond)

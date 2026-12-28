@@ -1,6 +1,8 @@
 # Unix stream sockets with `std:socket`
 
 `std:socket` provides pathname Unix stream sockets on the Linux Go VM.
+The same `socket.wait` call can also watch child exits and terminal output
+from [`rune:unix`](52-rune-unix.md#interactive-terminals-and-readiness).
 Connections carry bytes, so define message framing in your program and
 retain any partial message across reads.
 

@@ -30,6 +30,7 @@ Browser modules use the optional JavaScript target. See
 | [`std:env`](../docs/guide/20-files-and-input.md#environment-variables) | Go VM | [`environment.go`](environment.go): read, list, and modify process environment variables |
 | [`std:crypto`](../docs/guide/50-std-crypto.md) | Go VM and Linux NASM | [Go bindings](crypto.go) and [OpenSSL bindings](../libc/linux/crypto.h) |
 | [`std:socket`](../docs/guide/51-std-socket.md) | Linux Go VM | [`socket_linux.go`](socket_linux.go): Unix stream sockets, readiness waits, and peer credentials |
+| [`rune:unix`](../docs/guide/52-rune-unix.md) | Linux Go VM | [`unix_linux.go`](unix_linux.go), [processes](unix_process_linux.go), [terminals](unix_pty_linux.go), and [rooted files](unix_file_linux.go) |
 
 Functions that reach outside the program (`std:io`, `std:process`,
 `std:fs`, `std:path`) take an [`Env`](env.go): the program's streams,

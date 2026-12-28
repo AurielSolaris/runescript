@@ -122,6 +122,12 @@ builds use system Raylib for the supported window, drawing, and input
 primitives. [Native compilation](docs/guide/26-native-compilation.md) ·
 [Graphics](docs/guide/25-native-graphics.md)
 
+The Linux Go VM provides `rune:unix` for synchronous and asynchronous
+processes, child supervision, interactive terminals, and durable operations
+under an open filesystem root. Child exits and PTY output can share a
+readiness wait with `std:socket` connections.
+[Unix processes and filesystem guide](docs/guide/52-rune-unix.md)
+
 ### Web development and tools
 
 - **Components and browser APIs.** `rune:dom` provides checked HTML and SVG

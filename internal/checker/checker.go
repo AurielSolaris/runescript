@@ -348,7 +348,7 @@ func (c *checker) useDecls(f *loader.File) {
 		switch u.Kind {
 		case loader.UseStd:
 			pkg := stdlib.Lookup(u.Name)
-			if pkg == nil || pkg.NativeOnly && pkg.Path != u.Decl.Path {
+			if pkg == nil || pkg.NativeOnly && pkg.Path != u.Decl.Path && u.Decl.Path != "rune.unix" {
 				paths := stdlib.Paths()
 				sort.Strings(paths)
 				c.errorf(diagnostics.UseUnknownPackage, u.Decl.PathSpan, "unknown standard library package %q", u.Decl.Path).
