@@ -31,6 +31,11 @@ static inline void *rune_memcpy(void *dst, const void *src, size_t n) {
     return dst;
 }
 
+// Copy bytes between ranges that may overlap.
+static inline void *rune_memmove(void *dst, const void *src, size_t n) {
+    return n ? __builtin_memmove(dst, src, n) : dst;
+}
+
 static inline void *rune_memset(void *dst, int value, size_t n) {
     void *result = dst;
     __asm__ volatile("rep stosb" : "+D"(dst), "+c"(n) : "a"((unsigned char)value) : "memory");
@@ -121,6 +126,14 @@ static inline size_t rune_strlen(const char *s) {
     while (*end)
         end++;
     return (size_t)(end - s);
+}
+
+// Stop at the first zero byte or at the end of the supplied range.
+static inline size_t rune_strnlen(const char *s, size_t limit) {
+    size_t n = 0;
+    while (n < limit && s[n])
+        n++;
+    return n;
 }
 
 static inline char *rune_strchr(const char *s, int value) {

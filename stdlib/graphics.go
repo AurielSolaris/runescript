@@ -186,7 +186,7 @@ func init() {
 	P := types.NewStruct("gfx.Vector2")
 	P.Fields = []*types.Field{{Name: "x", Type: F}, {Name: "y", Type: F}}
 	T := types.NewOpaque("gfx.Texture")
-	gfx := &Package{Path: "rune.gfx", Qualifier: "gfx", NativeOnly: true,
+	gfx := &Package{Path: "rune:gfx", Qualifier: "gfx", NativeOnly: true,
 		Types: map[string]*types.Type{"Color": C, "Vector2": P, "Texture": T}}
 	gfx.add(
 		fn("rgba", C, func(a []any) any { return a }, U, U, U, U),
@@ -288,7 +288,7 @@ func init() {
 	)
 	register(gfx)
 
-	gui := &Package{Path: "rune.gui", Qualifier: "gui", NativeOnly: true}
+	gui := &Package{Path: "rune:gui", Qualifier: "gui", NativeOnly: true}
 	gui.add(
 		envFn("button", B, func(e *Env, a []any) any {
 			return e.frame().button(gfxBounds(a), gfxString(a[4]))

@@ -75,7 +75,7 @@ func RunRegisterEnv(p *ir.Program, env *stdlib.Env) (int, error) {
 // compiled code between runs. Each run gets fresh execution state. Calls to the
 // returned function must be sequential.
 func CachedRunner(p *ir.Program, useRegisters bool) func(*stdlib.Env) (int, error) {
-	if d := ir.InlineAsmDiagnostic(p, "the Go VM"); d != nil {
+	if d := ir.InlineNativeDiagnostic(p, "the Go VM"); d != nil {
 		return func(*stdlib.Env) (int, error) { return 0, d }
 	}
 	closures := make(map[*ir.Func]statement)
@@ -89,7 +89,7 @@ func CachedRunner(p *ir.Program, useRegisters bool) func(*stdlib.Env) (int, erro
 }
 
 func runEnv(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statement, registers map[*ir.Func]*registerCode) (code int, err error) {
-	if d := ir.InlineAsmDiagnostic(p, "the Go VM"); d != nil {
+	if d := ir.InlineNativeDiagnostic(p, "the Go VM"); d != nil {
 		return 0, d
 	}
 	return runCompatible(p, env, codeCache, registers)

@@ -2,7 +2,7 @@ package rsed;
 
 use "./cli.rsc";
 use "./search.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:string";
 
 private class Substitution {

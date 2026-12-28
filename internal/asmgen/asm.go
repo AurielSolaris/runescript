@@ -37,6 +37,13 @@ func EmitFor(p *ir.Program, arch string) ([]byte, error) {
 
 // EmitWithSIMD carries the CPU feature selection into both NASM and Link.
 func EmitWithSIMD(p *ir.Program, arch string, simd bool) ([]byte, error) {
+	if d := ir.InlineCDiagnostic(p, "assembly-only output", 0); d != nil {
+		return nil, d
+	}
+	return emitAssembly(p, arch, simd, nil)
+}
+
+func emitAssembly(p *ir.Program, arch string, simd bool, cSymbols map[*ir.Func]string) ([]byte, error) {
 	if err := ir.Verify(p); err != nil {
 		return nil, err
 	}
@@ -50,9 +57,9 @@ func EmitWithSIMD(p *ir.Program, arch string, simd bool) ([]byte, error) {
 	var asm []byte
 	var err error
 	if dialect == inlineasm.X86 {
-		asm, err = x86.Emit(p, simd)
+		asm, err = x86.Emit(p, simd, cSymbols)
 	} else {
-		asm, err = x64.Emit(p)
+		asm, err = x64.Emit(p, cSymbols)
 		if err == nil && arch != X86_64 {
 			asm = append([]byte(profilePrefix+arch+"\n"), asm...)
 		}

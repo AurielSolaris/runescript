@@ -1,7 +1,7 @@
 package rfile;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:string";
 
 private int kind(unix.FileInfo info) {

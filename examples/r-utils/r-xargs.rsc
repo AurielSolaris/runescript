@@ -1,7 +1,7 @@
 package rxargs;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:io";
 use "std:string";
 

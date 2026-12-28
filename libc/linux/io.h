@@ -30,7 +30,14 @@ static inline long rune_syscall3(long nr, long a, long b, long c) {
 }
 
 static inline rune_file rune_open_read(const char *path) {
-    return (int)rune_syscall3(SYS_openat, AT_FDCWD, (long)path, O_RDONLY | O_CLOEXEC | O_LARGEFILE);
+    // Linux x86 kernel values are available even in strict C translation units.
+    enum { at_fdcwd = -100, read_only = 0, close_on_exec = 02000000 };
+#if defined(__i386__)
+    const long large_file = 00100000;
+#else
+    const long large_file = 0;
+#endif
+    return (int)rune_syscall3(SYS_openat, at_fdcwd, (long)path, read_only | close_on_exec | large_file);
 }
 
 static inline ssize_t rune_read(rune_file fd, void *data, size_t n) {

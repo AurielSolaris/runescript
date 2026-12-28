@@ -8,6 +8,8 @@ import (
 
 	"github.com/AurielSolaris/runescript/internal/ast"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
+	"github.com/AurielSolaris/runescript/internal/inlineasm"
+	"github.com/AurielSolaris/runescript/internal/inlinec"
 	"github.com/AurielSolaris/runescript/internal/lexer"
 )
 
@@ -523,9 +525,30 @@ func (p *parser) funcRest(fn *ast.FuncDecl, start diagnostics.Span, allowProto b
 				"parameter of type '%s' needs a name", prm.Type)
 		}
 	}
+	if p.isCTag() {
+		if !allowProto {
+			p.fail(diagnostics.InlineCPlacement, p.tok().Span, "inline C requires a top-level helper function")
+		}
+		for p.isCTag() {
+			tag := p.next()
+			body := p.expect(lexer.CBody, "'{' and an inline C body")
+			fn.CBodies = append(fn.CBodies, inlinec.Body{
+				Arch: inlineasm.ParseArchitecture(tag.Text[len("__C__"):]),
+				Tag:  tag.Span, Site: body.Span, Text: body.Text,
+			})
+		}
+		end := p.expect(lexer.Semicolon, "';' after the inline C body")
+		fn.Body = &ast.Block{Span: span(fn.CBodies[0].Tag, end.Span)}
+		fn.Span = span(start, end.Span)
+		return fn
+	}
 	fn.Body = p.block()
 	fn.Span = span(start, fn.Body.Span)
 	return fn
+}
+
+func (p *parser) isCTag() bool {
+	return p.is(lexer.Ident, "__C__x86") || p.is(lexer.Ident, "__C__x86_64")
 }
 
 var typeKeywords = map[string]bool{

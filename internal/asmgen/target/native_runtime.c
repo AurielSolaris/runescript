@@ -1,4 +1,4 @@
-// Runtime support for the NASM backend's Linux x86 and x86-64 glibc target.
+// Runtime support for the NASM backend's Linux x86 and x86-64 targets.
 #define _GNU_SOURCE
 #ifdef __i386__
 #define _FILE_OFFSET_BITS 64
@@ -17,6 +17,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <time.h>
+
+#if defined(RS_REQUIRE_GLIBC) && !defined(__GLIBC__)
+#error "the selected compiler does not provide glibc headers"
+#elif defined(RS_REQUIRE_MUSL) && defined(__GLIBC__)
+#error "the selected compiler provides glibc headers; use a musl-targeting compiler"
+#endif
 
 #include "libc/rune.h"
 

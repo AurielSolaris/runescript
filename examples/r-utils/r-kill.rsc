@@ -1,7 +1,7 @@
 package rkill;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:string";
 
 private Array<string> names() {

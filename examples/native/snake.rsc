@@ -1,7 +1,7 @@
 package game;
 
-use "rune.gfx";
-use "rune.gui";
+use "rune:gfx";
+use "rune:gui";
 use "std:time";
 
 // Cells run left to right across a 20 by 16 board, tail first.

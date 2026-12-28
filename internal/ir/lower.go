@@ -269,6 +269,7 @@ func (l *lowerer) funcDecl(fd *ast.FuncDecl) *Func {
 		params = append(params, v.Type)
 	}
 	f.Type = types.NewFunc(params, l.typeOf(fd.Result))
+	f.CBodies = fd.CBodies
 	f.Body = l.block(fd.Body)
 	return f
 }

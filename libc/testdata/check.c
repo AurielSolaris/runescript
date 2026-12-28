@@ -1,5 +1,4 @@
-#define _GNU_SOURCE
-#include "rune.h"
+#include <runescript/rune.h>
 #include <errno.h>
 
 // Exercise the complete platform surface, including opaque Windows handles.
@@ -64,8 +63,15 @@ int main(int argc, char **argv) {
     }
     const char *s = "abcde";
     if (rune_strlen(s) != 5 || rune_strchr(s, 0) != s + 5 || rune_strpbrk(s, "dc") != s + 2 ||
-        rune_strchr(s, 'x') || rune_strpbrk(s, ""))
+        rune_strchr(s, 'x') || rune_strpbrk(s, "") ||
+        rune_strnlen(s, 0) != 0 || rune_strnlen(s, 3) != 3 || rune_strnlen(s, 6) != 5)
         return 5;
+    char overlap[] = "abcde";
+    if (rune_memmove(overlap + 1, overlap, 4) != overlap + 1 ||
+        rune_memcmp(overlap, "aabcd", 6) ||
+        rune_memmove(overlap, overlap + 1, 4) != overlap ||
+        rune_memcmp(overlap, "abcdd", 6))
+        return 24;
     int64_t result;
     if (rune_parse_i64((const unsigned char *)"-9223372036854775808", 20, &result) ||
         result != INT64_MIN ||

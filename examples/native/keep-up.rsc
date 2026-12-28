@@ -1,6 +1,6 @@
 package game;
 
-use "rune.gfx";
+use "rune:gfx";
 
 protected int main() {
     gfx.openWindow(640, 400, "Keep up");

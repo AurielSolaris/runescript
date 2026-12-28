@@ -17,6 +17,7 @@ package ir
 
 import (
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
+	"github.com/AurielSolaris/runescript/internal/inlinec"
 	"github.com/AurielSolaris/runescript/internal/jshost"
 	"github.com/AurielSolaris/runescript/internal/types"
 	"github.com/AurielSolaris/runescript/stdlib"
@@ -63,6 +64,7 @@ type Func struct {
 	Type       *types.Type
 	Params     []*Var
 	Body       *Block
+	CBodies    []inlinec.Body
 	Span       Span
 	FrameSlots int // one per parameter and local declared in the function
 }

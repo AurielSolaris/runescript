@@ -1,7 +1,7 @@
 package rdu;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:fs";
 
 private int kind(unix.FileInfo info) {

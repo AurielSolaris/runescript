@@ -7,8 +7,8 @@ source: "docs/guide/25-native-graphics.md"
 description: "Native graphics — windows, drawing, input, textures, and widgets"
 ---
 
-`rune.gfx` provides a desktop window or browser canvas, drawing, textures,
-and input. `rune.gui` adds immediate-mode widgets using raygui. The same
+`rune:gfx` provides a desktop window or browser canvas, drawing, textures,
+and input. `rune:gui` adds immediate-mode widgets using raygui. The same
 RuneScript program can run through the desktop CLI or WebAssembly.
 
 ## Desktop
@@ -33,7 +33,7 @@ go build -tags runescript_gfx -o runescript.exe ./cmd/runescript
 ### Linux NASM executables
 
 The NASM target supports the window, frame, drawing and input functions
-of `rune.gfx`. Install the system Raylib shared library and development
+of `rune:gfx`. Install the system Raylib shared library and development
 files for the target architecture, along with `pkg-config`, NASM and a
 glibc-targeting C compiler.
 
@@ -48,7 +48,7 @@ runescript build --target native -o hello hello.rsc
 build checks for system Raylib when the program uses graphics, and the
 resulting executable loads the same library ABI when it opens a window.
 A missing library reports `raylib not installed`. The NASM graphics
-bindings cover primitives and input. Textures and `rune.gui` are available
+bindings cover primitives and input. Textures and `rune:gui` are available
 in the Go and WebAssembly backends.
 
 ## Browser
@@ -84,7 +84,7 @@ uses the arrow keys to move a paddle.
 
 ```text
 package game;
-use "rune.gfx";
+use "rune:gfx";
 
 protected int main() {
     gfx.openWindow(640, 400, "Hello");
@@ -124,7 +124,7 @@ an uncaught error. Drawing requires an active frame.
 | `drawTexture(texture, x, y, tint)` | Draws a loaded texture at integer coordinates. White with full alpha preserves the image colors. |
 | `unloadTexture(texture)` | Releases a texture between frames. Copies of the handle become invalid together. |
 
-Import `rune.gui` and call its widgets inside the frame. Each takes
+Import `rune:gui` and call its widgets inside the frame. Each takes
 `x, y, width, height, text` with four `int` coordinates and a `string`.
 `gui.button` returns true on activation. `gui.label` renders a label.
 `gui.checkBox` takes the current `bool` as a sixth argument and returns

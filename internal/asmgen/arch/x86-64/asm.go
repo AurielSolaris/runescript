@@ -14,14 +14,21 @@ import (
 )
 
 // Emit compiles the functions reachable from main.
-func Emit(p *ir.Program) ([]byte, error) {
-	g := generator{functions: make(map[*ir.Func]int)}
+func Emit(p *ir.Program, cSymbols map[*ir.Func]string) ([]byte, error) {
+	g := generator{functions: make(map[*ir.Func]int), cSymbols: cSymbols}
 	g.functionID(p.Entry)
 	g.line("bits 64\ndefault rel\nglobal main\nextern dprintf, exit")
 	// A bounded private stack makes the RuneScript depth limit independent
 	// of the stack size inherited from the shell.
 	g.line("section .bss\nalign 16\nrs_stack: resb 8388608\nrs_stack_top:\nrs_depth: resd 1")
+	if len(cSymbols) != 0 {
+		g.host = true
+		g.line("alignb 8\nrs_c_stack: resq 1")
+	}
 	g.line("section .text\nmain:")
+	if len(cSymbols) != 0 {
+		g.line("    mov [rs_c_stack], rsp")
+	}
 	g.line("    lea rsp, [rs_stack_top]")
 	g.line("%%ifdef RS_RUNTIME\n    mov rdx, rsp\n    call rs_init wrt ..plt\n%%endif")
 	g.line("    call rs_fn_0\n    mov edi, eax\n    call exit wrt ..plt")
@@ -60,6 +67,7 @@ type loopLabels struct{ end, next, handlers, finally int }
 type generator struct {
 	code, cold, data  bytes.Buffer
 	functions         map[*ir.Func]int
+	cSymbols          map[*ir.Func]string
 	pending           []*ir.Func
 	fn                *ir.Func
 	labels            int
@@ -126,6 +134,10 @@ func (g *generator) function(f *ir.Func, id int) {
 	g.checkStack(0)
 	g.line("align 2\nrs_fn_%d:", id)
 	g.line("    push rbp\n    mov rbp, rsp")
+	if sym := g.cSymbols[f]; sym != "" {
+		g.inlineC(f, sym)
+		return
+	}
 	if f.FrameSlots > 0 {
 		g.line("    sub rsp, %d", 8*f.FrameSlots)
 		g.line("%%ifdef RS_RUNTIME")

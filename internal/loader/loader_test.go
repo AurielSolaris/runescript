@@ -15,6 +15,10 @@ func TestClassify(t *testing.T) {
 		name string
 	}{
 		{"std:string", UseStd, "string"},
+		{"rune:gfx", UseStd, "rune:gfx"},
+		{"rune.gui", UseStd, "rune:gui"},
+		{"rune:unix", UseStd, "rune:unix"},
+		{"rune:dom", UseRune, "dom"},
 		{"geom", UsePackage, "geom"},
 		{"org.x.geom", UsePackage, "org.x.geom"},
 		{"geom.rsc", UsePackage, "geom.rsc"}, // a package name, and an invalid one

@@ -24,6 +24,9 @@ alignb 16
 stack_base: resb 8388608
 stack_top:
 handler: resd 1
+%ifdef RS_INLINE_C
+c_stack: resd 1
+%endif
 section .text
 main:
     call .pc
@@ -32,6 +35,9 @@ main:
     add esi, _GLOBAL_OFFSET_TABLE_+$$-.pc wrt ..gotpc
     mov eax, [esp+4]
     mov edx, [esp+8]
+%ifdef RS_INLINE_C
+    mov [esi+c_stack wrt ..gotoff], esp
+%endif
     lea esp, [esi+stack_top wrt ..gotoff]
     mov ecx, esp
     sub esp, 4
@@ -70,6 +76,7 @@ raise:
 type generator struct {
 	code, data                            bytes.Buffer
 	functions                             map[*ir.Func]int
+	cSymbols                              map[*ir.Func]string
 	pending                               []*ir.Func
 	fn                                    *ir.Func
 	labels, words, handlers, finally, old int
@@ -83,11 +90,14 @@ type generator struct {
 }
 type loopLabels struct{ end, next, handlers, finally int }
 
-func Emit(p *ir.Program, simd bool) ([]byte, error) {
-	g := generator{functions: make(map[*ir.Func]int), simd: simd}
+func Emit(p *ir.Program, simd bool, cSymbols map[*ir.Func]string) ([]byte, error) {
+	g := generator{functions: make(map[*ir.Func]int), simd: simd, cSymbols: cSymbols}
 	g.code.WriteString(Header)
 	if !simd {
 		g.line("cpu 386")
+	}
+	if len(cSymbols) != 0 {
+		g.line("%%define RS_INLINE_C")
 	}
 	g.code.WriteString(prelude)
 	g.functionID(p.Entry)
@@ -231,6 +241,10 @@ func (g *generator) function(id int) {
 		return
 	}
 	g.line("align 2\nfn%d:\n    push ebp\n    mov ebp, esp\n    inc edi", id)
+	if sym := g.cSymbols[f]; sym != "" {
+		g.inlineC(f, sym)
+		return
+	}
 	for range f.FrameSlots {
 		g.line("    push 0\n    push 0")
 	}
