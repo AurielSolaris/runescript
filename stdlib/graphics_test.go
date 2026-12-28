@@ -35,8 +35,8 @@ func TestGraphicsBindingLifecycle(t *testing.T) {
 	e := NewEnv(io.Discard, io.Discard, nil, nil)
 	e.openGraphics(320, 240, "headless", func() graphicsBackend { return b })
 	t.Cleanup(e.CloseGraphics)
-	gfx := Lookup("rune.gfx").Funcs
-	gui := Lookup("rune.gui").Funcs
+	gfx := Lookup("rune:gfx").Funcs
+	gui := Lookup("rune:gui").Funcs
 	call := func(name string, args ...any) any { return gfx[name].EnvImpl(e, args) }
 	fault := func(fn func()) {
 		t.Helper()

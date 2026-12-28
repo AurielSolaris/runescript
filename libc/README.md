@@ -1,6 +1,9 @@
 # Rune libc
 
-Include `rune.h` to use the compiler's embedded C helpers. The C target
+Include `<runescript/rune.h>` with the `libc/` directory on the compiler's
+include path to use the bundled C helpers. The original `rune.h` entry
+point also works. Linux x86 and x86-64 consumers can include it in C11
+translation units without enabling GNU extensions in system headers. The C target
 selects one OS adapter at compile time. Each adapter uses the same memory
 and checked decimal routines. The native runtime still uses system
 services for diagnostics, sorting, file metadata and other operations.
@@ -44,6 +47,9 @@ Larger dynamic copies and comparisons or searches outside the packed range
 use compiler builtins, which can link to system libc. Decimal parsing
 consumes a byte span, distinguishes malformed input from overflow, and
 accepts the entire signed 64-bit range.
+
+`rune_memmove` copies between overlapping ranges. `rune_strnlen` stops at
+the first zero byte or the supplied limit, whichever comes first.
 
 See the [matrix test instructions](testdata/README.md) and the
 [memory benchmark](../bench/libc/memory.c).

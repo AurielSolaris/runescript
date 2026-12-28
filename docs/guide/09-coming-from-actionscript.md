@@ -106,7 +106,7 @@ and static members. Use `this` to reach an instance field or method.
 Constructors look like `public Point(int x, int y) { ... }`. AS3 annotations
 and E4X XML syntax remain unavailable. [Classes](24-classes.md)
 
-Desktop games use `rune.gfx` and `rune.gui`. To run the same game in a
+Desktop games use `rune:gfx` and `rune:gui`. To run the same game in a
 browser, build it with `--target wasm`. [Graphics guide](25-native-graphics.md)
 
 Next: [Standard library: `std:string`](10-std-string.md)

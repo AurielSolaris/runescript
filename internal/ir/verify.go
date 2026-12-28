@@ -72,6 +72,10 @@ func (v *verifier) fn(f *Func) {
 			v.fail("parameter %q of %q has type %s, signature says %s", p.Name, f.Name, p.Type, f.Type.Params[i])
 		}
 	}
+	if len(f.CBodies) != 0 {
+		v.cBody(f)
+		return
+	}
 	previous := v.fnBeingVerified
 	v.fnBeingVerified = f
 	savedResult, savedLoops, savedCtor := v.result, v.loops, v.constructor

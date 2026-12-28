@@ -44,6 +44,7 @@ const (
 	Op        // operator; Token.Text holds its spelling
 	Version   // a raw SemVer literal in a module declaration
 	ModuleKey // a single-quoted module basename of multiple characters
+	CBody     // uninterpreted source enclosed in braces after an inline C tag
 )
 
 var kindNames = map[Kind]string{
@@ -51,7 +52,7 @@ var kindNames = map[Kind]string{
 	String: "string literal", StrHead: "interpolated string", StrMid: "'}'", StrTail: "'}'", Char: "character literal", Keyword: "keyword", Reserved: "reserved word",
 	LParen: "'('", RParen: "')'", LBrace: "'{'", RBrace: "'}'", LBracket: "'['", RBracket: "']'", Comma: "','", Colon: "':'",
 	Semicolon: "';'", Dot: "'.'", Assign: "'='", Op: "operator",
-	Version: "version literal", ModuleKey: "module file name",
+	Version: "version literal", ModuleKey: "module file name", CBody: "inline C body",
 }
 
 func (k Kind) String() string { return kindNames[k] }
@@ -295,6 +296,12 @@ func (l *lexer) ident(start diagnostics.Pos) {
 		l.emit(Reserved, text, start)
 	default:
 		l.emit(Ident, text, start)
+		if text == "__C__x86" || text == "__C__x86_64" {
+			l.skipSpaceAndComments()
+			if l.peek(0) == '{' {
+				l.cBody()
+			}
+		}
 	}
 }
 

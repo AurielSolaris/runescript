@@ -52,6 +52,8 @@ const usage = `usage:
                              x86-64-v3, x86-64-v4, native
                              --simd enables packed code and requires SSE2 for x86
                              --cuda enables GPU matrix multiplication on Linux x86-64
+                             --externlibc <native|gnu|musl|directory> selects the platform libc
+                             --cc <compiler> selects the C compiler driver
   runescript init web [--template minimal|dashboard|docs|desktop] [directory]
   runescript preview [--port <n>] [--open] [dist]
   runescript test --browser [--chrome <path>] [project]
@@ -301,6 +303,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 	arch := fs.String("arch", "", "")
 	simd := fs.Bool("simd", false, "")
 	cuda := fs.Bool("cuda", false, "")
+	externLibc := fs.String("externlibc", "native", "")
+	cc := fs.String("cc", "", "")
 	out := fs.String("o", "", "")
 	sourceMap := fs.Bool("source-map", false, "")
 	analyze := fs.Bool("analyze", false, "")
@@ -325,6 +329,20 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	nativeTarget := *target == "asm" || *target == "native"
+	var linkerFlag string
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "externlibc" || f.Name == "cc" {
+			linkerFlag = f.Name
+		}
+	})
+	if linkerFlag != "" && *target != "native" {
+		fmt.Fprintf(stderr, "runescript: --%s requires --target native\n", linkerFlag)
+		return exitUsage
+	}
+	if *externLibc == "" {
+		fmt.Fprintln(stderr, "runescript: --externlibc requires native, gnu, musl, or a sysroot directory")
+		return exitUsage
+	}
 	if *cuda && (*target != "native" || *arch == asmgen.X86) {
 		fmt.Fprintln(stderr, "runescript: --cuda requires --target native on Linux x86-64")
 		return exitUsage
@@ -456,7 +474,9 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if nativeTarget {
-		return buildNative(in, *arch, *out, *target == "native", *simd, *cuda, stderr)
+		return buildNative(in, *arch, *out, *target == "native", *simd, asmgen.LinkOptions{
+			CUDA: *cuda, ExternLibc: *externLibc, Compiler: *cc,
+		}, stderr)
 	}
 	opts := jsgen.Options{Version: Version}
 	if *sourceMap {
@@ -502,7 +522,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func buildNative(in driver.Input, arch, output string, link, simd, cuda bool, stderr io.Writer) int {
+func buildNative(in driver.Input, arch, output string, link, simd bool, options asmgen.LinkOptions, stderr io.Writer) int {
 	info, ds, err := driver.CheckInput(in)
 	if len(ds) > 0 {
 		report(stderr, ds)
@@ -517,14 +537,18 @@ func buildNative(in driver.Input, arch, output string, link, simd, cuda bool, st
 		report(stderr, ds)
 		return exitCompileError
 	}
-	asm, err := asmgen.EmitWithSIMD(ir.LowerWithoutStatementSpans(info), arch, simd)
-	if err != nil {
-		fmt.Fprintf(stderr, "runescript: %v\n", err)
-		return exitCompileError
-	}
+	program := ir.LowerWithoutStatementSpans(info)
 	if link {
-		err = asmgen.LinkWithCUDA(asm, output, cuda)
+		native, emitErr := asmgen.EmitNative(program, arch, simd)
+		if emitErr != nil {
+			return nativeEmitError(stderr, emitErr)
+		}
+		err = asmgen.LinkNative(native, output, options)
 	} else {
+		asm, emitErr := asmgen.EmitWithSIMD(program, arch, simd)
+		if emitErr != nil {
+			return nativeEmitError(stderr, emitErr)
+		}
 		err = os.WriteFile(output, asm, 0o644)
 	}
 	if err != nil {
@@ -532,6 +556,16 @@ func buildNative(in driver.Input, arch, output string, link, simd, cuda bool, st
 		return exitUsage
 	}
 	return 0
+}
+
+func nativeEmitError(stderr io.Writer, err error) int {
+	var d *diagnostics.Diagnostic
+	if errors.As(err, &d) {
+		report(stderr, []*diagnostics.Diagnostic{d})
+	} else {
+		fmt.Fprintf(stderr, "runescript: %v\n", err)
+	}
+	return exitCompileError
 }
 
 // mapSourcePath returns how a source map in outDir names a source file

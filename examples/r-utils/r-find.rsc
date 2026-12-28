@@ -1,7 +1,7 @@
 package rfind;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:fs";
 use "std:io";
 use "std:path";

@@ -2,7 +2,7 @@
 
 Each `r-*.rsc` is a separate RuneScript program. `r-cat` uses the existing
 [streaming cat example](../rcat.rsc). The applets share argument parsing and
-stream helpers. The Linux VM package `rune.unix` provides OS calls, regular
+stream helpers. The Linux VM package `rune:unix` provides OS calls, regular
 expressions, and archive codecs. The applets don't shell out to the programs
 they replace. `r-xargs` runs the command supplied as its operand.
 

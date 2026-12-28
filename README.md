@@ -109,9 +109,15 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
 | Linux native | `build --target asm` emits NASM source. `build --target native` links supported programs as Linux x86 or x86-64 executables. |
 | Browser graphics | `build --target wasm` bundles the Go VM with Raylib's WebAssembly backend. |
 
+Native helpers can use `__C__x86_64 { … };` or `__C__x86 { … };` as their
+body. The RuneScript signature defines the scalar types at the C boundary,
+and `--externlibc` selects the platform libc for the whole build.
+[Inline C guide](docs/guide/26-native-compilation.md#inline-c) ·
+[Runnable examples](examples/inline-c)
+
 The native compiler embeds [Rune libc](libc/README.md), whose C library
 adapters cover Linux, Windows, and BSD. Desktop and WebAssembly graphics
-provide `rune.gfx` drawing and input plus `rune.gui` widgets. Linux NASM
+provide `rune:gfx` drawing and input plus `rune:gui` widgets. Linux NASM
 builds use system Raylib for the supported window, drawing, and input
 primitives. [Native compilation](docs/guide/26-native-compilation.md) ·
 [Graphics](docs/guide/25-native-graphics.md)
@@ -789,8 +795,8 @@ hot replacement code are omitted from production builds.
 
 ### Play Snake
 
-[Snake](examples/native/snake.rsc) uses `rune.gfx` to draw the board and
-`rune.gui` for the game controls. From the repository root, build it into
+[Snake](examples/native/snake.rsc) uses `rune:gfx` to draw the board and
+`rune:gui` for the game controls. From the repository root, build it into
 a new directory and start a local web server with Python 3.
 
 ```sh

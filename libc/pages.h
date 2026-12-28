@@ -15,9 +15,11 @@ static inline void rune_unmap(void *base, size_t bytes) {
 #include <sys/mman.h>
 #include "linux/io.h"
 static inline void *rune_map(size_t bytes) {
+    // Linux x86 MAP_ANONYMOUS, including when libc hides the extension.
+    enum { anonymous = 0x20 };
     long result;
 #if defined(__x86_64__)
-    register long flags __asm__("r10") = MAP_PRIVATE | MAP_ANONYMOUS;
+    register long flags __asm__("r10") = MAP_PRIVATE | anonymous;
     register long fd __asm__("r8") = -1;
     register long offset __asm__("r9") = 0;
     __asm__ volatile("syscall"
@@ -31,7 +33,7 @@ static inline void *rune_map(size_t bytes) {
     }
 #else
     // The i386 mmap syscall takes a pointer to six packed native words.
-    unsigned long args[] = {0, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1UL, 0};
+    unsigned long args[] = {0, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | anonymous, -1UL, 0};
     result = rune_syscall3(SYS_mmap, (long)args, 0, 0);
     if (result == -1) return NULL;
 #endif

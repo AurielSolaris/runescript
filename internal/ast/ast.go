@@ -1,7 +1,10 @@
 // Package ast defines the RuneScript abstract syntax tree.
 package ast
 
-import "github.com/AurielSolaris/runescript/internal/diagnostics"
+import (
+	"github.com/AurielSolaris/runescript/internal/diagnostics"
+	"github.com/AurielSolaris/runescript/internal/inlinec"
+)
 
 // Span is re-exported for brevity.
 type Span = diagnostics.Span
@@ -148,6 +151,7 @@ type FuncDecl struct {
 	Name       *Ident
 	Params     []*Param
 	Body       *Block // nil for a prototype
+	CBodies    []inlinec.Body
 	Span       Span
 }
 

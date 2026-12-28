@@ -36,7 +36,7 @@ func TestNativeGraphicsExamples(t *testing.T) {
 
 func TestGraphicsValueTypes(t *testing.T) {
 	in := driver.Memory("values.rsc", []byte(`package game;
-use "rune.gfx" as drawing;
+use "rune:gfx" as drawing;
 protected int main() {
     drawing.Color original = drawing.rgba(20, 30, 40, 255);
     drawing.Color copy = original;

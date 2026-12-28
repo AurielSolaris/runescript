@@ -1,7 +1,7 @@
 package rawk;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:string";
 
 private struct Expression {

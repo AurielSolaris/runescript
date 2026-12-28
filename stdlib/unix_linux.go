@@ -25,7 +25,7 @@ var (
 func init() {
 	s, i, wide, b, v := types.StringT, types.Int, types.Int64, types.BoolT, types.VoidT
 	bytes := types.NewArray(types.Uint8)
-	p := &Package{Path: "rune.unix", Qualifier: "unix", NativeOnly: true, Types: map[string]*types.Type{
+	p := &Package{Path: "rune:unix", Qualifier: "unix", NativeOnly: true, Types: map[string]*types.Type{
 		"FileInfo": unixInfoType, "DiskInfo": unixDiskType, "Regex": unixRegexType,
 	}}
 	p.add(

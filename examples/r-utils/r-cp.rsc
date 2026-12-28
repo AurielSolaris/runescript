@@ -1,7 +1,7 @@
 package rcp;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:fs";
 use "std:path";
 use "std:string";

@@ -1,7 +1,7 @@
 package rtar;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:string";
 
 private int tar(Array<string> args) {

@@ -1,6 +1,6 @@
 package cli;
 
-use "rune.unix";
+use "rune:unix";
 use "std:io";
 use "std:process";
 use "std:string";

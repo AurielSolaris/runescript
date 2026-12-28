@@ -1,7 +1,7 @@
 package rzip;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:string";
 
 private int zip(Array<string> args) {

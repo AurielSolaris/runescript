@@ -1,11 +1,10 @@
 # 26. Compiling to x86 and x86-64
 
 RuneScript can compile a subset of the language to NASM assembly for
-**Linux x86 and x86-64 with GNU libc (glibc)**. Use `--target asm` to inspect the
+**Linux x86 and x86-64**. Use `--target asm` to inspect the
 assembly or `--target native` to build an ELF executable. The native build
-requires `nasm` and a glibc-targeting `cc` on Linux x86 or x86-64. The assembly
-target only needs the RuneScript compiler. Musl libc and freestanding
-output may be added in the future.
+requires `nasm` and a C compiler driver on Linux x86 or x86-64. The assembly
+target only needs the RuneScript compiler.
 
 ## Choose an architecture
 
@@ -30,6 +29,35 @@ compiler flags for the embedded C runtime and [Rune libc](../../libc/README.md).
 The CLI does not probe the destination CPU. Use the baseline for portable
 64-bit builds. Executables require Linux even though Rune libc also has
 Windows and BSD I/O adapters.
+
+## Choose a platform libc
+
+For `build --target native`, `--externlibc=native` uses the selected
+compiler's default libc. `--externlibc=gnu` requires a glibc toolchain.
+`--externlibc=musl` requires a musl-targeting compiler such as
+`x86_64-linux-musl-gcc` or `i686-linux-musl-gcc`. Use `--cc` to name a
+specific driver or wrapper.
+
+```sh
+runescript build --target native --arch x86 --externlibc=gnu -o rcat32 examples/rcat.rsc
+runescript build --target native --externlibc=/opt/x86_64-sdk/sysroot --cc=/opt/x86_64-sdk/bin/x86_64-linux-gnu-gcc -o rcat-sdk examples/rcat.rsc
+```
+
+An external directory is a dynamic Linux sysroot. Supply the target C
+development headers under `usr/include` or the compiler's equivalent,
+shared libc and math link inputs, and the target startup objects such as
+`Scrt1.o` or `crt1.o`. The driver can use multiarch directories or layouts
+such as `usr/lib`, `lib`, `usr/lib32`, and `usr/lib64`. The ELF
+interpreter must exist at its target path inside the sysroot. Keep sysroot
+symlinks resolvable within that directory. Compiler support files such
+as `libgcc` may come from the compiler installation. If the program needs
+Raylib or OpenSSL, supply those target libraries in the sysroot as well.
+
+The build checks which development files the compiler and linker used
+and validates the output's ELF architecture and interpreter. The target
+machine needs the interpreter and shared libraries to run the executable.
+The bundled [Rune libc](../../libc/README.md) helpers are used alongside
+the chosen platform libc.
 
 ## Build rcat
 
@@ -115,6 +143,61 @@ Functions can use up to 64 local and temporary stack slots. Nullable
 `int64` and `uint64` values, `uint64` arithmetic, and control transfers
 such as `return` across a `finally` clause remain unsupported. A reachable
 unsupported construct causes a build error.
+
+## Inline C
+
+Use `__C__x86_64` or `__C__x86` as the body of a named, top-level
+helper. A helper may supply both bodies with one semicolon after the
+last brace. `main` calls the helper just like a RuneScript function.
+
+```actionscript native-x86-64
+package example;
+
+private int parsed() __C__x86_64 {
+    #include <stdlib.h>
+    return (int32_t)strtol("321", NULL, 10);
+} __C__x86 {
+    #include <stdlib.h>
+    return (int32_t)strtol("321", NULL, 10);
+};
+
+protected int main() {
+    trace(parsed());
+    return 0;
+}
+```
+
+Build with `runescript build --target native --arch x86-64 file.rsc` or
+`--arch x86`. Both builds print `321`. The x86-64 CPU profiles all
+select the x86-64 body. A helper without a body for the selected architecture
+produces `ASX-TARGET-009`. Assembly-only, VM, and browser targets also
+report that diagnostic.
+
+| RuneScript signature type | C type |
+| --- | --- |
+| `int8`, `int16`, `int32`, `int64` | `int8_t`, `int16_t`, `int32_t`, `int64_t` |
+| `uint8`, `uint16`, `uint32`, `uint64` | `uint8_t`, `uint16_t`, `uint32_t`, `uint64_t` |
+| `int`, `sint`, `uint` | `int32_t`, `int32_t`, `uint32_t` |
+| `bool` | `_Bool` |
+| `float32`, `float64` | `float`, `double` |
+| `void` result | `void` |
+
+Use up to 64 named scalar parameters. A typed null faults before C runs.
+C conversions inside the body use C semantics. Return a wider value and
+cast it in RuneScript when you want RuneScript's checked narrowing.
+Strings, managed objects, pointers, and callbacks are outside this boundary.
+C code runs as trusted native code.
+
+Put header includes at the beginning of the body. Standard headers come
+from the toolchain selected by `--externlibc`. Include `<runescript/rune.h>`
+to access the bundled Rune libc helpers. Keep literal braces balanced in
+every preprocessor branch. RuneScript ignores braces in C comments and
+literals when finding the end of the block. `runescript check` validates
+the declaration. A native build invokes the C compiler and maps its
+diagnostics back to the `.rsc` source.
+
+The [inline C examples](../../examples/inline-c) cover signed and wide
+integers, floating point, platform libc, Rune libc, and architecture selection.
 
 ## Typed inline assembly
 

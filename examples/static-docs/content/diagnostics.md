@@ -33,6 +33,7 @@ variable turns it off for `auto`, the default.
 | `ASX-LEX-006` | A character literal that doesn't hold exactly one character: `''`, `'ab'` |
 | `ASX-LEX-007` | The file isn't valid UTF-8 (e.g. it was saved as Windows-1252). UTF-16 and UTF-32 files are converted instead |
 | `ASX-LEX-008` | A template, tag, interpolation, or `$if` condition that is never closed |
+| `ASX-LEX-009` | An inline C body or C literal is never closed |
 
 ## Syntax errors
 
@@ -147,6 +148,10 @@ Templates belong to `rune:dom` ([chapter 15](web-pages.html)).
 | `ASX-ASM-007` | An input binding has an invalid name, count, or type |
 | `ASX-ASM-008` | An instruction uses an undeclared input or tries to write somewhere other than `out` |
 | `ASX-TARGET-006` | The execution or build target cannot preserve the native assembly block |
+| `ASX-C-001` | An inline C body appears outside a top-level helper |
+| `ASX-C-002` | The inline C signature uses an unsupported type or parameter name |
+| `ASX-C-003` | A helper declares two inline C bodies for the same architecture |
+| `ASX-TARGET-009` | The target cannot use inline C or has no matching C body |
 
 ## Warnings
 

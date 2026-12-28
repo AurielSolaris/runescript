@@ -252,18 +252,18 @@ uses the same graphics API on desktop and in the browser with raylib's
 WebAssembly backend.
 
 - [x] Raylib via `raylib-go` as the desktop backend
-- [x] `use "rune.gfx";` for windows, frames, shapes, text, textures, keyboard, and mouse
-- [x] `use "rune.gui";` with raygui buttons, labels, and checkboxes
+- [x] `use "rune:gfx";` for windows, frames, shapes, text, textures, keyboard, and mouse
+- [x] `use "rune:gui";` with raygui buttons, labels, and checkboxes
 - [x] Headless binding tests and two example games in `examples/native/`
 - [x] Browser build using raylib's WebAssembly backend with `build --target wasm`
 
 ### Linux NASM graphics
 
-- [x] Emit native calls for `rune.gfx` windows, frames, drawing primitives,
+- [x] Emit native calls for `rune:gfx` windows, frames, drawing primitives,
   and input. Graphics builds use the system Raylib shared library and report
   `raylib not installed` when it is unavailable.
 - [x] Link command-line programs without a Raylib dependency.
-- [ ] Add native texture support and `rune.gui` widgets via Raygui.
+- [ ] Add native texture support and `rune:gui` widgets via Raygui.
 - [ ] Build and run [Snake](https://github.com/AurielSolaris/runescript/blob/main/examples/native/snake.rsc) with
   `--target native` on Linux x86 and x86-64.
 
@@ -325,7 +325,7 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
 
 ## Later
 
-- [ ] Audio in `rune.gfx`
+- [ ] Audio in `rune:gfx`
 - [ ] A `runescript` flag to resolve uses from a directory other than the working directory, if wanted
 - [ ] Better parser error recovery (report more than one syntax error)
 - [ ] Evaluate further VM representation changes against the closure and register engines

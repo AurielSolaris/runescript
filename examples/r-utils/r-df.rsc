@@ -1,7 +1,7 @@
 package rdf;
 
 use "./cli.rsc";
-use "rune.unix";
+use "rune:unix";
 use "std:fs";
 use "std:string";
 

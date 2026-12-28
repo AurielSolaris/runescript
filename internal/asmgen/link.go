@@ -44,11 +44,27 @@ func Link(asm []byte, output string) error {
 
 // LinkWithCUDA optionally includes the dynamically loaded CUDA matrix backend.
 func LinkWithCUDA(asm []byte, output string, cuda bool) error {
+	return LinkWithOptions(asm, output, LinkOptions{CUDA: cuda})
+}
+
+type LinkOptions struct {
+	CUDA       bool
+	ExternLibc string
+	Compiler   string
+}
+
+// LinkWithOptions assembles and links with the selected platform C toolchain.
+func LinkWithOptions(asm []byte, output string, opts LinkOptions) error {
+	return LinkNative(NativeOutput{Assembly: asm}, output, opts)
+}
+
+// LinkNative compiles all C sources with the executable's C toolchain.
+func LinkNative(native NativeOutput, output string, opts LinkOptions) error {
 	if runtime.GOOS != "linux" || (runtime.GOARCH != "amd64" && runtime.GOARCH != "386") {
 		return fmt.Errorf("native linking requires Linux x86 or x86-64; use --target asm to emit NASM source")
 	}
 	profile, format := X86_64, "elf64"
-	asm, simd := bytes.CutPrefix(asm, []byte(simdMarker))
+	asm, simd := bytes.CutPrefix(native.Assembly, []byte(simdMarker))
 	if bytes.HasPrefix(asm, []byte(profilePrefix)) {
 		name, body, ok := bytes.Cut(asm[len(profilePrefix):], []byte("\n"))
 		if !ok {
@@ -63,7 +79,7 @@ func LinkWithCUDA(asm []byte, output string, cuda bool) error {
 	if bytes.HasPrefix(body, []byte(x86.Header)) {
 		profile, format = X86, "elf32"
 	}
-	if cuda && format != "elf64" {
+	if opts.CUDA && format != "elf64" {
 		return fmt.Errorf("CUDA requires a Linux x86-64 target")
 	}
 	flags, err := libc.FlagsWithSIMD(profile, simd)
@@ -79,6 +95,10 @@ func LinkWithCUDA(asm []byte, output string, cuda bool) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
+	toolchain, err := selectToolchain(opts, flags, format, dir)
+	if err != nil {
+		return err
+	}
 	source, object, exe := filepath.Join(dir, "main.asm"), filepath.Join(dir, "main.o"), filepath.Join(dir, "main")
 	if err := os.WriteFile(source, asm, 0o644); err != nil {
 		return err
@@ -86,8 +106,8 @@ func LinkWithCUDA(asm []byte, output string, cuda bool) error {
 	if err := runTool("nasm", "-f", format, "-o", object, source); err != nil {
 		return err
 	}
-	args := append(flags, "-o", exe, object)
-	if bytes.HasPrefix(asm, []byte(abi.HostMarker)) {
+	args := []string{"-o", exe, object}
+	if bytes.HasPrefix(asm, []byte(abi.HostMarker)) || toolchain.selection != "native" {
 		if err := extract(dir, support); err != nil {
 			return err
 		}
@@ -96,8 +116,18 @@ func LinkWithCUDA(asm []byte, output string, cuda bool) error {
 		}
 		args = append(args, "-O2", "-ffp-contract=off", "-fno-strict-aliasing", "-I", dir, filepath.Join(dir, "target", "native_runtime.c"))
 	}
+	if len(native.cSources) != 0 {
+		args = append(args, "-std=gnu11", "-Werror=return-type", "-Werror=implicit-function-declaration", "-I", filepath.Join(dir, "libc"))
+		for i, text := range native.cSources {
+			path := filepath.Join(dir, fmt.Sprintf("inline-%d.c", i))
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				return err
+			}
+			args = append(args, path)
+		}
+	}
 	if graphics {
-		gfxFlags, err := systemRaylib(dir, flags)
+		gfxFlags, err := systemRaylib(dir, toolchain)
 		if err != nil {
 			return err
 		}
@@ -107,12 +137,15 @@ func LinkWithCUDA(asm []byte, output string, cuda bool) error {
 		args = append(args, "-DRS_USE_LIBCRYPTO", "-lcrypto")
 	}
 	if matrix {
-		args = append(args, "-DRS_USE_MATRIX", "-lm")
-		if cuda {
+		args = append(args, "-DRS_USE_MATRIX")
+		if opts.CUDA {
 			args = append(args, "-DRS_USE_MATRIX_CUDA", "-ldl")
 		}
 	}
-	if err := runTool("cc", args...); err != nil {
+	if matrix || toolchain.sysroot != "" || len(native.cSources) != 0 {
+		args = append(args, "-lm")
+	}
+	if err := toolchain.link(exe, nil, args); err != nil {
 		if crypto {
 			return fmt.Errorf("linking std:crypto requires OpenSSL 3 or later for %s: %w", profile, err)
 		}
@@ -123,13 +156,25 @@ func LinkWithCUDA(asm []byte, output string, cuda bool) error {
 
 // Resolve the system library's actual ELF name for this target. The runtime
 // loads it explicitly so a missing library produces a RuneScript error.
-func systemRaylib(dir string, targetFlags []string) ([]string, error) {
+func systemRaylib(dir string, tc cToolchain) ([]string, error) {
 	pkgVariable := func(name string) (string, error) {
-		out, err := exec.Command("pkg-config", "--variable="+name, "raylib").Output()
+		cmd := exec.Command("pkg-config", "--variable="+name, "raylib")
+		if tc.sysroot != "" {
+			cmd.Env = append(cmd.Environ(), "PKG_CONFIG_PATH=", "PKG_CONFIG_SYSROOT_DIR="+tc.sysroot,
+				"PKG_CONFIG_LIBDIR="+tc.pkgConfigDirs())
+		}
+		out, err := cmd.Output()
 		if err != nil || len(bytes.TrimSpace(out)) == 0 {
 			return "", fmt.Errorf("raylib not installed")
 		}
-		return strings.TrimSpace(string(out)), nil
+		path := strings.TrimSpace(string(out))
+		if tc.sysroot != "" && !isWithin(tc.sysroot, path) {
+			if !filepath.IsAbs(path) {
+				return "", fmt.Errorf("raylib %s is not an absolute target path: %q", name, path)
+			}
+			path = filepath.Join(tc.sysroot, path)
+		}
+		return path, nil
 	}
 	include, err := pkgVariable("includedir")
 	if err != nil {
@@ -140,12 +185,10 @@ func systemRaylib(dir string, targetFlags []string) ([]string, error) {
 		return nil, err
 	}
 	probe := filepath.Join(dir, "raylib-probe")
-	args := append([]string{}, targetFlags...)
-	args = append(args, "-I", include, "-L", lib, "-x", "c", "-", "-o", probe, "-lraylib")
-	cmd := exec.Command("cc", args...)
-	cmd.Stdin = strings.NewReader("#include <raylib.h>\nint main(void) { return IsWindowReady(); }\n")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("raylib not installed: %w\n%s", err, out)
+	args := []string{"-I", include, "-L", lib, "-x", "c", "-", "-o", probe, "-lraylib"}
+	input := strings.NewReader("#include <stdio.h>\n#include <raylib.h>\nint main(void) { return IsWindowReady(); }\n")
+	if err := tc.link(probe, input, args); err != nil {
+		return nil, fmt.Errorf("raylib not installed for the selected target: %w", err)
 	}
 	image, err := elf.Open(probe)
 	if err != nil {

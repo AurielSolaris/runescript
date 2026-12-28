@@ -71,7 +71,7 @@ func checkDocProgram(t *testing.T, src, target string) {
 		if len(diags) > 0 {
 			t.Fatalf("native doc program does not check: %v\n%s", diags, src)
 		}
-		if _, err := asmgen.Emit(ir.LowerWithoutStatementSpans(info)); err != nil {
+		if _, err := asmgen.EmitNative(ir.LowerWithoutStatementSpans(info), asmgen.X86_64, false); err != nil {
 			t.Fatalf("native doc program does not compile: %v\n%s", err, src)
 		}
 		return

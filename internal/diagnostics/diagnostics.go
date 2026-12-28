@@ -30,6 +30,7 @@ const (
 	LexBadChar              Code = "LEX-006" // a character literal without exactly one character
 	LexInvalidUTF8          Code = "LEX-007"
 	LexUnterminatedTemplate Code = "LEX-008"
+	LexInlineC              Code = "LEX-009"
 
 	ParseUnexpected     Code = "PARSE-001"
 	ParseNotImplemented Code = "PARSE-002"
@@ -107,6 +108,11 @@ const (
 	TargetNeedsLiteral Code = "TARGET-004"
 	TargetNoJavaScript Code = "TARGET-005"
 	TargetInlineAsm    Code = "TARGET-006"
+	TargetInlineC      Code = "TARGET-009"
+
+	InlineCPlacement Code = "C-001"
+	InlineCSignature Code = "C-002"
+	InlineCDuplicate Code = "C-003"
 
 	AsmInMain       Code = "ASM-001"
 	AsmPlacement    Code = "ASM-002"

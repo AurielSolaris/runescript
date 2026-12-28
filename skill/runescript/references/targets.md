@@ -9,7 +9,7 @@
 | JavaScript | `runescript build --target js -o "$scratch/app.mjs" ENTRY.rsc` | Use Node for CLI parity or exercise the browser host. Generated output is an ES module. |
 | Web | `runescript build --target web -o "$scratch/site" PROJECT` | Inspect generated pages and run browser smoke tests when available. See [web](web.md). |
 | NASM | `runescript build --target asm --arch x86-64 -o "$scratch/app.asm" ENTRY.rsc` | Check generated source and target rejection paths. Assembly emission alone requires no NASM installation. |
-| Native ELF | `runescript build --target native --arch x86-64 -o "$scratch/app" ENTRY.rsc` | NASM and a Linux glibc-targeting C toolchain link the executable. Run it to verify actual behavior. |
+| Native ELF | `runescript build --target native --arch x86-64 -o "$scratch/app" ENTRY.rsc` | NASM and a Linux C toolchain selected with `--externlibc` link the executable. Run it to verify actual behavior. |
 | Browser graphics WASM | `runescript build --target wasm -o "$scratch/game" ENTRY.rsc` | Serve the directory and exercise Raylib in a browser. This packages a Go runner and staged sources. |
 
 Build from the intended import root. Use a fresh output directory for web and WASM. For an isolated CLI experiment in a Go checkout, create `scratch=$(mktemp -d)` and build the CLI into it, then set `rune="$scratch/runescript"`. Use the release-matched guide to check CLI flags when working against an older compiler.
@@ -31,8 +31,24 @@ Build from the intended import root. Use a fresh output directory for web and WA
   GPU and falls back to CPU execution. A successful CUDA-enabled build alone
   does not establish that the GPU ran the workload.
 - A native project can pass `check` yet fail at a reachable operation such as a VM-only host call, an unsupported conversion, or an unsupported return through `finally`. Verify the ordinary native baseline before introducing a native optimization. Diagnose gaps using the emitted function name, exact operation, and the mapped host calls.
-- Desktop graphics uses `use "rune.gfx";` and optionally `use "rune.gui";`. Build the Go CLI with `CGO_ENABLED=1 go build -tags runescript_gfx ./cmd/runescript` into an appropriate output path. Use the project's Raylib platform dependencies. Emit native NASM without a system Raylib installation if only inspecting output. Native graphics linking requires system Raylib and covers a smaller set than the Go and WASM paths. Browser WASM graphics and browser DOM rendering are separate workflows.
+- Desktop graphics uses `use "rune:gfx";` and optionally `use "rune:gui";`. Build the Go CLI with `CGO_ENABLED=1 go build -tags runescript_gfx ./cmd/runescript` into an appropriate output path. Use the project's Raylib platform dependencies. Emit native NASM without a system Raylib installation if only inspecting output. Native graphics linking requires system Raylib and covers a smaller set than the Go and WASM paths. Browser WASM graphics and browser DOM rendering are separate workflows.
 - The native emitter has representation limits for some nullable or wide values and limits on frame slots. Judge supported operations at the call sites and profiles the application uses. For real CLI programs, preserve the user's stdout, stderr, and status contracts when replacing a runtime path.
+
+## Inline C
+
+Use `__C__x86_64 { … };` or `__C__x86 { … };` as the full body of a
+top-level helper. A helper can declare both variants before its final
+semicolon. Match `--arch x86-64` or `--arch x86` when building and run
+each ELF to verify the ABI. `check` validates RuneScript placement and
+the signature. The native build checks the C itself.
+
+The RuneScript signature declares the named inputs and result. Use exact
+integer widths, `bool`, `float32`, `float64`, or a `void` result.
+`int`, `sint`, and `uint` map to 32-bit C integers. Include any needed
+headers at the beginning of the block. `--externlibc` controls the entire
+build. `<runescript/rune.h>` exposes the bundled helpers. Check
+[the guide](../../../docs/guide/26-native-compilation.md#inline-c) and
+[the five integration examples](../../../examples/inline-c).
 
 ## Inline assembly
 

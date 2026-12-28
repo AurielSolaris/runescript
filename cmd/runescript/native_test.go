@@ -37,7 +37,7 @@ func TestNASMGraphicsDependency(t *testing.T) {
 	t.Setenv("PKG_CONFIG_PATH", "")
 	t.Setenv("PKG_CONFIG_LIBDIR", t.TempDir())
 	src := write(t, `package p;
-use "rune.gfx";
+use "rune:gfx";
 protected int main() {
     gfx.openWindow(320, 240, "Graphics");
     gfx.beginFrame();

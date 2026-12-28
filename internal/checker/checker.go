@@ -728,6 +728,10 @@ func firstDecl(f *FuncSym) *ast.FuncDecl {
 
 // funcBody checks a function definition's body inside a new boundary scope.
 func (c *checker) funcBody(fn *ast.FuncDecl, t *types.Type, topLevel bool) {
+	if len(fn.CBodies) != 0 {
+		c.checkCBody(fn, t, topLevel)
+		return
+	}
 	defer c.saveFuncState()()
 	if topLevel {
 		c.topFunction = fn

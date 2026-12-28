@@ -21,7 +21,7 @@ Import a library with `use "std:<package>";` and call its qualifier, such as `st
 | HTTP | `std:http` | `http.get` and `http.request` buffer up to 16 MiB. Use `http.open` in the non-browser Go VM for larger responses or to check status before reading. |
 | Local IPC | `std:socket` | On the Linux Go VM, use pathname Unix stream sockets and `socket.wait` to service multiple peers. Check `socket.peer` before authorizing requests. |
 | Cryptography | `std:crypto` | Confirm backend support. Native crypto may require the system OpenSSL development package. |
-| Linux-specific OS tools | `rune.unix` | This is a Go/Linux host module used by r-utils. A successful VM run does not imply native coverage for OS values, archive codecs, or filesystem calls. |
+| Linux-specific OS tools | `rune:unix` | This is a Go/Linux host module used by r-utils. A successful VM run does not imply native coverage for OS values, archive codecs, or filesystem calls. |
 
 ## Binary stream pattern
 
@@ -54,7 +54,7 @@ Unix stream sockets carry byte streams. Keep partial reads and writes in per-con
 - Start at [stdlib index](../../../stdlib/README.md) and the specific registration in `stdlib/*.go`. Inspect the parameter types and result type. Go implementation function names may differ from the exported RuneScript API name.
 - For filesystem, process, stream and path details use [files and input](../../../docs/guide/20-files-and-input.md). For text methods use [std:string](../../../docs/guide/10-std-string.md). For data handling see [JSON](../../../docs/guide/21-json.md) and [CSV, matrices and versions](../../../docs/guide/22-csv-matrix-semver.md). For content APIs see [Markdown and URLs](../../../docs/guide/44-markdown-url.md).
 - For JavaScript check `internal/jsgen/runtime.js` and the library call handling in `internal/jsgen/expr.go`. Node's CLI adapter supplies host capabilities. A browser module executed through `run(options)` may require explicit file or binary-output adapters. For native, `internal/asmgen/abi/abi.go` lists mapped host calls, with some built-ins handled directly in the emitters. Build the actual usage to check reachability and target limitations.
-- Keep imports distinct. `use "rune:dom";` is browser functionality, `use "rune.gfx";` is graphics, and `extern "rune:fs" ...;` is JavaScript host interop. When `std:fs` covers the use case, it avoids an unnecessary extern boundary.
+- Keep imports distinct. `use "rune:dom";` is browser functionality, `use "rune:gfx";` is graphics, and `extern "rune:fs" ...;` is JavaScript host interop. When `std:fs` covers the use case, it avoids an unnecessary extern boundary.
 
 For numerical code, annotate array literals with the intended precision.
 For example, use `Array<Array<float32>>` with `matrix.mul32`, and

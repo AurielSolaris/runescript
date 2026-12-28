@@ -1,7 +1,7 @@
 package game;
 
-use "rune.gfx";
-use "rune.gui";
+use "rune:gfx";
+use "rune:gui";
 
 protected int main() {
     gfx.openWindow(640, 400, "Click the circle");
