@@ -6,8 +6,8 @@ type socketDescriptor struct {
 }
 
 type socketInterest struct {
-	descriptor *socketDescriptor
-	events     int16
+	fd     func() int
+	events int16
 }
 
 type socketReadResult struct {

@@ -33,6 +33,8 @@ type Env struct {
 	fileReaders map[*fileReader]struct{}
 	httpStreams map[*httpStreamResponse]struct{}
 	sockets     map[*socketDescriptor]struct{}
+	unixHandles map[io.Closer]struct{}
+	stdinFile   *os.File
 }
 
 // NewEnv is an Env with the process's own streams, arguments, and
@@ -41,7 +43,8 @@ func NewEnv(stdout, stderr io.Writer, stdin io.Reader, args []string) *Env {
 	if stdin == nil {
 		stdin = strings.NewReader("")
 	}
-	return &Env{Stdout: stdout, Stderr: stderr, Stdin: bufio.NewReader(stdin), Args: args, Windows: isWindows}
+	file, _ := stdin.(*os.File)
+	return &Env{Stdout: stdout, Stderr: stderr, Stdin: bufio.NewReader(stdin), Args: args, Windows: isWindows, stdinFile: file}
 }
 
 func (e *Env) getenv(name string) string {

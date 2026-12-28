@@ -147,6 +147,9 @@ func init() {
 		}, i, i),
 	)
 	unixArchiveFunctions(p)
+	unixProcessFunctions(p)
+	unixPTYFunctions(p)
+	unixFileFunctions(p)
 	register(p)
 }
 

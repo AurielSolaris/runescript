@@ -21,7 +21,7 @@ Import a library with `use "std:<package>";` and call its qualifier, such as `st
 | HTTP | `std:http` | `http.get` and `http.request` buffer up to 16 MiB. Use `http.open` in the non-browser Go VM for larger responses or to check status before reading. |
 | Local IPC | `std:socket` | On the Linux Go VM, use pathname Unix stream sockets and `socket.wait` to service multiple peers. Check `socket.peer` before authorizing requests. |
 | Cryptography | `std:crypto` | Confirm backend support. Native crypto may require the system OpenSSL development package. |
-| Linux-specific OS tools | `rune:unix` | This is a Go/Linux host module used by r-utils. A successful VM run does not imply native coverage for OS values, archive codecs, or filesystem calls. |
+| Linux process and filesystem operations | `rune:unix` | On the Linux Go VM, use `unix.invoke` for synchronous commands, `unix.spawn` and `unix.wait` for supervised children, and `unix.openRoot` for rooted file operations. |
 
 ## Binary stream pattern
 
@@ -48,6 +48,13 @@ For an HTTP stream, create `http.streamOptions()`, pass it to `http.open`, and c
 
 Unix stream sockets carry byte streams. Keep partial reads and writes in per-connection state. Check `socket.wouldBlock(result)` before treating empty `socket.data(result)` as EOF. `socket.close` releases the descriptor, and the program that owns the socket path removes it.
 [Socket guide](../../../docs/guide/51-std-socket.md)
+
+Use the canonical `use "rune:unix";` import and the `unix` qualifier. Check
+`unix.exitKind` after waits, and remove completed child and PTY interests from
+`socket.wait`. Use a stable advisory lock file and sync the replacement file
+and destination directory when committing state. Exercise rooted paths with
+escaping symlinks, and use `int64` for offsets and timestamp seconds.
+[Unix processes and filesystem guide](../../../docs/guide/52-rune-unix.md)
 
 ## Locate a signature or availability
 
