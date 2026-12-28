@@ -371,7 +371,7 @@ func (c *checker) useDecls(f *loader.File) {
 			c.info.DOM = true
 			c.info.DOMUses = append(c.info.DOMUses, u.Decl)
 			c.bind(u.Qualifier, &binding{rune: u.Name, decl: u.Decl})
-		case loader.UsePackage, loader.UseFile:
+		case loader.UsePackage, loader.UseFile, loader.UseBundled:
 			switch {
 			case u.Self(f):
 				// Its functions are already in scope.

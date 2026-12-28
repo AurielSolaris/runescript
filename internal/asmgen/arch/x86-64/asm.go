@@ -57,6 +57,9 @@ func Emit(p *ir.Program, cSymbols map[*ir.Func]string) ([]byte, error) {
 		if g.matrix {
 			header += abi.MatrixMarker
 		}
+		if g.uiDesktop {
+			header += abi.UIDesktopMarker
+		}
 		return append([]byte(header+hostHeader), g.code.Bytes()...), nil
 	}
 	return g.code.Bytes(), nil
@@ -76,6 +79,7 @@ type generator struct {
 	err               error
 	host              bool
 	graphics          bool
+	uiDesktop         bool
 	matrix            bool
 	crypto            bool
 	handlers, finally int

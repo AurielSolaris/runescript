@@ -41,6 +41,10 @@ func writeProject(tw *tar.Writer, prog *loader.Program, assets []string) (string
 		return err
 	}
 	for _, file := range prog.Files {
+		if file.Bundled {
+			// The WASM runner has the same built-in source embedded.
+			continue
+		}
 		for _, use := range file.Uses {
 			if use.Kind == loader.UseFile && filepath.IsAbs(filepath.FromSlash(use.Decl.Path)) {
 				return "", fmt.Errorf("use a project-relative path in %q when building for WebAssembly", use.Decl.Path)

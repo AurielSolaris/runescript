@@ -1,0 +1,569 @@
+package ui;
+
+public semver version = 0.1.0;
+
+// Use fixed, fit, grow, or percent to construct a dimension.
+public struct Dimension {
+    int mode;
+    int min;
+    int max;
+    int fraction;
+}
+
+public struct LayoutOptions {
+    Dimension width;
+    Dimension height;
+    int padding;
+    int gap;
+    int mainAlign;
+    int crossAlign;
+}
+
+public struct Bounds {
+    int x;
+    int y;
+    int width;
+    int height;
+    int parent;
+}
+
+public struct Color {
+    uint8 r;
+    uint8 g;
+    uint8 b;
+    uint8 a;
+}
+
+public struct PixelFrame {
+    string error;
+    Array<uint8> rgba;
+}
+
+public Color rgba(uint8 r, uint8 g, uint8 b, uint8 a) {
+    return Color{r: r, g: g, b: b, a: a};
+}
+
+public struct LayoutResult {
+    string error;
+    Array<Bounds> bounds;
+}
+
+public Dimension fixed(int size) {
+    return Dimension{mode: 0, min: size, max: size, fraction: 0};
+}
+
+public Dimension fit(int min, int max) {
+    return Dimension{mode: 1, min: min, max: max, fraction: 0};
+}
+
+public Dimension grow(int min, int max) {
+    return Dimension{mode: 2, min: min, max: max, fraction: 0};
+}
+
+public Dimension percent(int basisPoints, int min, int max) {
+    return Dimension{mode: 3, min: min, max: max, fraction: basisPoints};
+}
+
+public int start() { return 0; }
+public int center() { return 1; }
+public int end() { return 2; }
+
+public LayoutOptions options(Dimension width, Dimension height) {
+    return LayoutOptions{width: width, height: height, padding: 0, gap: 0,
+        mainAlign: start(), crossAlign: start()};
+}
+
+public class Node {
+    protected LayoutOptions config;
+    protected bool horizontal;
+    protected Array<Node> children;
+    protected Color fill;
+    protected Color ink;
+    protected string label;
+    protected string scrollAxis;
+    protected TextState field;
+    protected void() action;
+    protected int radius;
+    protected int textPixels;
+    protected bool monospace;
+    protected bool stacked;
+    protected bool outlined;
+    protected bool clipChildren;
+
+    protected Node(LayoutOptions config, bool horizontal, Array<Node> children) {
+        this.config = config;
+        this.horizontal = horizontal;
+        this.children = children;
+        this.fill = rgba(0, 0, 0, 0);
+        this.ink = rgba(230, 237, 247, 255);
+        this.label = "";
+        this.scrollAxis = "";
+        this.field = TextState.null;
+        this.action = void().null;
+        this.radius = 0;
+        this.textPixels = 14;
+        this.monospace = false;
+        this.stacked = false;
+        this.outlined = false;
+        this.clipChildren = false;
+    }
+}
+
+public Node box(LayoutOptions config) {
+    return new Node(config, true, []);
+}
+
+public Node row(LayoutOptions config, Array<Node> children) {
+    return new Node(config, true, children.slice(0, children.length));
+}
+
+public Node column(LayoutOptions config, Array<Node> children) {
+    return new Node(config, false, children.slice(0, children.length));
+}
+
+public Node overlay(LayoutOptions config, Array<Node> children) {
+    Node stack = new Node(config, true, children.slice(0, children.length));
+    stack.stacked = true;
+    return stack;
+}
+
+protected Node copyNode(Node source) {
+    Node copy = new Node(source.config, source.horizontal, source.children);
+    copy.fill = source.fill;
+    copy.ink = source.ink;
+    copy.label = source.label;
+    copy.scrollAxis = source.scrollAxis;
+    copy.field = source.field;
+    copy.action = source.action;
+    copy.radius = source.radius;
+    copy.textPixels = source.textPixels;
+    copy.monospace = source.monospace;
+    copy.stacked = source.stacked;
+    copy.outlined = source.outlined;
+    copy.clipChildren = source.clipChildren;
+    return copy;
+}
+
+public Node background(Node source, Color color) {
+    Node painted = copyNode(source);
+    painted.fill = color;
+    return painted;
+}
+
+protected class LayoutItem {
+    public Node element;
+    public Bounds bounds;
+    public Bounds clip;
+    public int next;
+
+    public LayoutItem(Node element, int parent) {
+        this.element = element;
+        this.bounds = Bounds{x: 0, y: 0, width: 0, height: 0, parent: parent};
+        this.clip = this.bounds;
+        this.next = 0;
+    }
+}
+
+protected int atLeast(int value, int min) {
+    if (value < min) { return min; }
+    return value;
+}
+
+protected int atMost(int value, int max) {
+    if (value > max) { return max; }
+    return value;
+}
+
+private int resolved(Dimension size, int value) {
+    return atMost(atLeast(value, size.min), size.max);
+}
+
+private int preferred(Dimension size, int value) {
+    if (size.mode == 3) { return 0; }
+    return resolved(size, value);
+}
+
+private bool dimensionValid(Dimension size) {
+    return size.mode >= 0 && size.mode <= 3 &&
+        size.min >= 0 && size.max >= size.min && size.max <= 32768 &&
+        size.fraction >= 0 && size.fraction <= 10000 &&
+        (size.mode != 0 || size.min == size.max);
+}
+
+private bool optionsValid(LayoutOptions opts) {
+    return dimensionValid(opts.width) && dimensionValid(opts.height) &&
+        opts.padding >= 0 && opts.padding <= 32768 && opts.gap >= 0 && opts.gap <= 32768 &&
+        opts.mainAlign >= start() && opts.mainAlign <= end() &&
+        opts.crossAlign >= start() && opts.crossAlign <= end();
+}
+
+// Store each subtree consecutively. A child's next index skips its descendants.
+private string measure(Node element, Array<LayoutItem> items, int parent, int depth, GlyphAtlases atlas) {
+    if (depth == 64 || items.length == 4096) { return "layout capacity exceeded"; }
+    LayoutOptions opts = element.config;
+    if (!optionsValid(opts)) { return "invalid layout options"; }
+
+    int index = items.length;
+    LayoutItem item = new LayoutItem(element, parent);
+    items.push(item);
+    int total = 0;
+    int largest = 0;
+    for (int i = 0; i < element.children.length; i++) {
+        int childIndex = items.length;
+        string error = measure(element.children[i], items, index, depth + 1, atlas);
+        if (error != "") { return error; }
+        Bounds child = items[childIndex].bounds;
+        if (element.stacked) {
+            total = atLeast(total, child.width);
+            largest = atLeast(largest, child.height);
+        } else if (element.horizontal) {
+            total += child.width;
+            largest = atLeast(largest, child.height);
+        } else {
+            total += child.height;
+            largest = atLeast(largest, child.width);
+        }
+    }
+
+    if (!element.stacked) { total += opts.gap * atLeast(0, element.children.length - 1); }
+    int padding = 2 * opts.padding;
+    int width = largest;
+    int height = total;
+    if (element.horizontal) {
+        width = total;
+        height = largest;
+    }
+    string content = nodeText(element);
+    if (!element.field.isNull) {
+        width = atLeast(width, 2 * element.textPixels);
+        height = atLeast(height, labelHeight(element, atlas));
+    } else if (content != "") {
+        width = atLeast(width, labelWidth(element, content, atlas));
+        height = atLeast(height, labelHeight(element, atlas));
+    }
+    item.bounds = Bounds{x: 0, y: 0, width: preferred(opts.width, width + padding),
+        height: preferred(opts.height, height + padding), parent: parent};
+    item.next = items.length;
+    return "";
+}
+
+private Dimension dimension(LayoutItem item, bool horizontal) {
+    if (horizontal) { return item.element.config.width; }
+    return item.element.config.height;
+}
+
+private int extent(LayoutItem item, bool horizontal) {
+    if (horizontal) { return item.bounds.width; }
+    return item.bounds.height;
+}
+
+private void setExtent(LayoutItem item, bool horizontal, int size) {
+    Bounds bounds = item.bounds;
+    if (horizontal) {
+        bounds.width = size;
+    } else {
+        bounds.height = size;
+    }
+    item.bounds = bounds;
+}
+
+private int offset(int slack, int alignment) {
+    return atLeast(slack, 0) * alignment / 2;
+}
+
+private bool canResize(Dimension size, int value, bool growing) {
+    if (growing) { return size.mode == 2 && value < size.max; }
+    return (size.mode == 1 || size.mode == 2) && value > size.min;
+}
+
+// Positive levels grow the smallest children first. Negating the sizes for
+// shrink uses the same ordering to reduce the largest children first.
+private int resizeLevel(Array<LayoutItem> items, int first, int limit, bool horizontal,
+    int amount, int direction) {
+    int level = 32769;
+    int nextLevel = 32769;
+    int count = 0;
+    bool growing = direction > 0;
+    for (int i = first; i < limit; i = items[i].next) {
+        LayoutItem item = items[i];
+        int current = extent(item, horizontal);
+        if (!canResize(dimension(item, horizontal), current, growing)) { continue; }
+        int value = direction * current;
+        if (value < level) {
+            nextLevel = level;
+            level = value;
+            count = 1;
+        } else if (value == level) {
+            count++;
+        } else {
+            nextLevel = atMost(nextLevel, value);
+        }
+    }
+    if (count == 0) { return 0; }
+
+    int step = atMost(nextLevel - level, atLeast(1, amount / count));
+    int used = 0;
+    for (int i = first; i < limit && used < amount; i = items[i].next) {
+        LayoutItem item = items[i];
+        int current = extent(item, horizontal);
+        Dimension size = dimension(item, horizontal);
+        if (current * direction != level || !canResize(size, current, growing)) { continue; }
+        int change = atMost(step, amount - used);
+        int next = resolved(size, current + direction * change);
+        setExtent(item, horizontal, next);
+        used += direction * (next - current);
+    }
+    return used;
+}
+
+private int sizeChildren(Array<LayoutItem> items, int index, int usable, int cross) {
+    LayoutItem parent = items[index];
+    bool horizontal = parent.element.horizontal;
+    int used = 0;
+    for (int i = index + 1; i < parent.next; i = items[i].next) {
+        LayoutItem item = items[i];
+        Dimension main = dimension(item, horizontal);
+        Dimension off = dimension(item, !horizontal);
+        if (main.mode == 3) { setExtent(item, horizontal, resolved(main, usable * main.fraction / 10000)); }
+        int size = extent(item, !horizontal);
+        if (off.mode == 3) {
+            size = cross * off.fraction / 10000;
+        } else if (off.mode == 2) {
+            size = cross;
+        } else if (off.mode == 1) {
+            size = atMost(size, cross);
+        }
+        setExtent(item, !horizontal, resolved(off, size));
+        used += extent(item, horizontal);
+    }
+
+    int direction = 1;
+    if (usable < used) { direction = -1; }
+    int remaining = direction * (usable - used);
+    while (remaining > 0) {
+        int changed = resizeLevel(items, index + 1, parent.next, horizontal, remaining, direction);
+        if (changed == 0) { break; }
+        remaining -= changed;
+        used += direction * changed;
+    }
+    return used;
+}
+
+private int overlaySize(int size, Dimension config, int inner) {
+    if (config.mode == 3) { return resolved(config, inner * config.fraction / 10000); }
+    if (config.mode == 2) { return resolved(config, inner); }
+    return resolved(config, atMost(inner, size));
+}
+
+private void arrangeOverlay(Array<LayoutItem> items, int index) {
+    LayoutItem parent = items[index];
+    LayoutOptions opts = parent.element.config;
+    int width = atLeast(0, parent.bounds.width - 2 * opts.padding);
+    int height = atLeast(0, parent.bounds.height - 2 * opts.padding);
+    for (int i = index + 1; i < parent.next; i = items[i].next) {
+        LayoutItem child = items[i];
+        Bounds placed = child.bounds;
+        placed.width = overlaySize(placed.width, child.element.config.width, width);
+        placed.height = overlaySize(placed.height, child.element.config.height, height);
+        placed.x = parent.bounds.x + opts.padding + offset(width - placed.width, opts.mainAlign);
+        placed.y = parent.bounds.y + opts.padding + offset(height - placed.height, opts.crossAlign);
+        child.bounds = placed;
+    }
+}
+
+private void arrange(Array<LayoutItem> items, int index) {
+    LayoutItem item = items[index];
+    if (item.next == index + 1) { return; }
+    if (item.element.stacked) {
+        arrangeOverlay(items, index);
+        return;
+    }
+    LayoutOptions opts = item.element.config;
+    bool horizontal = item.element.horizontal;
+    int main = atLeast(0, extent(item, horizontal) - 2 * opts.padding);
+    int cross = atLeast(0, extent(item, !horizontal) - 2 * opts.padding);
+    int gaps = opts.gap * (item.element.children.length - 1);
+    int used = sizeChildren(items, index, atLeast(0, main - gaps), cross);
+    int cursor = opts.padding + offset(main - used - gaps, opts.mainAlign);
+
+    for (int i = index + 1; i < item.next; i = items[i].next) {
+        LayoutItem child = items[i];
+        int off = opts.padding + offset(cross - extent(child, !horizontal), opts.crossAlign);
+        Bounds bounds = child.bounds;
+        if (horizontal) {
+            bounds.x = item.bounds.x + cursor;
+            bounds.y = item.bounds.y + off;
+        } else {
+            bounds.x = item.bounds.x + off;
+            bounds.y = item.bounds.y + cursor;
+        }
+        child.bounds = bounds;
+        cursor += extent(child, horizontal) + opts.gap;
+    }
+}
+
+protected Bounds intersectBounds(Bounds a, Bounds b) {
+    int x = atLeast(a.x, b.x);
+    int y = atLeast(a.y, b.y);
+    return Bounds{x: x, y: y, width: atLeast(0, atMost(a.x + a.width, b.x + b.width) - x),
+        height: atLeast(0, atMost(a.y + a.height, b.y + b.height) - y), parent: -1};
+}
+
+protected bool containsPoint(Bounds area, int x, int y) {
+    return x >= area.x && x - area.x < area.width && y >= area.y && y - area.y < area.height;
+}
+
+protected string prepare(Node root, int width, int height, Array<LayoutItem> items, GlyphAtlases atlas) {
+    if (width < 0 || height < 0 || width > 32768 || height > 32768) {
+        return "invalid viewport";
+    }
+    string error = measure(root, items, -1, 0, atlas);
+    if (error != "") { return error; }
+    items[0].bounds = Bounds{x: 0, y: 0, width: width, height: height, parent: -1};
+    items[0].clip = items[0].bounds;
+    for (int i = 0; i < items.length; i++) {
+        LayoutItem current = items[i];
+        if (current.bounds.parent >= 0) {
+            LayoutItem parent = items[current.bounds.parent];
+            current.clip = parent.clip;
+            if (parent.element.clipChildren) {
+                current.clip = intersectBounds(current.clip, parent.bounds);
+            }
+        }
+        arrange(items, i);
+    }
+    return "";
+}
+
+// Bounds are in preorder, with the root at index zero and its parent set to -1.
+public LayoutResult layout(Node root, int width, int height) {
+    Array<LayoutItem> items = [];
+    string error = prepare(root, width, height, items, fontAtlases());
+    if (error != "") { return LayoutResult{error: error, bounds: []}; }
+    Array<Bounds> result = [];
+    for (int i = 0; i < items.length; i++) {
+        result.push(items[i].bounds);
+    }
+    return LayoutResult{error: "", bounds: result};
+}
+
+// The window preview uses an opaque backing surface. Alpha blends each fill
+// against the already-composited destination, with nearest integer rounding.
+private uint8 blend(uint8 source, uint8 dest, int opacity) {
+    return (uint8)(((int)source * opacity + (int)dest * (255 - opacity) + 127) / 255);
+}
+
+protected void fillRect(Array<uint8> pixels, int width, int height, Bounds bounds, Color color) {
+    if (color.a == 0) { return; }
+    int startX = atLeast(0, bounds.x);
+    int startY = atLeast(0, bounds.y);
+    int endX = atMost(width, bounds.x + bounds.width);
+    int endY = atMost(height, bounds.y + bounds.height);
+    for (int y = startY; y < endY; y++) {
+        for (int x = startX; x < endX; x++) {
+            int at = (y * width + x) * 4;
+            if (color.a == 255) {
+                pixels[at] = color.r;
+                pixels[at + 1] = color.g;
+                pixels[at + 2] = color.b;
+            } else {
+                pixels[at] = blend(color.r, pixels[at], (int)color.a);
+                pixels[at + 1] = blend(color.g, pixels[at + 1], (int)color.a);
+                pixels[at + 2] = blend(color.b, pixels[at + 2], (int)color.a);
+            }
+        }
+    }
+}
+
+private int roundedCoverage(int x, int y, Bounds shape, int radius) {
+    int localX = x - shape.x;
+    int localY = y - shape.y;
+    if (localX < 0 || localY < 0 || localX >= shape.width || localY >= shape.height) { return 0; }
+    int edgeX = atMost(localX, shape.width - 1 - localX);
+    int edgeY = atMost(localY, shape.height - 1 - localY);
+    if (edgeX >= radius || edgeY >= radius) { return 16; }
+    int hits = 0;
+    int r = radius * 8;
+    for (int sy = 1; sy < 8; sy += 2) {
+        int dy = r - edgeY * 8 - sy;
+        for (int sx = 1; sx < 8; sx += 2) {
+            int dx = r - edgeX * 8 - sx;
+            if (dx * dx + dy * dy <= r * r) { hits++; }
+        }
+    }
+    return hits;
+}
+
+protected void blendOpacity(Array<uint8> pixels, int index, Color color, int opacity) {
+    if (opacity == 0) { return; }
+    if (opacity == 255) {
+        pixels[index] = color.r;
+        pixels[index + 1] = color.g;
+        pixels[index + 2] = color.b;
+        return;
+    }
+    pixels[index] = blend(color.r, pixels[index], opacity);
+    pixels[index + 1] = blend(color.g, pixels[index + 1], opacity);
+    pixels[index + 2] = blend(color.b, pixels[index + 2], opacity);
+}
+
+private void fillShape(Array<uint8> pixels, int width, int height, LayoutItem item) {
+    Node node = item.element;
+    Bounds shape = item.bounds;
+    int radius = atMost(node.radius, atMost(shape.width, shape.height) / 2);
+    bool outline = node.outlined;
+    Color stroke = node.ink;
+    if (!node.field.isNull && node.field.focused) {
+        outline = true;
+        stroke = rgba(140, 228, 210, 255);
+    }
+    Bounds visible = intersectBounds(shape, item.clip);
+    if (radius == 0 && !outline) {
+        fillRect(pixels, width, height, visible, node.fill);
+        return;
+    }
+    if (node.fill.a == 0 && !outline) { return; }
+    Bounds inner = Bounds{x: shape.x + 1, y: shape.y + 1, width: shape.width - 2,
+        height: shape.height - 2, parent: -1};
+    int endX = visible.x + visible.width;
+    int endY = visible.y + visible.height;
+    for (int y = visible.y; y < endY; y++) {
+        for (int x = visible.x; x < endX; x++) {
+            int coverage = roundedCoverage(x, y, shape, radius);
+            int index = (y * width + x) * 4;
+            if (outline && coverage > 0) {
+                int inside = roundedCoverage(x, y, inner, atLeast(0, radius - 1));
+                blendOpacity(pixels, index, stroke, ((int)stroke.a * atLeast(0, coverage - inside) + 8) / 16);
+                coverage = inside;
+            }
+            blendOpacity(pixels, index, node.fill, ((int)node.fill.a * coverage + 8) / 16);
+        }
+    }
+}
+
+// Render an opaque frame into tightly packed, top-down RGBA8 bytes.
+public PixelFrame renderRGBA(Node root, int width, int height, Color clear) {
+    if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || width * height > 4194304) {
+        return PixelFrame{error: "invalid pixel surface dimensions", rgba: []};
+    }
+    if (clear.a != 255) {
+        return PixelFrame{error: "the frame background must be opaque", rgba: []};
+    }
+    Array<LayoutItem> items = [];
+    GlyphAtlases atlases = fontAtlases();
+    string error = prepare(root, width, height, items, atlases);
+    if (error != "") { return PixelFrame{error: error, rgba: []}; }
+    Array<uint8> pixels = [];
+    for (int i = 0; i < width * height; i++) {
+        pixels.push(clear.r);
+        pixels.push(clear.g);
+        pixels.push(clear.b);
+        pixels.push(255);
+    }
+    for (int i = 0; i < items.length; i++) {
+        LayoutItem item = items[i];
+        fillShape(pixels, width, height, item);
+        drawLabel(pixels, width, height, item, atlases);
+    }
+    return PixelFrame{error: "", rgba: pixels};
+}

@@ -82,6 +82,9 @@ func CheckInput(in Input) (*checker.Info, []*diagnostics.Diagnostic, error) {
 	if in.Files != nil {
 		paths := make([]string, 0, len(prog.Files))
 		for _, f := range prog.Files {
+			if f.Bundled {
+				continue
+			}
 			p := f.Source.Name
 			if !filepath.IsAbs(p) {
 				p = filepath.Join(prog.Dir, filepath.FromSlash(p))

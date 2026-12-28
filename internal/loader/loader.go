@@ -1,11 +1,11 @@
 // Package loader finds and parses every source file of a program: the
 // entry file and everything it reaches through `use` declarations.
 //
-// A use names one of three things (owner decisions, v0.3):
+// A use can name:
 //
 //   - "std:name": a standard library package, resolved by the checker.
-//   - "rune:name": a RuneScript module of the JavaScript target, such as
-//     rune:dom, resolved by the checker.
+//   - "rune:name": a built-in module. Source packages such as rune:ui are
+//     embedded in the loader. Host and browser modules bind in the checker.
 //   - a path, written with at least one '/' ("./geom.rsc", "lib/x.txt"):
 //     that one file, whatever its extension.
 //   - a package name ("geom", "org.x.geom"): every .rsm file directly in
@@ -14,7 +14,8 @@
 // Paths and package directories are relative to the working directory,
 // not to the file containing the use. Each file is loaded once, however
 // many times it is used. Packages are identified by name: every loaded
-// file that declares `package geom;` belongs to package geom.
+// project file that declares `package geom;` belongs to package geom.
+// Bundled packages have their own identity.
 package loader
 
 import (
@@ -29,6 +30,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/lexer"
 	"github.com/AurielSolaris/runescript/internal/parser"
 	"github.com/AurielSolaris/runescript/internal/srcenc"
+	uisource "github.com/AurielSolaris/runescript/stdlib/ui"
 )
 
 // ModuleExt is the extension of the files that make up a package
@@ -44,6 +46,7 @@ const (
 	UseFile                    // a path containing '/'
 	UseUnsupported             // another "scheme:" form, e.g. "go:strings"
 	UseRune                    // "rune:name"
+	UseBundled                 // embedded RuneScript source, e.g. "rune:ui"
 )
 
 // Program is every file of a program, in load order.
@@ -66,6 +69,8 @@ type Package struct {
 // File is one source file.
 type File struct {
 	Source *diagnostics.Source
+	// Bundled files are supplied by the toolchain rather than the project.
+	Bundled bool
 	// AST and Package are nil if the file failed to parse.
 	AST     *ast.File
 	Package *Package
@@ -97,7 +102,7 @@ func (u *Use) Self(in *File) bool { return u.Target != nil && u.Target == in.Pac
 // Broken reports whether u is a RuneScript package or file use whose
 // target could not be loaded.
 func (u *Use) Broken() bool {
-	return (u.Kind == UsePackage || u.Kind == UseFile) && u.Target == nil
+	return (u.Kind == UsePackage || u.Kind == UseFile || u.Kind == UseBundled) && u.Target == nil
 }
 
 // Load reads the entry file at path and everything it uses. dir is the
@@ -197,6 +202,7 @@ type loader struct {
 	infos []os.FileInfo // per file, for os.SameFile; nil for in-memory files
 	dirs  map[string]*Package
 	queue []*File
+	ui    *Package
 	// overlay is Options.Overlay.
 	overlay func(abs string) ([]byte, bool)
 }
@@ -227,9 +233,13 @@ func (l *loader) finish() (*Program, []*diagnostics.Diagnostic, error) {
 
 // load parses src and adds it to the program.
 func (l *loader) load(src *diagnostics.Source, info os.FileInfo) *File {
+	return l.loadInPackage(src, info, nil)
+}
+
+func (l *loader) loadInPackage(src *diagnostics.Source, info os.FileInfo, bundled *Package) *File {
 	src.Text, src.ConvertedFrom = srcenc.Decode(src.Text)
 	src.Index = len(l.prog.Files)
-	f := &File{Source: src}
+	f := &File{Source: src, Bundled: bundled != nil}
 	l.prog.Files = append(l.prog.Files, f)
 	l.infos = append(l.infos, info)
 	if l.prog.Entry == nil {
@@ -240,8 +250,16 @@ func (l *loader) load(src *diagnostics.Source, info os.FileInfo) *File {
 		l.diags = append(l.diags, diags...)
 		return f
 	}
+	before := len(l.diags)
+	l.lowerUITemplates(file)
+	if len(l.diags) != before {
+		return f
+	}
 	f.AST = file
-	f.Package = l.pkg(strings.Join(file.Package.Name, "."))
+	f.Package = bundled
+	if f.Package == nil {
+		f.Package = l.pkg(strings.Join(file.Package.Name, "."))
+	}
 	f.Package.Files = append(f.Package.Files, f)
 	l.queue = append(l.queue, f)
 	return f
@@ -292,9 +310,11 @@ func (l *loader) open(path, name string, span diagnostics.Span) (*File, bool) {
 // Package it also returns the package name.
 func Classify(path string) (Kind, string) {
 	switch path {
+	case "rune:ui":
+		return UseBundled, "ui"
 	case "rune.gfx", "rune.gui", "rune.unix":
 		return UseStd, "rune:" + path[len("rune."):]
-	case "rune:gfx", "rune:gui", "rune:unix":
+	case "rune:gfx", "rune:gui", "rune:unix", "rune:ui/desktop":
 		return UseStd, path
 	}
 	if name, ok := strings.CutPrefix(path, "std:"); ok {
@@ -334,6 +354,23 @@ func (l *loader) uses(f *File) {
 				break
 			}
 			u.Target = l.packageDir(u.Name, d.PathSpan)
+		case UseBundled:
+			if l.ui == nil {
+				l.ui = &Package{Name: u.Name}
+				l.prog.Packages = append(l.prog.Packages, l.ui)
+				modules, err := uisource.Modules.ReadDir(".")
+				if err != nil {
+					panic(err) // Bundled source is fixed at build time.
+				}
+				for _, module := range modules {
+					text, err := uisource.Modules.ReadFile(module.Name())
+					if err != nil {
+						panic(err)
+					}
+					l.loadInPackage(diagnostics.NewSource("<rune:ui>/"+module.Name(), text), nil, l.ui)
+				}
+			}
+			u.Target = l.ui
 		case UseFile:
 			if g, ok := l.open(d.Path, displayName(d.Path), d.PathSpan); ok {
 				u.Target = g.Package

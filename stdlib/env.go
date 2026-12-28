@@ -30,6 +30,7 @@ type Env struct {
 	// functions; it defaults to runtime.GOOS == "windows" (see NewEnv).
 	Windows     bool
 	graphics    *graphicsSession
+	uiWindow    uiDesktopSession
 	fileReaders map[*fileReader]struct{}
 	httpStreams map[*httpStreamResponse]struct{}
 	sockets     map[*socketDescriptor]struct{}

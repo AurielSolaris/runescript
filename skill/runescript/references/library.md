@@ -17,6 +17,7 @@ Import a library with `use "std:<package>";` and call its qualifier, such as `st
 | CSV and versions | `std:csv`, `std:semver` | Use shaped arrays such as `Array<Array<string>>` for CSV. Use the SemVer API for ordering and ranges. |
 | Numerical arrays | `std:matrix`, `std:simd` | Use unsuffixed matrix calls with binary64 arrays and the `32` variants with binary32 arrays. Use `std:simd` for fixed-lane array operations. |
 | Timing and math | `std:time`, `std:math` | Use typed numeric signatures. `time.nowNanoSec()` provides an `int64` timestamp for interval measurement. `time.sleep` blocks and is unsuitable for browser main-thread timers. |
+| Application UI | `rune:ui`, `rune:ui/desktop` | Use `ui.Node` templates, CSS-like styles, and `ui.renderRGBA`. Use the Linux desktop host for OpenGL presentation and input. [Guide](../../../docs/guide/53-rune-ui.md) |
 | HTML, Markdown, URLs | `std:html`, `std:markdown`, `std:url` | Use escape helpers outside templates, and use an explicitly supported HTML result at the rendering boundary. JavaScript Markdown support may require source literals for compile-time rendering. |
 | HTTP | `std:http` | `http.get` and `http.request` buffer up to 16 MiB. Use `http.open` in the non-browser Go VM for larger responses or to check status before reading. |
 | Local IPC | `std:socket` | On the Linux Go VM, use pathname Unix stream sockets and `socket.wait` to service multiple peers. Check `socket.peer` before authorizing requests. |

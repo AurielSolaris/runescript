@@ -37,7 +37,7 @@ func TestRunnerDoesNotLinkCompilerTargets(t *testing.T) {
 func TestProjectArchiveContainsLoadedSourcesAndSelectedAssets(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
-		"main.rsc":          "package app;\nuse \"geom\";\nprotected int main() { return geom.zero(); }\n",
+		"main.rsc":          "package app;\nuse \"geom\";\nuse \"rune:ui\";\nprotected int main() { return geom.zero(); }\n",
 		"geom/shape.rsm":    "package geom;\npublic semver version = 1.0.0;\npublic int zero() { return 0; }\n",
 		"assets/sprite.png": "test image bytes",
 		"unrelated.txt":     "leave out",

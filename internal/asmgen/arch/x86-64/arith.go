@@ -156,7 +156,8 @@ func (g *generator) convert(e *ir.Convert) {
 		g.expr(e.X)
 		return
 	}
-	if e.To.Kind != types.Signed || e.X.Type().Kind != types.Signed {
+	narrowUnsigned := e.To.Kind == types.Unsigned && types.IntBits(e.To) <= 32
+	if (e.To.Kind != types.Signed && !narrowUnsigned) || e.X.Type().Kind != types.Signed {
 		g.unsupported("conversion from %s to %s", e.X.Type(), e.To)
 		return
 	}

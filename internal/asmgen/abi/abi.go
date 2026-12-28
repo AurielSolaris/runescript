@@ -8,6 +8,7 @@ import (
 
 const HostMarker = "; RuneScript requires native_runtime.c\n"
 const GraphicsMarker = "; RuneScript requires system raylib\n"
+const UIDesktopMarker = "; RuneScript requires the OpenGL desktop presenter\n"
 const MatrixMarker = "; RuneScript requires native matrix support\n"
 const CryptoMarker = "; RuneScript requires system libcrypto\n"
 
@@ -155,7 +156,14 @@ const (
 	HostSIMDShuffle64
 	HostSIMDExp64
 	HostSIMDExpApprox64
+	HostUIDesktopShow
+	HostUIDesktopFrame
+	HostUIDesktopClose
 )
+
+func UsesUIDesktop(op int) bool {
+	return op >= HostUIDesktopShow && op <= HostUIDesktopClose
+}
 
 func UsesGraphics(op int) bool {
 	return op >= HostGraphicsRGBA && op <= HostGraphicsMouseDown
@@ -171,20 +179,23 @@ func UsesMatrix(op int) bool {
 }
 
 var HostFunctions = map[string]int{
-	"matrix.zeros":     HostMatrixZeros,
-	"matrix.identity":  HostMatrixIdentity,
-	"matrix.rows":      HostMatrixRows,
-	"matrix.cols":      HostMatrixCols,
-	"matrix.add":       HostMatrixAdd,
-	"matrix.sub":       HostMatrixSub,
-	"matrix.scale":     HostMatrixScale,
-	"matrix.mul":       HostMatrixMul,
-	"matrix.mulVec":    HostMatrixMulVec,
-	"matrix.transpose": HostMatrixTranspose,
-	"matrix.det":       HostMatrixDet,
-	"matrix.inverse":   HostMatrixInverse,
-	"matrix.solve":     HostMatrixSolve,
-	"matrix.format":    HostMatrixFormat,
+	"rune:ui/desktop.show":  HostUIDesktopShow,
+	"rune:ui/desktop.frame": HostUIDesktopFrame,
+	"rune:ui/desktop.close": HostUIDesktopClose,
+	"matrix.zeros":          HostMatrixZeros,
+	"matrix.identity":       HostMatrixIdentity,
+	"matrix.rows":           HostMatrixRows,
+	"matrix.cols":           HostMatrixCols,
+	"matrix.add":            HostMatrixAdd,
+	"matrix.sub":            HostMatrixSub,
+	"matrix.scale":          HostMatrixScale,
+	"matrix.mul":            HostMatrixMul,
+	"matrix.mulVec":         HostMatrixMulVec,
+	"matrix.transpose":      HostMatrixTranspose,
+	"matrix.det":            HostMatrixDet,
+	"matrix.inverse":        HostMatrixInverse,
+	"matrix.solve":          HostMatrixSolve,
+	"matrix.format":         HostMatrixFormat,
 
 	"matrix.zeros32":     HostMatrixZeros,
 	"matrix.identity32":  HostMatrixIdentity,

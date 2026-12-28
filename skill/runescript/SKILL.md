@@ -21,6 +21,7 @@ A complete program needs one `protected int main()` across its loaded files. Use
 | Author or port code, resolve packages, choose types, use arrays or objects, or handle errors | [Language and modules](references/language.md) |
 | Select library APIs for HTTP, Unix sockets, process supervision, terminals, and rooted file updates | [Standard library](references/library.md) |
 | Choose a CLI target, build JavaScript or native code, use inline C or assembly, or benchmark | [Targets and validation](references/targets.md) |
+| Build native application templates, style components, or present RuneScript pixels in an OpenGL window | [Application UI](../../docs/guide/53-rune-ui.md) |
 | Build web components, reactive state, routed sites, static output, or browser smoke tests | [Browser and web](references/web.md) |
 | Diagnose a compiler issue or change the RuneScript implementation itself | [Repository navigation](references/repository.md) |
 
