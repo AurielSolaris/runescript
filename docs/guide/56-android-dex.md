@@ -15,11 +15,31 @@ five arguments. The public entry is `runescript.generated.Program.main()`.
 Local variables, checked arithmetic, nullable values, classes and exceptions
 are outside the current subset and produce target diagnostics when encountered.
 
+## Prepare a test emulator
+
+Set `ANDROID_HOME` to your Android SDK directory and put a JDK on `PATH`.
+Install Android Emulator, Platform Tools and Build Tools 36.0.0 through
+SDK Manager. For the APK smoke test, also install SDK Platform 36 and
+make `zip` available on the host.
+
+Create and start an x86-64 virtual device in Android Studio's Device Manager.
+The following system images are the two tested profiles.
+
+| Profile | SDK Manager package | Tested revision |
+| --- | --- | --- |
+| Android 6.0 / API 23 | `system-images;android-23;google_apis;x86_64` | 33 |
+| Android 17 / API 37 | `system-images;android-37.0;default;x86_64` | 6 |
+
+Wait for Android to finish booting, then get the device serial.
+
+```sh
+"$ANDROID_HOME/platform-tools/adb" devices -l
+```
+
 ## Run the smoke test on ART
 
-Install Android SDK Platform Tools and Build Tools 36.0.0 and have a JDK on
-`PATH`. Start an Android virtual device in Device Manager or connect an Android
-test device with ADB. Use its actual serial from `adb devices`.
+Pass the actual device serial to the smoke script. Here it is
+`emulator-5554`.
 
 ```sh
 scripts/android/check-dex-on-art.sh ./runescript "$ANDROID_HOME" 36.0.0 emulator-5554
@@ -32,9 +52,8 @@ both passed.
 
 ## Run the DEX in an Android activity
 
-The APK smoke test also needs the SDK Platform 36 package and the host `zip`
-utility. It builds a disposable APK, verifies its signing and alignment, then
-installs, runs and removes it on the selected test device. A test-only Activity
+The APK smoke test builds a disposable APK, verifies its signing and
+alignment, then installs, runs and removes it on the selected test device. A test-only Activity
 loads the generated RuneScript DEX, reads a linked string resource and an asset,
 and reports `RUNESCRIPT_APK_RESULT=42`.
 

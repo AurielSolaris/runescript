@@ -336,7 +336,7 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
 - [ ] Expand core semantics, then add Android APIs, native UI and `std:archive`.
 - [ ] Add multidex and broader device coverage.
 
-[Android DEX guide](guide/56-android-dex.md) · [Architecture and milestones](design/android-dex.md).
+[Android DEX guide and emulator setup](guide/56-android-dex.md#prepare-a-test-emulator) · [Architecture and milestones](design/android-dex.md).
 
 ## Later
 

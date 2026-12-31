@@ -244,8 +244,9 @@ and from 6.77 MB to 1.89 MB gzipped. [Graphics guide](docs/guide/25-native-graph
 
 The fixture returns `42` directly on Android Runtime (ART) on the API 23 and
 API 37 test images. A test APK also launches and runs the generated DEX on
-both images. The production APK command is planned as `build --target apk`.
-[Build and test the DEX fixture](docs/guide/56-android-dex.md).
+both images. Use the [Android DEX guide](docs/guide/56-android-dex.md) to
+recreate the emulator setup and run either smoke test. The production APK
+command is planned as `build --target apk`.
 
 ### Experimental Linux x86 and x86-64 backends
 
