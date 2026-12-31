@@ -329,8 +329,9 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
 ## Android
 
 - [x] Emit standalone DEX for integer branches and direct calls.
-- [x] Run the generated fixture under ART on the pinned API 23 image.
-- [ ] Run the fixture on a current Android image to complete the initial ART gate.
+- [x] Run the generated fixture under ART on pinned API 23 and API 37 images.
+- [x] Install and launch a disposable APK containing RuneScript-generated DEX
+  on both images. The fixture supplies its own Activity.
 - [ ] Produce and launch a signed APK with `build --target apk`.
 - [ ] Expand core semantics, then add Android APIs, native UI and `std:archive`.
 - [ ] Add multidex and broader device coverage.

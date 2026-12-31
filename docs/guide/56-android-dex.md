@@ -27,8 +27,24 @@ scripts/android/check-dex-on-art.sh ./runescript "$ANDROID_HOME" 36.0.0 emulator
 
 The script uses a separate test harness to invoke the RuneScript-generated DEX
 under ART with verification enabled. The fixture exercises both paths of a
-conditional and returns `42`. An Android 6.0/API 23 x86-64 image has passed this
-test. The current-image test remains pending.
+conditional and returns `42`. The API 23 and API 37 x86-64 test images have
+both passed.
+
+## Run the DEX in an Android activity
+
+The APK smoke test also needs the SDK Platform 36 package and the host `zip`
+utility. It builds a disposable APK, verifies its signing and alignment, then
+installs, runs and removes it on the selected test device. A test-only Activity
+loads the generated RuneScript DEX, reads a linked string resource and an asset,
+and reports `RUNESCRIPT_APK_RESULT=42`.
+
+```sh
+scripts/android/check-dex-in-apk.sh ./runescript "$ANDROID_HOME" 36.0.0 emulator-5554
+```
+
+Both API 23 and API 37 test images passed this check. The test Activity is
+compiled separately with D8. The application logic comes from RuneScript's
+DEX writer.
 
 The planned `--target apk` will package application DEX with a manifest and
 resources and produce a signed installable APK. Follow the

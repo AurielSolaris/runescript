@@ -242,8 +242,9 @@ and from 6.77 MB to 1.89 MB gzipped. [Graphics guide](docs/guide/25-native-graph
 ./runescript build --target dex -o classes.dex tests/testdata/dex/branch-call.rsc
 ```
 
-The fixture runs directly on Android Runtime (ART) and returns `42` on the
-API 23 test image. APK packaging is planned as `build --target apk`.
+The fixture returns `42` directly on Android Runtime (ART) on the API 23 and
+API 37 test images. A test APK also launches and runs the generated DEX on
+both images. The production APK command is planned as `build --target apk`.
 [Build and test the DEX fixture](docs/guide/56-android-dex.md).
 
 ### Experimental Linux x86 and x86-64 backends
