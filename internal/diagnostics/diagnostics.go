@@ -109,6 +109,8 @@ const (
 	TargetNoJavaScript Code = "TARGET-005"
 	TargetInlineAsm    Code = "TARGET-006"
 	TargetInlineC      Code = "TARGET-009"
+	TargetBoard        Code = "TARGET-010"
+	TargetGPIO         Code = "TARGET-011"
 
 	InlineCPlacement Code = "C-001"
 	InlineCSignature Code = "C-002"

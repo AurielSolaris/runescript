@@ -92,6 +92,9 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 	if err := ir.Verify(p); err != nil {
 		return Output{}, nil, err
 	}
+	if d := p.NonBoardDiagnostic("JavaScript"); d != nil {
+		return Output{}, []*diagnostics.Diagnostic{d}, nil
+	}
 	if d := ir.InlineNativeDiagnostic(p, "JavaScript"); d != nil {
 		return Output{}, []*diagnostics.Diagnostic{d}, nil
 	}

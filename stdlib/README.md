@@ -18,6 +18,8 @@ Browser modules use the optional JavaScript target. See
 | `std:math` | 2026-10-17 | [`math.go`](math.go): Go's `math`, bit-identical on both targets (`internal/fmath`) |
 | `std:io` | 2026-10-17 | [`io.go`](io.go): `print`, `error`, `warn`, standard input; [`utf8.go`](utf8.go) decodes input the WHATWG way |
 | [`std:time`](../docs/guide/27-std-time.md) | 2026-12-14 | [`time.go`](time.go) provides timestamps, elapsed time and sleep |
+| [`std:boards`](../docs/guide/54-boards-gpio.md) | Go VM registry queries and board builds | [`boards.go`](boards.go) |
+| [`std:gpio`](../docs/guide/54-boards-gpio.md) | RP2040 board builds | [`boards.go`](boards.go) and [RP2040 GPIO](../internal/boardgen/rp2040/gpio.h) |
 | `std:process` | 2026-10-17 | [`process.go`](process.go): arguments, environment, working directory, platform |
 | `std:fs` | 2026-10-17 | [`fs.go`](fs.go): files and directories, with the same error messages on both targets |
 | `std:path` | 2026-10-17 | [`path.go`](path.go): Node.js's `path` semantics, tested against Node.js |

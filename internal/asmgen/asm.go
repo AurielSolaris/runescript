@@ -51,6 +51,9 @@ func emitAssembly(p *ir.Program, arch string, simd bool, cSymbols map[*ir.Func]s
 		return nil, err
 	}
 	name, dialect := InlineArchitecture(arch)
+	if d := p.NonBoardDiagnostic(name); d != nil {
+		return nil, d
+	}
 	if d := ir.InlineAsmDiagnostic(p, name, dialect); d != nil {
 		return nil, d
 	}

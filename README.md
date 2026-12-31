@@ -107,6 +107,7 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
 | JavaScript | `build --target js` emits a standalone ES module with optional source maps, including reachable code and the runtime helpers it uses. |
 | Web | `build --target web` builds multi-page sites with shared runtime modules, CSS or SCSS, static HTML, and optional hydration. |
 | Linux native | `build --target asm` emits NASM source. `build --target native` links supported programs as Linux x86 or x86-64 executables. |
+| Embedded boards | `runescript boards` lists targets. `build --target board` cross-compiles a checked RuneScript program for the Raspberry Pi Pico and emits Thumb assembly, an ARM object, or an SRAM-linked ELF. |
 | Browser graphics | `build --target wasm` bundles the Go VM with Raylib's WebAssembly backend. |
 
 Native helpers can use `__C__x86_64 { … };` or `__C__x86 { … };` as their
@@ -836,6 +837,7 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [Guide](docs/guide/README.md): tour of every feature, with examples (all compiled by the tests)
 - [Standard library: std:string](docs/guide/10-std-string.md)
 - [Measuring time with `std:time`](docs/guide/27-std-time.md) covers timestamps, elapsed time, and sleep.
+- [Embedded builds with `std:boards` and `std:gpio`](docs/guide/54-boards-gpio.md) covers target selection, GPIO, and building the [Pico blink example](examples/boards/pico-blink.rsc).
 - [Sets: `Set<T>`, membership, and duplicate errors](docs/guide/sets.md)
 - [Text and lists: +, $"…", char, Array<T>](docs/guide/16-text-and-arrays.md)
 - [Typed nulls, concrete types, and generics](docs/guide/17-typed-nulls.md)

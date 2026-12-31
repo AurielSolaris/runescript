@@ -83,6 +83,8 @@ type Info struct {
 	TemplateAttrs      map[*ast.MAttr]*dom.Attr
 	// Entry is the program entry point, `protected int main()`.
 	Entry *ast.FuncDecl
+	// Board is the compile-time target declaration, when present.
+	Board *BoardSelection
 	// Warnings holds the warnings found, in no particular order. They are
 	// not in the diagnostics Check returns.
 	Warnings []*diagnostics.Diagnostic
@@ -313,6 +315,9 @@ func Check(prog *loader.Program) (*Info, []*diagnostics.Diagnostic) {
 		c.reportUndefined(c.pkgs[p])
 	}
 	c.entry(prog)
+	if len(c.diags) == 0 {
+		c.boardSelection()
+	}
 	return c.info, c.diags
 }
 

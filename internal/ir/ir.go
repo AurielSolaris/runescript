@@ -28,6 +28,8 @@ type Span = diagnostics.Span
 
 // Program is a whole checked program.
 type Program struct {
+	// Board is the compile-time target ID declared by the source, if any.
+	Board string
 	// Funcs are the top-level function definitions of every file, in load
 	// order, then source order.
 	Funcs []*Func
@@ -44,6 +46,15 @@ type Program struct {
 	// Spans locates statements for source maps. It is nil when statement
 	// spans were omitted, and synthesized statements may be missing.
 	Spans map[Stmt]Span
+}
+
+// NonBoardDiagnostic rejects a board-declared program on a host backend.
+func (p *Program) NonBoardDiagnostic(target string) *diagnostics.Diagnostic {
+	if p.Board == "" {
+		return nil
+	}
+	return diagnostics.New(diagnostics.TargetBoard, p.EntrySite,
+		"program declares board target %q and cannot use %s", p.Board, target)
 }
 
 // Extern is a function implemented in JavaScript by Module. Its argument

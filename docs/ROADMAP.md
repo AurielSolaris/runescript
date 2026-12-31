@@ -268,6 +268,12 @@ WebAssembly backend.
 - [ ] Share RuneScript application code across page entry points
 - [ ] Multi-page project support in `runescript dev`
 
+### Embedded boards
+
+- [x] Board profiles, source and CLI target selection, and target validation.
+- [x] Raspberry Pi Pico cross-compilation to assembly, object, and SRAM ELF with digital GPIO.
+- [ ] Flash boot images and hardware-in-the-loop verification.
+
 Depends on: `use` (v0.3), floats (v0.5), and structs for colours and vectors (v0.6).
 
 ## v0.8: Classes

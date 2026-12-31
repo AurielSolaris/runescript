@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/AurielSolaris/runescript/internal/asmgen"
+	"github.com/AurielSolaris/runescript/internal/boardgen"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
 	"github.com/AurielSolaris/runescript/internal/ir"
@@ -37,7 +38,7 @@ const usage = `usage:
                              check and execute a program on the RuneScript VM
                              read arguments with std:process process.args()
                              use --watch to rerun after source changes
-  runescript check [flags] <file>   check a program without running it
+  runescript check [flags] [--board <id>] <file>   check a program without running it
   runescript build [flags] [--target js] [-o <out.js>] [--source-map] [--minify] <file>
                              emit JavaScript (the default target)
   runescript build [flags] --target wasm [-o <directory>] [--asset <file>] <file>
@@ -54,6 +55,9 @@ const usage = `usage:
                              --cuda enables GPU matrix multiplication on Linux x86-64
                              --externlibc <native|gnu|musl|directory> selects the platform libc
                              --cc <compiler> selects the C compiler driver
+  runescript build [flags] --target board [--board <id>] [--emit asm|obj|elf] [-o <out>] <file>
+                             cross-compile a board program (default artifact: ELF)
+  runescript boards          list supported board targets
   runescript init web [--template minimal|dashboard|docs|desktop] [directory]
   runescript preview [--port <n>] [--open] [dist]
   runescript test --browser [--chrome <path>] [project]
@@ -106,6 +110,10 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	if len(args) >= 1 && args[0] == "build" {
 		return build(args[1:], stdout, stderr)
 	}
+	if len(args) == 1 && args[0] == "boards" {
+		listBoards(stdout)
+		return 0
+	}
 	if len(args) >= 1 && args[0] == "dev" {
 		return dev(args[1:], stdout, stderr)
 	}
@@ -123,9 +131,12 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	fs, policy := flags(args[0], stderr)
 	moduleDir := fs.String("module-dir", "", "resolve imports from this directory")
 	var watching, registerVM bool
+	var board string
 	if args[0] == "run" {
 		fs.BoolVar(&watching, "watch", false, "")
 		fs.BoolVar(&registerVM, "register-vm", false, "use the experimental register VM")
+	} else {
+		fs.StringVar(&board, "board", "", "check for a board target")
 	}
 	// Everything after the file is the program's own arguments, for run.
 	if help, err := parseFlags(fs, args[1:], stdout); help {
@@ -152,13 +163,21 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		return watchRun(ctx, in, stdout, stderr)
 	}
 	if args[0] == "check" {
-		_, diags, err := driver.CheckInput(in)
+		info, diags, err := driver.CheckInput(in)
 		if err != nil {
 			fmt.Fprintf(stderr, "runescript: %v\n", err)
 			return exitUsage
 		}
 		if diags != nil {
 			report(stderr, diags)
+			return exitCompileError
+		}
+		if board != "" || info.Board != nil {
+			if _, err := boardgen.Prepare(info, board); err != nil {
+				return reportCompileError(stderr, err)
+			}
+		} else if ds := info.NonBoardDiagnostics(); len(ds) != 0 {
+			report(stderr, ds)
 			return exitCompileError
 		}
 		return 0
@@ -301,6 +320,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 	fs, policy := flags("build", stderr)
 	target := fs.String("target", "js", "")
 	arch := fs.String("arch", "", "")
+	board := fs.String("board", "", "")
+	emit := fs.String("emit", "elf", "")
 	simd := fs.Bool("simd", false, "")
 	cuda := fs.Bool("cuda", false, "")
 	externLibc := fs.String("externlibc", "native", "")
@@ -329,12 +350,26 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	nativeTarget := *target == "asm" || *target == "native"
+	boardTarget := *target == "board"
 	var linkerFlag string
+	var boardFlag string
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "externlibc" || f.Name == "cc" {
 			linkerFlag = f.Name
 		}
+		if f.Name == "board" || f.Name == "emit" {
+			boardFlag = f.Name
+		}
 	})
+	if boardFlag != "" && !boardTarget {
+		fmt.Fprintf(stderr, "runescript: --%s requires --target board\n", boardFlag)
+		return exitUsage
+	}
+	format := boardgen.Format(*emit)
+	if boardTarget && format.Extension() == "" {
+		fmt.Fprintf(stderr, "runescript: unknown board artifact %q (expected asm, obj or elf)\n", *emit)
+		return exitUsage
+	}
 	if linkerFlag != "" && *target != "native" {
 		fmt.Fprintf(stderr, "runescript: --%s requires --target native\n", linkerFlag)
 		return exitUsage
@@ -362,11 +397,11 @@ func build(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitUsage
 	}
-	if *target != "js" && *target != "wasm" && *target != "web" && !nativeTarget {
-		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web, asm, native)\n", *target)
+	if *target != "js" && *target != "wasm" && *target != "web" && !nativeTarget && !boardTarget {
+		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web, asm, native, board)\n", *target)
 		return exitUsage
 	}
-	if (*target == "wasm" || nativeTarget) && *sourceMap {
+	if *sourceMap && *target != "js" && *target != "web" {
 		fmt.Fprintln(stderr, "runescript: --source-map requires --target js or web")
 		return exitUsage
 	}
@@ -444,6 +479,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 			*out += ".asm"
 		case "native":
 			*out += "-native"
+		case "board":
+			*out += format.Extension()
 		default:
 			*out += ".js"
 		}
@@ -477,6 +514,9 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return buildNative(in, *arch, *out, *target == "native", *simd, asmgen.LinkOptions{
 			CUDA: *cuda, ExternLibc: *externLibc, Compiler: *cc,
 		}, stderr)
+	}
+	if boardTarget {
+		return buildBoard(in, *board, format, *out, stderr)
 	}
 	opts := jsgen.Options{Version: Version}
 	if *sourceMap {
@@ -533,6 +573,10 @@ func buildNative(in driver.Input, arch, output string, link, simd bool, options 
 		return exitUsage
 	}
 	name, dialect := asmgen.InlineArchitecture(arch)
+	if ds := info.NonBoardDiagnostics(); len(ds) != 0 {
+		report(stderr, ds)
+		return exitCompileError
+	}
 	if ds := info.InlineAsmDiagnostics(name, dialect); len(ds) != 0 {
 		report(stderr, ds)
 		return exitCompileError
@@ -541,13 +585,13 @@ func buildNative(in driver.Input, arch, output string, link, simd bool, options 
 	if link {
 		native, emitErr := asmgen.EmitNative(program, arch, simd)
 		if emitErr != nil {
-			return nativeEmitError(stderr, emitErr)
+			return reportCompileError(stderr, emitErr)
 		}
 		err = asmgen.LinkNative(native, output, options)
 	} else {
 		asm, emitErr := asmgen.EmitWithSIMD(program, arch, simd)
 		if emitErr != nil {
-			return nativeEmitError(stderr, emitErr)
+			return reportCompileError(stderr, emitErr)
 		}
 		err = os.WriteFile(output, asm, 0o644)
 	}
@@ -558,7 +602,7 @@ func buildNative(in driver.Input, arch, output string, link, simd bool, options 
 	return 0
 }
 
-func nativeEmitError(stderr io.Writer, err error) int {
+func reportCompileError(stderr io.Writer, err error) int {
 	var d *diagnostics.Diagnostic
 	if errors.As(err, &d) {
 		report(stderr, []*diagnostics.Diagnostic{d})

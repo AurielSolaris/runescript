@@ -141,6 +141,9 @@ func RunInput(in Input, out io.Writer) (int, []*diagnostics.Diagnostic, error) {
 	if diags != nil || err != nil {
 		return 0, diags, err
 	}
+	if ds := info.NonBoardDiagnostics(); len(ds) != 0 {
+		return 0, ds, nil
+	}
 	target := "the Go VM"
 	if in.RegisterVM {
 		target = "the register VM"
@@ -209,6 +212,9 @@ func CheckWASMInput(in Input) (*loader.Program, []*diagnostics.Diagnostic, error
 	info, ds, err := CheckInput(in)
 	if ds != nil || err != nil {
 		return nil, ds, err
+	}
+	if ds := info.NonBoardDiagnostics(); len(ds) != 0 {
+		return nil, ds, nil
 	}
 	if ds := info.InlineNativeDiagnostics("WebAssembly"); len(ds) != 0 {
 		return nil, ds, nil

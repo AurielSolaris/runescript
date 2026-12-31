@@ -145,6 +145,8 @@ Templates belong to `rune:dom` ([chapter 15](15-web-pages.md)).
 | `ASX-C-002` | The inline C signature uses an unsupported type or parameter name |
 | `ASX-C-003` | A helper declares two inline C bodies for the same architecture |
 | `ASX-TARGET-009` | The target cannot use inline C or has no matching C body |
+| `ASX-TARGET-010` | Board selection, target compatibility, toolchain, or firmware build error |
+| `ASX-TARGET-011` | Invalid GPIO pin, mode, or capability for the selected board |
 
 ## Warnings
 

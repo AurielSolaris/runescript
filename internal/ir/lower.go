@@ -27,6 +27,9 @@ func LowerWithoutStatementSpans(info *checker.Info) *Program {
 
 func lowerProgram(info *checker.Info, statementSpans bool) *Program {
 	p := &Program{EntrySite: info.Entry.Name.Span}
+	if info.Board != nil {
+		p.Board = info.Board.ID
+	}
 	if statementSpans {
 		p.Spans = make(map[Stmt]Span)
 	}
@@ -423,6 +426,9 @@ func (l *lowerer) stmt(s ast.Stmt) Stmt {
 		one := &IntConst{T: v.Type, Value: 1}
 		return &Assign{Var: v, Value: binary(s.Op[:1], v.Type, &Load{Var: v}, one, s.Span)}
 	case *ast.ExprStmt:
+		if l.info.Board != nil && l.info.Board.Call == s.Call {
+			return nil
+		}
 		return &Eval{X: l.expr(s.Call)}
 	case *ast.ReturnStmt:
 		if s.Value == nil && l.ctorThis != nil {

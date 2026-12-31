@@ -24,8 +24,10 @@ type Func struct {
 	// Package is the path of the package the function belongs to, e.g.
 	// "string". It is set when the package is registered.
 	Package string
-	Params  []*types.Type
-	Result  *types.Type
+	// BoardOnly functions are lowered by a board backend.
+	BoardOnly bool
+	Params    []*types.Type
+	Result    *types.Type
 	// Impl receives one Go value per parameter and returns the result
 	// (nil for void). A panic inside Impl becomes a RuneScript runtime error.
 	Impl func(args []any) any

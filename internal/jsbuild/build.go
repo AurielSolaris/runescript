@@ -27,6 +27,9 @@ func BuildMapInput(in driver.Input, opts jsgen.Options) (jsgen.Output, []*diagno
 	if diags != nil || err != nil {
 		return jsgen.Output{}, diags, err
 	}
+	if ds := info.NonBoardDiagnostics(); len(ds) != 0 {
+		return jsgen.Output{}, ds, nil
+	}
 	if ds := info.InlineNativeDiagnostics("JavaScript"); len(ds) != 0 {
 		return jsgen.Output{}, ds, nil
 	}
