@@ -16,6 +16,7 @@ import (
 
 	"github.com/AurielSolaris/runescript/internal/asmgen"
 	"github.com/AurielSolaris/runescript/internal/boardgen"
+	"github.com/AurielSolaris/runescript/internal/dexgen"
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/driver"
 	"github.com/AurielSolaris/runescript/internal/ir"
@@ -55,6 +56,8 @@ const usage = `usage:
                              --cuda enables GPU matrix multiplication on Linux x86-64
                              --externlibc <native|gnu|musl|directory> selects the platform libc
                              --cc <compiler> selects the C compiler driver
+  runescript build [flags] --target dex [-o <out.dex>] <file>
+                             emit experimental standalone DEX (limited int subset)
   runescript build [flags] --target board [--board <id>] [--emit asm|obj|elf] [-o <out>] <file>
                              cross-compile a board program (default artifact: ELF)
   runescript boards          list supported board targets
@@ -397,8 +400,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitUsage
 	}
-	if *target != "js" && *target != "wasm" && *target != "web" && !nativeTarget && !boardTarget {
-		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web, asm, native, board)\n", *target)
+	if *target != "js" && *target != "wasm" && *target != "web" && *target != "dex" && !nativeTarget && !boardTarget {
+		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web, asm, native, dex, board)\n", *target)
 		return exitUsage
 	}
 	if *sourceMap && *target != "js" && *target != "web" {
@@ -479,6 +482,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 			*out += ".asm"
 		case "native":
 			*out += "-native"
+		case "dex":
+			*out += ".dex"
 		case "board":
 			*out += format.Extension()
 		default:
@@ -514,6 +519,9 @@ func build(args []string, stdout, stderr io.Writer) int {
 		return buildNative(in, *arch, *out, *target == "native", *simd, asmgen.LinkOptions{
 			CUDA: *cuda, ExternLibc: *externLibc, Compiler: *cc,
 		}, stderr)
+	}
+	if *target == "dex" {
+		return buildMachine(in, *out, "DEX", dexgen.Emit, stderr)
 	}
 	if boardTarget {
 		return buildBoard(in, *board, format, *out, stderr)
@@ -558,6 +566,41 @@ func build(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "runescript: %v\n", err)
 			return exitUsage
 		}
+	}
+	return 0
+}
+
+func buildMachine(in driver.Input, output, target string, emit func(*ir.Program) ([]byte, error), stderr io.Writer) int {
+	info, ds, err := driver.CheckInput(in)
+	if len(ds) != 0 {
+		report(stderr, ds)
+		return exitCompileError
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "runescript: %v\n", err)
+		return exitUsage
+	}
+	if ds := info.NonBoardDiagnostics(); len(ds) != 0 {
+		report(stderr, ds)
+		return exitCompileError
+	}
+	if ds := info.InlineNativeDiagnostics(target); len(ds) != 0 {
+		report(stderr, ds)
+		return exitCompileError
+	}
+	image, err := emit(ir.Lower(info))
+	if err != nil {
+		var d *diagnostics.Diagnostic
+		if errors.As(err, &d) {
+			report(stderr, []*diagnostics.Diagnostic{d})
+		} else {
+			fmt.Fprintf(stderr, "runescript: %v\n", err)
+		}
+		return exitCompileError
+	}
+	if err := os.WriteFile(output, image, 0o644); err != nil {
+		fmt.Fprintf(stderr, "runescript: %v\n", err)
+		return exitUsage
 	}
 	return 0
 }

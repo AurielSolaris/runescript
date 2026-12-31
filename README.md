@@ -108,6 +108,7 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
 | Web | `build --target web` builds multi-page sites with shared runtime modules, CSS or SCSS, static HTML, and optional hydration. |
 | Linux native | `build --target asm` emits NASM source. `build --target native` links supported programs as Linux x86 or x86-64 executables. |
 | Embedded boards | `runescript boards` lists targets. `build --target board` cross-compiles a checked RuneScript program for the Raspberry Pi Pico, Pico W, or Pico 2 and emits Thumb assembly, an ARM object, or an SRAM-linked ELF. |
+| Android DEX (experimental) | `build --target dex` emits standalone DEX for a small integer subset. [Android DEX guide](docs/guide/56-android-dex.md) |
 | Browser graphics | `build --target wasm` bundles the Go VM with Raylib's WebAssembly backend. |
 
 Native helpers can use `__C__x86_64 { … };` or `__C__x86 { … };` as their
@@ -234,6 +235,16 @@ executes staged RuneScript sources with raylib. The browser binary excludes
 the JavaScript and NASM emitters, dev server, and language server. In a
 Linux x86-64 build, `app.wasm` decreased from 29.56 MB to 7.22 MB raw
 and from 6.77 MB to 1.89 MB gzipped. [Graphics guide](docs/guide/25-native-graphics.md)
+
+### Experimental Android DEX target
+
+```sh
+./runescript build --target dex -o classes.dex tests/testdata/dex/branch-call.rsc
+```
+
+The fixture runs directly on Android Runtime (ART) and returns `42` on the
+API 23 test image. APK packaging is planned as `build --target apk`.
+[Build and test the DEX fixture](docs/guide/56-android-dex.md).
 
 ### Experimental Linux x86 and x86-64 backends
 
@@ -858,6 +869,7 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [Computed signals and effects](docs/guide/31-reactivity.md) · [Scheduling](docs/guide/41-scheduling.md)
 - [Markdown, URLs and HTML escaping](docs/guide/44-markdown-url.md) · [Runnable example](examples/content.rsc)
 - [Styling](docs/guide/46-styling.md) · [Web CLI](docs/guide/47-web-cli.md) · [HMR, DevTools and browser testing](docs/guide/48-browser-tools.md)
+- [Android DEX compilation and ART testing](docs/guide/56-android-dex.md) · [Android target design](docs/design/android-dex.md)
 - [Desktop and WASM graphics](docs/guide/25-native-graphics.md)
 - [Diagnostics reference](docs/guide/08-diagnostics.md)
 - [Coming from ActionScript 3](docs/guide/09-coming-from-actionscript.md)

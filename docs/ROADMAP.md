@@ -326,6 +326,17 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
 - [ ] Evaluate a precompiled WebAssembly input format against the bundled
   source runner before adding a new artifact format.
 
+## Android
+
+- [x] Emit standalone DEX for integer branches and direct calls.
+- [x] Run the generated fixture under ART on the pinned API 23 image.
+- [ ] Run the fixture on a current Android image to complete the initial ART gate.
+- [ ] Produce and launch a signed APK with `build --target apk`.
+- [ ] Expand core semantics, then add Android APIs, native UI and `std:archive`.
+- [ ] Add multidex and broader device coverage.
+
+[Android DEX guide](guide/56-android-dex.md) · [Architecture and milestones](design/android-dex.md).
+
 ## Later
 
 - [ ] Audio in `rune:gfx`
