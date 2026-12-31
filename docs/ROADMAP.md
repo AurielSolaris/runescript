@@ -272,7 +272,10 @@ WebAssembly backend.
 
 - [x] Board profiles, source and CLI target selection, and target validation.
 - [x] Raspberry Pi Pico cross-compilation to assembly, object, and SRAM ELF with digital GPIO.
+- [x] Pico W header GPIO and Pico 2 Cortex-M33 profiles with ARM artifact checks for each board.
+- [x] UART, SPI, I²C, PWM, and GPIO edge interrupt modules for the Pico profiles.
 - [ ] Flash boot images and hardware-in-the-loop verification.
+- [ ] Pico W wireless-controlled GPIO and an STM32 board profile.
 
 Depends on: `use` (v0.3), floats (v0.5), and structs for colours and vectors (v0.6).
 

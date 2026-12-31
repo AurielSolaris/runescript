@@ -60,7 +60,8 @@ The following chapters use their planned chapter numbers.
 52. [Linux processes and filesystem handles with `rune:unix`](52-rune-unix.md) covers child supervision, terminals, durable writes, and rooted file operations.
 
 53. [Native application UI with `rune:ui`](53-rune-ui.md) covers templates, styles, widgets, and Linux OpenGL presentation.
-54. [Embedded boards and GPIO](54-boards-gpio.md) covers board selection, RP2040 firmware, and digital I/O.
+54. [Embedded boards and GPIO](54-boards-gpio.md) covers target selection, Pico family firmware, and digital I/O.
+55. [Pico peripheral modules](55-board-peripherals.md) covers UART, SPI, I²C, PWM, and GPIO edge interrupts.
 
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 

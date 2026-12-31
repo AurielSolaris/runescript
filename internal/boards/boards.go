@@ -35,13 +35,27 @@ func (p Pin) Supports(mode Mode) bool {
 	}
 }
 
+// SerialPins specifies the board wiring used by the initial hardware controllers.
+type SerialPins struct {
+	UARTTX, UARTRX              int
+	SPIRX, SPICS, SPISCK, SPITX int
+	I2CSDA, I2CSCL              int
+}
+
 type Board struct {
 	ID, Name, CPU, Triple, Backend   string
 	SRAMStart, SRAMBytes, StackBytes uint32
 	LogicMillivolts                  int
 	FiveVoltTolerant                 bool
+	Serial                           SerialPins
 	pins                             map[int]Pin
 	led                              int
+}
+
+var picoSerial = SerialPins{
+	UARTTX: 0, UARTRX: 1,
+	SPIRX: 16, SPICS: 17, SPISCK: 18, SPITX: 19,
+	I2CSDA: 4, I2CSCL: 5,
 }
 
 var registry = map[string]Board{
@@ -49,18 +63,34 @@ var registry = map[string]Board{
 		ID: "pico", Name: "Raspberry Pi Pico (RP2040)", CPU: "cortex-m0+",
 		Triple: "arm-none-eabi", Backend: "rp2040",
 		SRAMStart: 0x20000000, SRAMBytes: 264 * 1024, StackBytes: 8 * 1024,
-		LogicMillivolts: 3300, pins: picoPins(), led: 25,
+		LogicMillivolts: 3300, Serial: picoSerial, pins: picoPins(25, true), led: 25,
+	},
+	"pico-w": {
+		ID: "pico-w", Name: "Raspberry Pi Pico W (RP2040)", CPU: "cortex-m0+",
+		Triple: "arm-none-eabi", Backend: "rp2040",
+		SRAMStart: 0x20000000, SRAMBytes: 264 * 1024, StackBytes: 8 * 1024,
+		LogicMillivolts: 3300, Serial: picoSerial, pins: picoPins(-1, true), led: -1,
+	},
+	"pico2": {
+		ID: "pico2", Name: "Raspberry Pi Pico 2 (RP2350A)", CPU: "cortex-m33",
+		Triple: "arm-none-eabi", Backend: "rp2350",
+		SRAMStart: 0x20000000, SRAMBytes: 520 * 1024, StackBytes: 8 * 1024,
+		LogicMillivolts: 3300, Serial: picoSerial, pins: picoPins(25, false), led: 25,
 	},
 }
 
-func picoPins() map[int]Pin {
+func picoPins(led int, pullDown bool) map[int]Pin {
 	pins := make(map[int]Pin)
-	// GP23, GP24 and GP29 are used by board circuitry. GP25 is
-	// connected to the onboard LED and exposed here only as an output.
-	for _, gp := range []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 26, 27, 28} {
-		pins[gp] = Pin{Number: gp, Input: true, Output: true, PullUp: true, PullDown: true}
+	// Other GP numbers are routed to onboard circuitry. The Pico W
+	// also uses GP25 for its wireless chip instead of a direct LED.
+	for gp := 0; gp <= 28; gp++ {
+		if gp <= 22 || gp >= 26 {
+			pins[gp] = Pin{Number: gp, Input: true, Output: true, PullUp: true, PullDown: pullDown}
+		}
 	}
-	pins[25] = Pin{Number: 25, Output: true}
+	if led >= 0 {
+		pins[led] = Pin{Number: led, Output: true}
+	}
 	return pins
 }
 
@@ -91,6 +121,15 @@ func (b Board) Validate() error {
 		b.StackBytes == 0 || b.StackBytes >= b.SRAMBytes || end > 0xffffffff ||
 		b.SRAMStart%256 != 0 || b.StackBytes%8 != 0 || end%8 != 0 || b.LogicMillivolts <= 0 {
 		return fmt.Errorf("invalid target configuration for board %q", b.ID)
+	}
+	serial := b.Serial
+	used := map[int]bool{}
+	for _, gp := range []int{serial.UARTTX, serial.UARTRX, serial.SPIRX, serial.SPICS, serial.SPISCK, serial.SPITX, serial.I2CSDA, serial.I2CSCL} {
+		pin, ok := b.Pin(gp)
+		if !ok || !pin.Input || !pin.Output || used[gp] {
+			return fmt.Errorf("invalid or duplicate peripheral pin GP%d on board %q", gp, b.ID)
+		}
+		used[gp] = true
 	}
 	return nil
 }

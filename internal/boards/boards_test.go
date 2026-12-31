@@ -34,8 +34,8 @@ func TestPicoProfile(t *testing.T) {
 			t.Errorf("unavailable GPIO index %d accepted", gp)
 		}
 	}
-	if _, ok := Lookup("pico-w"); ok {
-		t.Fatal("Pico W has a different LED circuit and must not resolve to Pico")
+	if _, ok := Lookup("pico2-w"); ok {
+		t.Fatal("Pico 2 W must not resolve to a supported non-wireless profile")
 	}
 }
 
@@ -54,5 +54,42 @@ func TestInvalidConfiguration(t *testing.T) {
 		if err := b.Validate(); err == nil {
 			t.Errorf("invalid profile accepted: %+v", b)
 		}
+	}
+}
+
+func TestAdditionalPicoProfiles(t *testing.T) {
+	for _, tc := range []struct {
+		id, cpu, backend string
+		bytes            uint32
+		led, pullDown    bool
+	}{
+		{"pico-w", "cortex-m0+", "rp2040", 264 * 1024, false, true},
+		{"pico2", "cortex-m33", "rp2350", 520 * 1024, true, false},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			p, ok := Lookup(tc.id)
+			if !ok || p.CPU != tc.cpu || p.Backend != tc.backend || p.SRAMBytes != tc.bytes {
+				t.Fatalf("incorrect target profile: %+v", p)
+			}
+			if err := p.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			led, hasLED := p.LED()
+			if hasLED != tc.led || hasLED && (led.Number != 25 || !led.Output || led.Input) {
+				t.Fatalf("incorrect LED mapping: %+v, supported=%t", led, hasLED)
+			}
+			pin, ok := p.Pin(0)
+			if !ok || !pin.Input || !pin.Output || !pin.PullUp || pin.PullDown != tc.pullDown {
+				t.Fatalf("incorrect header GPIO: %+v", pin)
+			}
+			for _, gp := range []int{23, 24, 29, 36, 40} {
+				if _, ok := p.Pin(gp); ok {
+					t.Fatalf("reserved GP%d exposed", gp)
+				}
+			}
+			if p.Serial != (SerialPins{UARTTX: 0, UARTRX: 1, SPIRX: 16, SPICS: 17, SPISCK: 18, SPITX: 19, I2CSDA: 4, I2CSCL: 5}) {
+				t.Fatalf("incorrect peripheral pins: %+v", p.Serial)
+			}
+		})
 	}
 }

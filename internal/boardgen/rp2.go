@@ -10,19 +10,30 @@ import (
 	"github.com/AurielSolaris/runescript/internal/ir"
 )
 
-//go:embed rp2040/runtime.h
-var rp2040Runtime string
+//go:embed rp2/runtime.h
+var rp2Startup string
 
-//go:embed rp2040/gpio.h
-var rp2040GPIO string
+//go:embed rp2/gpio.h
+var rp2GPIO string
 
-//go:embed rp2040/sram.ld
-var rp2040Linker string
+//go:embed rp2/registers.h
+var rp2Registers string
+
+//go:embed rp2/peripherals.h
+var rp2Peripherals string
+
+//go:embed rp2/interrupts.h
+var rp2Interrupts string
+
+//go:embed rp2/sram.ld
+var rp2Linker string
 
 func (f *function) native(call *ir.CallNative) (string, error) {
 	switch call.Func.Package {
 	case "gpio":
 		return f.gpio(call)
+	case "uart", "spi", "i2c", "pwm", "interrupts":
+		return f.peripheral(call)
 	case "boards":
 		switch call.Func.Name {
 		case "isTarget":
@@ -100,6 +111,7 @@ func (f *function) pin(expr ir.Expr, site diagnostics.Span) (boards.Pin, error) 
 			if pin, ok := f.board.LED(); ok {
 				return pin, nil
 			}
+			return boards.Pin{}, diagnostics.New(diagnostics.TargetGPIO, site, "%s has no directly driven onboard GPIO LED", f.board.ID)
 		}
 	}
 	return boards.Pin{}, diagnostics.New(diagnostics.TargetGPIO, site, "pin must be a compile-time GPIO number or gpio.led()")

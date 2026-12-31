@@ -147,6 +147,7 @@ Templates belong to `rune:dom` ([chapter 15](15-web-pages.md)).
 | `ASX-TARGET-009` | The target cannot use inline C or has no matching C body |
 | `ASX-TARGET-010` | Board selection, target compatibility, toolchain, or firmware build error |
 | `ASX-TARGET-011` | Invalid GPIO pin, mode, or capability for the selected board |
+| `ASX-TARGET-012` | Invalid peripheral pin capability or compile-time configuration |
 
 ## Warnings
 

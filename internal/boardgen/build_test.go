@@ -66,7 +66,7 @@ protected int main() {
 	plain := checked(t, `package test; protected int main() { return 0; }`)
 	_, err = Prepare(plain, "")
 	diagnostic(t, err, diagnostics.TargetBoard, "no board selected")
-	_, err = Prepare(plain, "pico-w")
+	_, err = Prepare(plain, "pico2-w")
 	diagnostic(t, err, diagnostics.TargetBoard, "unknown board")
 	if _, err := Prepare(plain, "pico"); err != nil {
 		t.Fatal(err)

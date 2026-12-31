@@ -1,13 +1,10 @@
 #include <stdint.h>
 
 #define REG(address) (*(volatile uint32_t *)(address))
-#define RESETS_CLR     0x4000f000u
-#define RESET_DONE     0x4000c008u
-#define GPIO_RESETS    ((1u << 5) | (1u << 8))
-
 volatile uint32_t rune_fault_code;
 
 __attribute__((noreturn)) static void rune_halt(void) {
+    __asm__ volatile("cpsid i" ::: "memory");
     for (;;) __asm__ volatile("wfi");
 }
 
@@ -16,7 +13,7 @@ __attribute__((noreturn)) static void rune_fault(uint32_t code) {
     rune_halt();
 }
 
-/* GPIO_RUNTIME */
+/* BOARD_RUNTIME */
 
 static void rune_spin(uint32_t count) {
     while (count--) __asm__ volatile("nop");
@@ -33,8 +30,7 @@ __attribute__((noreturn)) static void rune_exception(void) {
 __attribute__((used, noreturn)) static void rune_start(void) {
     for (uintptr_t p = (uintptr_t)&__bss_start; p < (uintptr_t)&__bss_end; ++p)
         *(volatile uint8_t *)p = 0;
-    REG(RESETS_CLR) = GPIO_RESETS;
-    while ((REG(RESET_DONE) & GPIO_RESETS) != GPIO_RESETS) { }
+    release_reset(GPIO_RESETS);
     (void)rune_main();
     rune_halt();
 }
@@ -55,8 +51,10 @@ __attribute__((naked, noreturn)) void rune_reset(void) {
 }
 
 __attribute__((section(".vectors"), used))
-const uintptr_t rune_vectors[48] = {
+const uintptr_t rune_vectors[VECTOR_COUNT] = {
     [0] = (uintptr_t)&__stack_top,
     [1] = (uintptr_t)rune_reset,
-    [2 ... 47] = (uintptr_t)rune_exception,
+    [2 ... 15 + IO_IRQ] = (uintptr_t)rune_exception,
+    [16 + IO_IRQ] = (uintptr_t)rune_gpio_irq,
+    [17 + IO_IRQ ... VECTOR_COUNT - 1] = (uintptr_t)rune_exception,
 };

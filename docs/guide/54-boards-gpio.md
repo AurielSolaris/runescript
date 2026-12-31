@@ -1,7 +1,7 @@
 # 54. Embedded boards and GPIO
 
 `std:boards` exposes board selection and hardware profiles. `std:gpio`
-configures and accesses digital pins in a board build. Run `runescript boards`
+configures and accesses digital pins in a board build. The [peripheral modules](55-board-peripherals.md) add UART, SPI, I²C, PWM, and GPIO edge interrupts. Run `runescript boards`
 to list the supported build targets.
 
 ## Select and compile a board
@@ -30,16 +30,20 @@ LLVM uses the Apache 2.0 license with LLVM exceptions. [LLVM license](https://ll
 
 | Board ID | Hardware | Outputs |
 | --- | --- | --- |
-| `pico` | Original non-wireless Raspberry Pi Pico with RP2040, Cortex-M0+, 264 KiB SRAM | Thumb assembly (`.s`), ARM EABI relocatable object (`.o`), SRAM-linked executable ELF (`.elf`) |
+| `pico` | Raspberry Pi Pico, RP2040 Cortex-M0+, 264 KiB SRAM | Thumb assembly (`.s`), ARM object (`.o`), SRAM ELF (`.elf`) |
+| `pico-w` | Raspberry Pi Pico W, RP2040 Cortex-M0+, 264 KiB SRAM | Same artifact formats |
+| `pico2` | Raspberry Pi Pico 2, RP2350A Cortex-M33, 520 KiB SRAM | Same artifact formats |
 
 The ELF is the default output. It includes a vector table, reset entry and
 reserved stack. For debugger deployment, connect an SWD probe, reset and halt
 the board, load the ELF into core 0's SRAM, then run from the ELF's entry
 symbol `rune_reset`. The image lasts until reset or power loss. USB drag-and-drop,
 flash boot images, uploads from RuneScript, and automatic detection of attached
-boards are outside this implementation. The Pico W, Pico 2 and other RP2040
-boards need their own board profiles and any required peripheral support.
+boards are outside this implementation. For Pico 2, load the image on core 0 in
+privileged Secure Arm mode. RISC-V, Pico 2 W, and STM32 require separate backend
+or deployment work.
 [RP2040 datasheet](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf)
+[RP2350 datasheet](https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf)
 [Raspberry Pi Pico hardware and SWD](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
 
 ## Board API
@@ -78,13 +82,20 @@ compile-time constants. Configure pins before using them. The runtime
 checks the current mode on every read and write, including when
 configuration depends on a branch.
 
-On the Pico, GP0–GP22 and GP26–GP28 support digital input, output and
-internal pulls. GP25 is reserved as the onboard active-high LED output.
-GPIO numbers refer to the signals labeled GP on the pinout. Physical
-header positions use a different numbering scheme. Power rails, ground,
-and the pins connected to board circuitry are excluded from the GPIO API.
-Use 3.3 V logic and observe the board's load and wiring limits. Pico GPIO
-is **not 5 V tolerant**. [Raspberry Pi Pico datasheet and pinout](https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf)
+GP0–GP22 and GP26–GP28 are exposed as digital GPIO on all three profiles.
+On Pico and Pico 2, GP25 is reserved as the onboard active-high LED output.
+Pico W routes its LED through the wireless chip, so its profile supports
+header GPIO and diagnoses calls that require an onboard GPIO LED.
+
+Pico 2 supports plain input and internal pull-up. The compiler rejects
+`gpio.pullDown` for this profile because early RP2350 silicon can draw
+more leakage current than its internal pull-down can sink. See erratum
+RP2350-E9 for electrical requirements when driving a pin low or using an
+external pull-down. Use 3.3 V logic on these boards. GPIO numbers refer to
+signals labeled GP on the pinout. Power rails, ground, and internal board
+signals are excluded from the GPIO API.
+[Pico hardware and pinouts](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
+[RP2350 datasheet and errata](https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf)
 
 ## Blink the onboard LED
 
@@ -125,23 +136,25 @@ The backend supports non-null `bool`, `int`, `uint`, `int32` and `uint32`
 values, local variables, direct nonrecursive calls, conditions, loops,
 comparisons, boolean and bitwise operations, and checked integer addition
 and subtraction. The build diagnoses unsupported features in reachable
-code. Firmware runs on core 0 with interrupts disabled. Returning from
-`main` stops execution. There is no console, timer-calibrated sleep, ADC,
-PWM, PIO, interrupt API, or multicore runtime.
+code. Firmware runs on core 0. GPIO edge watching enables the GPIO bank
+interrupt on that core. Returning from `main` stops execution. UART provides
+byte I/O. The backend has no general console runtime, timer-calibrated sleep,
+ADC, PIO, or multicore runtime.
 
 On a runtime error, firmware stores a code in the ELF symbol
 `rune_fault_code` and stops. The codes are 1 for integer overflow, 2 for
-writing without output mode, 3 for reading without an input mode, and 4
-for a processor exception. GPIO outputs retain their last state when
-execution stops.
+writing without output mode, 3 for reading without an input mode, 4 for a
+processor exception, 5 for a peripheral resource conflict, 6 for a hardware
+timeout, and 7 for invalid peripheral state or data. GPIO outputs retain their
+last state when execution stops.
 
 ```sh
 go test ./internal/boards ./internal/boardgen ./cmd/runescript
 go test ./...
 ```
 
-The tests check target selection, pin capabilities, generated register
-operations, and the ARM object and ELF layout. Cross-toolchain tests run
+The tests check target selection, pin capabilities, register models for
+both chips, and the ARM object and ELF layout for each board. Cross-toolchain tests run
 when the requisite LLVM tools are available. Target artifact inspection
 and register mocks verify the compiler path. Physical bring-up requires
 a Pico and an SWD probe.

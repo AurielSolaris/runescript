@@ -19,7 +19,7 @@ protected int main() {
 use "std:gpio";
 protected int main() { gpio.configure(0, gpio.pullDown); return 0; }`)
 	unknown := write(t, `package test; use "std:boards";
-protected int main() { boards.compile("pico-w"); return 0; }`)
+protected int main() { boards.compile("pico2-w"); return 0; }`)
 	nested := write(t, `package test; use "std:boards";
 protected int main() { if (true) { boards.compile("pico"); } return 0; }`)
 	dynamic := write(t, `package test; use "std:boards";

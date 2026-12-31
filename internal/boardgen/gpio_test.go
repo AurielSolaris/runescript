@@ -9,13 +9,6 @@ import (
 )
 
 func TestRP2040GPIORegisterModel(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("register model requires a Unix host C toolchain")
-	}
-	clang, err := exec.LookPath("clang")
-	if err != nil {
-		t.Skip("register model requires a host C compiler")
-	}
 	const harness = `
 #include <assert.h>
 #include <setjmp.h>
@@ -83,10 +76,22 @@ int main(void) {
     return 0;
 }
 `
+	runRegisterModel(t, harness+rp2Registers+rp2GPIO+assertions)
+}
+
+func runRegisterModel(t *testing.T, source string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("register model requires a Unix host C toolchain")
+	}
+	clang, err := exec.LookPath("clang")
+	if err != nil {
+		t.Skip("register model requires a host C compiler")
+	}
 	dir := t.TempDir()
 	src := filepath.Join(dir, "gpio.c")
 	prog := filepath.Join(dir, "gpio-model")
-	if err := os.WriteFile(src, []byte(harness+rp2040GPIO+assertions), 0o600); err != nil {
+	if err := os.WriteFile(src, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.Command(clang, "-std=c11", "-O2", src, "-o", prog).CombinedOutput(); err != nil {

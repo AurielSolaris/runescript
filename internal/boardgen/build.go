@@ -36,11 +36,12 @@ func (f Format) Extension() string {
 }
 
 type targetBackend struct {
-	runtime, linker string
+	chipDefines, linker string
 }
 
 var backends = map[string]targetBackend{
-	"rp2040": {runtime: strings.Replace(rp2040Runtime, "/* GPIO_RUNTIME */", rp2040GPIO, 1), linker: rp2040Linker},
+	"rp2040": {linker: rp2Linker},
+	"rp2350": {chipDefines: "#define RUNE_RP2350 1\n", linker: rp2Linker},
 }
 
 // Plan holds a checked target program before the external toolchain runs.
@@ -90,7 +91,7 @@ func Prepare(info *checker.Info, id string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Plan{board: board, backend: backend, site: site, source: backend.runtime + "\n" + body}, nil
+	return &Plan{board: board, backend: backend, site: site, source: rp2Runtime(board, backend.chipDefines) + "\n" + body}, nil
 }
 
 // Build emits assembly, a relocatable ARM object or an SRAM-linked ELF.

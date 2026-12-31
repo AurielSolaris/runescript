@@ -111,6 +111,7 @@ const (
 	TargetInlineC      Code = "TARGET-009"
 	TargetBoard        Code = "TARGET-010"
 	TargetGPIO         Code = "TARGET-011"
+	TargetPeripheral   Code = "TARGET-012"
 
 	InlineCPlacement Code = "C-001"
 	InlineCSignature Code = "C-002"
