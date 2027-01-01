@@ -53,7 +53,10 @@ def node(text, role=None):
     for _ in range(5):
         shell("uiautomator", "dump", remote)
         last = shell("cat", remote).strip()
-        for n in ET.fromstring(last).iter("node"):
+        nodes = list(ET.fromstring(last).iter("node"))
+        if any(n.attrib.get("resource-id") == "android:id/action_bar" for n in nodes):
+            raise AssertionError("The platform action bar obscures the test app")
+        for n in nodes:
             if n.attrib.get("package") != package:
                 continue
             if n.attrib.get("text", "").casefold() == text.casefold() and (
@@ -63,9 +66,11 @@ def node(text, role=None):
         time.sleep(0.25)
     raise AssertionError(f"Missing {text!r} in {last}")
 
+def bounds(n):
+    return tuple(map(int, re.findall(r"\d+", n.attrib["bounds"])))
+
 def tap(text, role):
-    bounds = node(text, role).attrib["bounds"]
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", bounds))
+    x1, y1, x2, y2 = bounds(node(text, role))
     shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 def launch():
@@ -73,10 +78,20 @@ def launch():
     if "Status: ok" not in result:
         raise AssertionError(result)
 
+def assert_below_status_bar(n):
+    displays = shell("dumpsys", "window", "displays")
+    status = re.search(r"type=statusBars frame=\[0,0\]\[\d+,(\d+)\] visible=true", displays)
+    densities = re.findall(r"density: (\d+)", shell("wm", "density"))
+    stylesheet_padding = int(densities[-1]) // 10  # 16 dp of the configured 24 dp
+    minimum_y = (int(status[1]) if status else 0) + stylesheet_padding
+    if bounds(n)[1] < minimum_y:
+        raise AssertionError(f"View {n.attrib} is above the safe top {minimum_y}")
+
 try:
     launch()
     heading = node("RuneScript Counter", "android.widget.TextView")
-    if int(re.findall(r"\d+", heading.attrib["bounds"])[0]) < 20:
+    assert_below_status_bar(heading)
+    if bounds(heading)[0] < 20:
         raise AssertionError("The linked stylesheet did not pad the screen")
     node("Count: 0", "android.widget.TextView")
     tap("Editable text", "android.widget.EditText")
@@ -85,7 +100,8 @@ try:
     shell("input", "keyevent", "4")
     node("Editable textEdited", "android.widget.EditText")
     tap("Increment", "android.widget.Button")
-    node("Saved: 1", "android.widget.TextView")
+    assert_below_status_bar(node("Saved: 1", "android.widget.TextView"))
+    node("Back", "android.widget.Button")
     shell("input", "keyevent", "4")
     node("Count: 1", "android.widget.TextView")
     shell("input", "keyevent", "HOME")

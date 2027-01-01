@@ -29,6 +29,7 @@ type androidProgram struct {
 	activity, screen, routes, history *fieldRef
 	show, back, click                 *methodRef
 	input, updateKeyed, assetText     *methodRef
+	content                           *fieldRef
 	lifecycle                         map[string]*fieldRef
 	usesInput, usesLifecycle          bool
 	usesClicks, usesRoutes            bool
@@ -91,6 +92,9 @@ func (b *program) androidLauncher() {
 	create := b.androidMethod(activity, "onCreate", "V", 0x0004, true, bundleDesc)
 	create.call(invokeSuper, activityDesc, "onCreate", "V", []string{bundleDesc}, ref(8), ref(9))
 	create.staticSet(a.activity, 8)
+	if a.content != nil || a.usesRoutes {
+		create.androidContent()
+	}
 	for _, field := range []*fieldRef{a.routes, a.history} {
 		r := create.new(field.typ)
 		create.call(invokeDirect, field.typ, "<init>", "V", nil, ref(r))
@@ -133,6 +137,9 @@ func (b *program) androidLauncher() {
 	}
 	for _, f := range []*fieldRef{a.activity, a.routes, a.history, a.screen} {
 		destroy.staticSet(f, destroy.const32(0))
+	}
+	if a.content != nil {
+		destroy.staticSet(a.content, destroy.const32(0))
 	}
 	destroy.mark(other)
 	destroy.ret("V", 0)
@@ -296,7 +303,10 @@ func (b *program) androidRouting() {
 	back.finish()
 }
 func (c *compiler) mount(view register) {
-	c.call(invokeVirtual, activityDesc, "setContentView", "V", []string{viewDesc}, ref(c.staticGet(c.b.android.activity)), ref(view))
+	c.nonnull(view)
+	container := c.staticGet(c.b.androidContentField())
+	c.call(invokeVirtual, groupDesc, "removeAllViews", "V", nil, ref(container))
+	c.call(invokeVirtual, groupDesc, "addView", "V", []string{viewDesc}, ref(container), ref(view))
 }
 func (c *compiler) androidWidget(t string) register {
 	view := c.new(t)
@@ -388,11 +398,7 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 	case "resourceString":
 		return c.androidResourceString(args[0], args[1])
 	case "sdkVersion":
-		sdk := c.d.field("Landroid/os/Build$VERSION;", "SDK_INT", "I")
-		value := c.take(1)
-		c.emit(0x60 | uint16(value)<<8)
-		c.index(&sdk.symbol, false)
-		return c.boxInt(value)
+		return c.boxInt(c.androidSDK())
 	case "text", "button", "textField":
 		t := map[string]string{"text": textViewDesc, "button": "Landroid/widget/Button;", "textField": "Landroid/widget/EditText;"}[name]
 		view := c.androidWidget(t)

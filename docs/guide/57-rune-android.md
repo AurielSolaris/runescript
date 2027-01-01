@@ -130,6 +130,10 @@ selectors and properties.
 | `sdkVersion()` | Read the connected device's Android API level. |
 | `log(text)`, `finish()` | Log to the Android `RuneScript` tag or finish the Activity. |
 
+The generated Activity uses a title-bar-free theme. On Android 15 and newer,
+it pads the view host for system bars, display cutouts, and the software
+keyboard. Screen styles still apply inside that host on every route.
+
 The generated launcher enters `main()` on the Activity thread. Register
 routes and lifecycle callbacks there. The launcher saves the current route
 and named Back stack in Android instance state. Keep durable settings in
@@ -169,3 +173,9 @@ scripts/android/check-android-features.sh ./runescript "$ANDROID_HOME" 36.0.0 em
 Both checks passed on the API 23 and API 37 images. The release fixture
 generates a disposable signing key and asserts resource lookup, asset reads
 and errors, and state reuse across keyed updates.
+
+A manual test on a physical Android phone confirmed that the release-signed
+three-DEX counter installed and launched, accepted text edits, and showed
+the incremented count and Back button below the status bar. The phone model,
+ABI and Android version were unrecorded. The emulator smoke test also checks
+that both route headings stay below the status bar.

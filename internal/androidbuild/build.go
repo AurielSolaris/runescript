@@ -100,7 +100,7 @@ func Build(dex [][]byte, output string, opts Options) error {
 	manifest := fmt.Sprintf(`<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="%d" android:versionName="%s">
 <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36"/>
 <application android:label="%s" android:debuggable="%t" android:allowBackup="false">
-<activity android:name="%s" android:exported="true" android:enableOnBackInvokedCallback="false">
+<activity android:name="%s" android:exported="true" android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:windowSoftInputMode="adjustResize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application></manifest>`, opts.AppID, opts.VersionCode, version.String(), label.String(), !opts.Release, Launcher)
 	manifestPath := filepath.Join(work, "AndroidManifest.xml")

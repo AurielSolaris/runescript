@@ -270,8 +270,10 @@ runescript build --target apk --app-id org.example.runecounter \
 APK builds support release signing and automatically split oversized DEX
 identifier pools across `classes.dex`, `classes2.dex`, and later files.
 The compiler-generated multidex APK and the release fixture both ran on
-API 23 and API 37 x86-64 emulators. The build profile uses minimum API 23
-and compile and target API 36. See the [Android guide](docs/guide/57-rune-android.md)
+API 23 and API 37 x86-64 emulators. A physical phone also ran the
+release-signed three-DEX counter and showed both screens after the
+window-inset fix. The build profile uses minimum API 23 and compile and
+target API 36. See the [Android guide](docs/guide/57-rune-android.md)
 for signing options and device tests.
 
 #### Android APK benchmark

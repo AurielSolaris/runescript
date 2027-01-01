@@ -344,7 +344,10 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
   templates beyond the initial Activity UI.
 - [x] Split APK DEX automatically and verify cross-DEX execution on API 23 and 37.
 - [x] Add keyed native UI composition, scrolling, asset and resource bindings.
-- [ ] Expand compatibility evidence to physical arm64 and representative OEM devices.
+- [x] Launch the release-signed multidex counter on a physical Android phone
+  and verify native input and the result screen after the window-inset fix.
+- [ ] Document physical arm64 and representative OEM configurations and
+  verify them with the full compatibility checks.
 - [ ] Evaluate AAB publishing and JNI integration when an app needs them.
 
 [Android DEX guide and emulator setup](guide/56-android-dex.md#prepare-a-test-emulator) · [Architecture and milestones](design/android-dex.md).
