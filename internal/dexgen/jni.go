@@ -24,19 +24,26 @@ func (c *compiler) jniCall(n *ir.CallNative) register {
 		unsupported(n.Site, "rune:jni requires a literal symbol beginning with a letter and containing only ASCII letters and digits")
 	}
 	args := make([]operand, 0, len(n.Args)-1)
-	params, result, prefix := []string{stringDesc}, stringDesc, "text"
+	var params []string
+	var result, prefix string
 	switch n.Func.Name {
 	case "callLong":
 		params, result, prefix = []string{"J", "J"}, "J", "long"
-		for _, arg := range n.Args[1:] {
-			value := c.val(arg)
-			c.nonnull(value)
-			args = append(args, wide(c.bigUnary("longValue", "J", value)))
-		}
 	case "callString":
-		value := c.val(n.Args[1])
+		params, result, prefix = []string{stringDesc}, stringDesc, "text"
+	case "callLongString":
+		params, result, prefix = []string{"J", stringDesc}, "J", "handleText"
+	case "callStringLong":
+		params, result, prefix = []string{"J"}, stringDesc, "readHandle"
+	}
+	for i, param := range params {
+		value := c.val(n.Args[i+1])
 		c.nonnull(value)
-		args = append(args, ref(value))
+		if param == "J" {
+			args = append(args, wide(c.bigUnary("longValue", "J", value)))
+		} else {
+			args = append(args, ref(value))
+		}
 	}
 	method := c.b.jniMethod(prefix+name.Value, result, params)
 	c.pos(n.Site)

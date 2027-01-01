@@ -8,6 +8,8 @@ func init() {
 	p.add(
 		fn("callLong", long, nil, text, long, long),
 		fn("callString", text, nil, text, text),
+		fn("callLongString", long, nil, text, long, text),
+		fn("callStringLong", text, nil, text, long),
 	)
 	register(p)
 }

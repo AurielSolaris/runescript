@@ -53,13 +53,20 @@ runescript build --target apk --app-id org.example.jnidemo \
   --android-jni-source example.c --android-jni-source example.cpp main.rsc
 ```
 
-Both bindings take a literal name consisting of an ASCII letter followed
+All bindings take a literal name consisting of an ASCII letter followed
 by up to 95 ASCII letters or digits.
 
 | RuneScript API | Native export |
 | --- | --- |
 | `jni.callLong(name, a, b)` | `Java_runescript_generated_JniBridge_long<Name>` with signature `jlong(JNIEnv*, jclass, jlong, jlong)`. The inputs and result are signed 64-bit values. |
 | `jni.callString(name, value)` | `Java_runescript_generated_JniBridge_text<Name>` with signature `jstring(JNIEnv*, jclass, jstring)`. Java null results become `string.null`. |
+| `jni.callLongString(name, handle, value)` | `Java_runescript_generated_JniBridge_handleText<Name>` with signature `jlong(JNIEnv*, jclass, jlong, jstring)`. |
+| `jni.callStringLong(name, handle)` | `Java_runescript_generated_JniBridge_readHandle<Name>` with signature `jstring(JNIEnv*, jclass, jlong)`. Java null results become `string.null`. |
+
+Each call executes on the calling thread. Native code owns any workers it
+creates. Copy Java string contents before passing work to another thread.
+An Activity can use `android.after` to check for ready results and update
+Views on the UI thread.
 
 For example, this implements `jni.callLong("Or", a, b)`. Use JNI string
 functions for string access, and preserve Unicode when choosing their
