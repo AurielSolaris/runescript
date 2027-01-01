@@ -180,7 +180,16 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 	case *ir.Load:
 		return g.vname(e.Var), precCall
 	case *ir.StaticGet:
-		return fmt.Sprintf("%s(%s, %d)", g.use("staticGet"), g.funcName(e.Init), g.site(e.Site)), precCall
+		helper := "staticGet"
+		waits := g.async != nil && g.async.functions[e.Init]
+		if waits {
+			helper = "staticGetAsync"
+		}
+		call := fmt.Sprintf("%s(%s, %d)", g.use(helper), g.funcName(e.Init), g.site(e.Site))
+		if waits {
+			return "(await " + call + ").value", precCall
+		}
+		return call, precCall
 	case *ir.BoundMethod:
 		return g.funcName(e.Func) + ".bind(null, " + g.expr(e.Receiver, precAssign) + ")", precCall
 	case *ir.FuncRef:
@@ -275,10 +284,13 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 	case *ir.Not:
 		return "!" + g.expr(e.X, precUnary), precUnary
 	case *ir.CallFunc:
-		return g.funcName(e.Func) + g.args(e.Args, e.Site), precCall
+		return g.awaitResult(g.funcName(e.Func)+g.args(e.Args, e.Site), g.async != nil && g.async.functions[e.Func]), precCall
 	case *ir.CallValue:
-		return g.expr(e.Callee, precCall) + g.args(e.Args, e.Site), precCall
+		return g.awaitResult(g.expr(e.Callee, precCall)+g.args(e.Args, e.Site), g.async != nil && g.async.valueSuspends(e.Callee)), precCall
 	case *ir.CallNative:
+		if e.Func.Package == "async" {
+			return g.asyncCall(e), precCall
+		}
 		if pkg := stdlib.Lookup(e.Func.Package); pkg != nil && pkg.NoJavaScript {
 			g.diags = append(g.diags, diagnostics.New(diagnostics.TargetNoJavaScript, e.Site,
 				"std:%s is unavailable on JavaScript and web targets", pkg.Path).WithHelp("run this program with runescript run"))
@@ -327,6 +339,7 @@ func (g *gen) exprPrec(e ir.Expr) (string, int) {
 		site := g.site(e.Site)
 		for _, a := range e.Args {
 			if a.Type().Kind == types.Func {
+				g.checkSyncCallback(a, e.Site)
 				// A RuneScript function value takes a trailing call site;
 				// the library calls it with the character only.
 				parts = append(parts, fmt.Sprintf("%s((%s), %d)", g.use("nativeCallback"), g.expr(a, precAssign), site))
@@ -441,7 +454,7 @@ func (g *gen) lambda(f *ir.Func) string {
 	g.indent--
 	body := g.b.String()
 	g.b, g.pending = saved, pending
-	return fmt.Sprintf("(%s) => {\n%s%s}", ps, body, strings.Repeat("  ", g.indent))
+	return fmt.Sprintf("%s(%s) => {\n%s%s}", g.asyncPrefix(f), ps, body, strings.Repeat("  ", g.indent))
 }
 
 func isWide(e ir.Expr) bool {
@@ -454,6 +467,9 @@ func isWide(e ir.Expr) bool {
 func (g *gen) arrayCall(e *ir.ArrayCall) string {
 	args := []string{g.expr(e.X, precAssign)}
 	for _, a := range e.Args {
+		if e.Method == "sort" {
+			g.checkSyncCallback(a, e.Site)
+		}
 		args = append(args, g.expr(a, precAssign))
 	}
 	elem := e.X.Type().Elem

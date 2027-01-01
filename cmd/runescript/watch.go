@@ -97,7 +97,7 @@ func dev(args []string, stdout, stderr io.Writer) int {
 		// An inline source map lets the browser's developer tools show
 		// the RuneScript source. The module is served from the entry
 		// file's folder, so the map names sources relative to it.
-		opts := jsgen.Options{Development: *hmr || *devtools, Version: Version, SourceMap: true, File: strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".js",
+		opts := jsgen.Options{BrowserOnly: true, Development: *hmr || *devtools, Version: Version, SourceMap: true, File: strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".js",
 			SourcePath: mapSourcePath(in.Dir, filepath.Dir(path))}
 		var out jsgen.Output
 		out, b.Errors, b.Err = jsbuild.BuildMapInput(in, opts)

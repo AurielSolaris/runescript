@@ -60,7 +60,9 @@ type Options struct {
 	ImportPath func(specifier string) string
 	// BrowserEntry starts the program in the browser and omits the Node launcher.
 	BrowserEntry bool
-	ExtractCSS   bool
+	// BrowserOnly also requires a browser-compatible module when the caller starts it.
+	BrowserOnly bool
+	ExtractCSS  bool
 }
 
 // Output is a generated module and, if asked for, its source map.
@@ -99,9 +101,17 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 		return Output{}, []*diagnostics.Diagnostic{d}, nil
 	}
 	live := reachable(p.Entry)
+	async, d := asyncTarget(live, opts)
+	if d != nil {
+		return Output{}, []*diagnostics.Diagnostic{d}, nil
+	}
 	g := &gen{development: opts.Development, indent: 1, liveFuncs: live.funcs, sites: map[diagnostics.Pos]int{}, files: map[*diagnostics.Source]int{},
 		helpers: map[string]bool{}, tables: map[string]bool{}, stdPkgs: map[string]bool{}, stdMethods: map[string]bool{},
 		formatters: map[*types.Type]string{}, classes: map[*types.Type]string{}, vnames: map[*ir.Var]string{}}
+	g.async = async
+	if async != nil {
+		g.use("runAsync")
+	}
 	g.externObjectTypes(p)
 	pkgs := map[string]bool{}
 	for _, f := range p.Funcs {
@@ -164,6 +174,8 @@ func GenerateMap(p *ir.Program, opts Options) (out Output, diags []*diagnostics.
 }
 
 type gen struct {
+	async       *asyncPlan
+	boxReturn   bool
 	routeRefs   map[string]bool // enclosing bindings needed by the current lazy route
 	hydrate     *hydration
 	development bool

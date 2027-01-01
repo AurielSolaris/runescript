@@ -90,7 +90,11 @@ in the original import order. The emitted JavaScript keeps a side-effect
 import without binding the module's unused functions.
 
 Generated modules target ES2015 with `BigInt`, `??`, and ES modules.
-They exchange numbers, booleans, strings, errors, and typed RuneScript object
+Modules that call [`std:async`](56-std-async.md) use `async` and `await` and
+run on Node.js 24.2 or newer. Their exported `run()` returns a Promise for
+the exit code.
+
+Modules exchange numbers, booleans, strings, errors, and typed RuneScript object
 views through [extern functions](#calling-javascript-extern-functions). The standard
 packages `std:io`, `std:process`, `std:fs`, and `std:path`
 ([chapter 20](20-files-and-input.md)) work on both targets; in JavaScript

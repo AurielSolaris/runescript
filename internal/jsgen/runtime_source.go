@@ -3,6 +3,7 @@ package jsgen
 import (
 	_ "embed"
 	"encoding/json"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -27,11 +28,13 @@ var collectionsJS string
 
 var runtimeJS = strings.NewReplacer("  /*@URL_MODULE@*/", url.Runtime+html.Runtime, "  /*@BROWSER@*/", platformJS+compositionJS+collectionsJS).Replace(runtimeBase)
 
-// Runtime returns the runtime with every section and table present. It is
-// used to test the runtime directly.
+// Runtime returns the browser-compatible runtime with all of its tables.
+// It is used to test the runtime directly.
 func Runtime() string {
+	keep := maps.Clone(sectionNames)
+	delete(keep, "async")
 	return fillRuntime(map[string]bool{"upper": true, "lower": true, "title": true, "fold": true},
-		sections(runtimeJS, sectionNames)) + "\nconst $rt = createRuntime();\n"
+		sections(runtimeJS, keep)) + "\nconst $rt = createRuntime();\n"
 }
 
 // sections removes the optional runtime sections not in keep, and the
@@ -65,7 +68,8 @@ func sections(src string, keep map[string]bool) string {
 
 var sectionNames = map[string]bool{"extern": true, "dom": true, "string": true, "math": true,
 	"host": true, "io": true, "process": true, "fs": true, "path": true, "json": true,
-	"time": true, "csv": true, "matrix": true, "simd": true, "html": true, "url": true, "semver": true}
+	"time": true, "csv": true, "matrix": true, "simd": true, "html": true, "url": true, "semver": true,
+	"async": true}
 
 // hostPackages are the std packages that use the program's environment,
 // in the runtime's host section.

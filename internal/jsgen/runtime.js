@@ -4335,7 +4335,7 @@ function createRuntime() {
   //       temporary directory
   // Running the module with Node.js passes Node's own (see the end of
   // the module).
-  function run(program, options = {}) {
+  function beginRun(program, options) {
     staticFields.clear();
     callState.files = program.files;
     callState.sites = program.sites;
@@ -4357,11 +4357,7 @@ function createRuntime() {
     });
     callState.depth = 0;
     faultState.fatal = false;
-    try {
-      return requireValue(program.main(program.entrySite), program.entrySite);
-    } catch (e) {
-      throw e instanceof RSError ? report(e) : e;
-    } finally {
+    return () => {
       callState.depth = 0;
       faultState.fatal = false;
       for (const reader of host.fileReaders) {
@@ -4371,8 +4367,126 @@ function createRuntime() {
       host.fileReaders.clear();
       if (stdout.flush) stdout.flush();
       if (stderr.flush) stderr.flush();
+    };
+  }
+
+  function run(program, options = {}) {
+    const finish = beginRun(program, options);
+    try {
+      return requireValue(program.main(program.entrySite), program.entrySite);
+    } catch (e) {
+      throw e instanceof RSError ? report(e) : e;
+    } finally {
+      finish();
     }
   }
+
+  //@section async
+  let taskSession = null;
+
+  function scheduleTask(ms, callback, site, name) {
+    if (ms < 0) fail(CODES.nativeFailed, site, name + ": delay must be nonnegative", "RangeError");
+    const task = { when: performance.now() + ms, order: taskSession.order++, callback, site, state: "pending", error: null };
+    taskSession.pending.push(task);
+    taskSession.sorted = false;
+    return task;
+  }
+
+  async function runNextTask() {
+    const { pending, failures, delay } = taskSession;
+    if (!taskSession.sorted) {
+      pending.sort((a, b) => b.when - a.when || b.order - a.order);
+      taskSession.sorted = true;
+    }
+    const task = pending.pop();
+    for (let remaining; (remaining = task.when - performance.now()) > 0;) {
+      await delay(Math.min(INT_MAX, Math.ceil(remaining)));
+    }
+    task.state = "running";
+    try {
+      await task.callback(task.site);
+    } catch (error) {
+      if (!(error instanceof RSError)) throw error;
+      task.error = error;
+      failures.add(task);
+    } finally {
+      task.state = "done";
+      task.callback = null;
+    }
+  }
+
+  async function awaitTask(task, site, name) {
+    if (task.state === "running") fail(CODES.nativeFailed, site, name + ": task is already running", "ArgumentError");
+    while (task.state === "pending") await runNextTask();
+    if (task.error !== null) {
+      taskSession.failures.delete(task);
+      throw task.error;
+    }
+  }
+
+  // Wrap synchronous results too, so a RuneScript field named "then" is
+  // never treated as a Promise continuation.
+  async function awaitResult(result) {
+    if (result instanceof Promise) return (await result) ?? { value: undefined };
+    return { value: result };
+  }
+
+  async function runAsync(program, options) {
+    if (typeof process === "undefined" || typeof process.getBuiltinModule !== "function" ||
+        !process.release || process.release.name !== "node") {
+      throw new Error("programs that use std:async require Node.js");
+    }
+    if (taskSession !== null) throw new Error("an async RuneScript run is already active");
+    const finish = beginRun(program, options);
+    taskSession = {
+      pending: [], failures: new Set(), sorted: true, order: 0,
+      delay: process.getBuiltinModule("node:timers/promises").setTimeout,
+    };
+    try {
+      const result = await awaitResult(program.main(program.entrySite));
+      const code = requireValue(result.value, program.entrySite);
+      while (taskSession.pending.length > 0) await runNextTask();
+      for (const task of taskSession.failures) throw task.error;
+      return code;
+    } catch (e) {
+      throw e instanceof RSError ? report(e) : e;
+    } finally {
+      taskSession = null;
+      finish();
+    }
+  }
+
+  async function aupdAsync(a, i, f, site) {
+    const result = await f(a[checkIndex(a, i, site)]);
+    a[checkIndex(a, i, site)] = result.value;
+  }
+
+  async function fupdAsync(o, k, f) {
+    o[k] = (await f(o[k])).value;
+  }
+
+  async function staticGetAsync(init, site) {
+    const entry = staticFields.get(init);
+    if (entry) {
+      if (entry.initializing) fail(CODES.nativeFailed, site, "cyclic static field initialization");
+      return entry;
+    }
+    staticFields.set(init, { initializing: true });
+    try {
+      const result = await awaitResult(init(site));
+      staticFields.set(init, result);
+      return result;
+    } catch (error) {
+      staticFields.delete(init);
+      throw error;
+    }
+  }
+
+  async function staticSetAsync(init, site, value) {
+    await staticGetAsync(init, site);
+    staticFields.set(init, await awaitResult(value()));
+  }
+  //@end
 
   return {
     addI,
@@ -4408,6 +4522,16 @@ function createRuntime() {
     showNullable,
     RSError,
     run,
+    //@section async
+    runAsync,
+    scheduleTask,
+    awaitTask,
+    awaitResult,
+    aupdAsync,
+    fupdAsync,
+    staticGetAsync,
+    staticSetAsync,
+    //@end
     aget,
     aset,
     aupd,
