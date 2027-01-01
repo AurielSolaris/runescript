@@ -260,6 +260,10 @@ storage. It also reads packaged assets and localized string resources.
 [`rune:archive`](docs/guide/58-rune-archive.md) provides ZIP, USTAR and gzip
 in the Go VM and on ART.
 
+On Android, `rune:room` provides app-private SQLite and explicit
+transactions. `rune:jni` packages NDK-built C and C++ sources behind typed
+DEX calls. [Android SQLite and JNI guide](docs/guide/59-android-room-jni.md)
+
 With the Android SDK and debug keystore set up, build the native counter example.
 
 ```sh

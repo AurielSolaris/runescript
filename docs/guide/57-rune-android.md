@@ -68,7 +68,9 @@ A function returning `android.View` can end in the same
 take child views and text controls take text. The corresponding procedural
 constructors are `column`, `row`, `box`, `text`, `textField`, and
 `button`. Use `<Scroll>` or `android.scroll(view)` for a native vertical
-`ScrollView` with one child.
+`ScrollView` with one child. In a `Column`, wrap a child with
+`android.fillHeight(view)` to use the remaining vertical space. This
+lets a scrollable transcript share a column with a fixed composer.
 
 ## Keyed view composition
 
@@ -128,6 +130,8 @@ selectors and properties.
 | `resourceString(name, fallback)` | Look up a string packaged with `--android-res` by resource name, using Android's current configuration. Return the fallback for a missing ID. |
 | `assetText(path)` | Read an asset packaged with `--android-assets` as UTF-8 text, with a 1 MiB limit. Missing, oversized, or unreadable assets raise `ArgumentError`. |
 | `sdkVersion()` | Read the connected device's Android API level. |
+| `after(milliseconds, callback)` | Schedule a `void()` callback on the Activity's UI thread and return an `android.Task`. Delay must be between 0 and 2,147,483,647 ms. |
+| `cancelTask(task)` | Remove a queued callback before it begins. Activity destruction clears its remaining callbacks. |
 | `log(text)`, `finish()` | Log to the Android `RuneScript` tag or finish the Activity. |
 
 The generated Activity uses a title-bar-free theme. On Android 15 and newer,
@@ -142,7 +146,7 @@ synchronous, so use them for small values.
 
 This milestone covers Activity applications and basic native events.
 Services, receivers, providers, permissions, deep links, automatic reactive
-template blocks, JNI and AAB have separate scope in the
+template blocks, broader JNI bindings and AAB have separate scope in the
 [Android target roadmap](../design/android-dex.md).
 
 ## Test on an emulator

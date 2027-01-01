@@ -5,9 +5,12 @@ import "github.com/AurielSolaris/runescript/internal/types"
 // AndroidView is the checked handle for an Activity-owned native View.
 var AndroidView = types.NewOpaque("android.View")
 
+// AndroidTask identifies a queued Activity callback.
+var AndroidTask = types.NewOpaque("android.Task")
+
 func init() {
 	p := &Package{Path: "rune:android", Qualifier: "android", NativeOnly: true, NoJavaScript: true,
-		Types: map[string]*types.Type{"View": AndroidView}}
+		Types: map[string]*types.Type{"View": AndroidView, "Task": AndroidTask}}
 	view, text, integer, boolean, void := AndroidView, types.StringT, types.Int, types.BoolT, types.VoidT
 	callback := types.NewFunc(nil, void)
 	factory := types.NewFunc(nil, view)
@@ -16,7 +19,7 @@ func init() {
 	keyedFactory := types.NewFunc([]*types.Type{text}, view)
 	p.add(
 		fn("column", view, nil, views), fn("row", view, nil, views), fn("box", view, nil, views),
-		fn("scroll", view, nil, view), fn("keyedColumn", view, nil, keys, keyedFactory),
+		fn("scroll", view, nil, view), fn("fillHeight", view, nil, view), fn("keyedColumn", view, nil, keys, keyedFactory),
 		fn("updateKeyedColumn", void, nil, view, keys, keyedFactory),
 		fn("assetText", text, nil, text), fn("resourceString", text, nil, text, text), fn("sdkVersion", integer, nil),
 		fn("text", view, nil, text), fn("button", view, nil, text, callback), fn("textField", view, nil, text),
@@ -27,6 +30,7 @@ func init() {
 		fn("render", void, nil, view), fn("route", void, nil, text, factory),
 		fn("navigate", void, nil, text), fn("back", boolean, nil), fn("currentRoute", text, nil),
 		fn("get", text, nil, text, text), fn("put", void, nil, text, text), fn("remove", void, nil, text),
+		fn("after", AndroidTask, nil, integer, callback), fn("cancelTask", void, nil, AndroidTask),
 		fn("log", void, nil, text), fn("finish", void, nil),
 		fn("onResume", void, nil, callback), fn("onPause", void, nil, callback), fn("onDestroy", void, nil, callback),
 	)

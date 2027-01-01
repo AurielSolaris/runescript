@@ -325,7 +325,11 @@ func (d *dexFile) write() ([]byte, error) {
 
 	var definitions []*method
 	for _, c := range d.classes {
-		definitions = append(definitions, c.methods...)
+		for _, m := range c.methods {
+			if m.flags&nativeAccess == 0 {
+				definitions = append(definitions, m)
+			}
+		}
 	}
 	debugOffsets := map[*method]uint32{}
 	var debugCount int

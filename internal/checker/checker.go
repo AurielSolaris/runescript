@@ -361,7 +361,7 @@ func (c *checker) useDecls(f *loader.File) {
 					WithHelp("available: std:" + strings.Join(paths, ", std:"))
 				continue
 			}
-			if pkg.Path == "rune:android" {
+			if pkg.Path == "rune:android" || pkg.Path == "rune:room" || pkg.Path == "rune:jni" {
 				c.info.AndroidUses = append(c.info.AndroidUses, u.Decl)
 			} else if pkg.NativeOnly && pkg.Path != "rune:archive" {
 				c.info.NativeUses = append(c.info.NativeUses, u.Decl)

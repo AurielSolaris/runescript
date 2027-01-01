@@ -116,6 +116,12 @@ func (c *compiler) native(n *ir.CallNative) register {
 	if n.Func.Package == "rune:android" {
 		return c.androidCall(n)
 	}
+	if n.Func.Package == "rune:jni" {
+		return c.jniCall(n)
+	}
+	if n.Func.Package == "rune:room" {
+		return c.roomCall(n)
+	}
 	if n.Func.Package == "rune:archive" {
 		return c.archiveCall(n)
 	}
@@ -160,6 +166,12 @@ func (c *compiler) native(n *ir.CallNative) register {
 		return c.boxInt(i)
 	case "compare":
 		return c.boxInt(c.compareBytes(c.utf8(a), c.utf8(args[1])))
+	case "trimSpace":
+		// Use the same Unicode White_Space set as Go's strings.TrimSpace.
+		const space = `[\u0009-\u000d\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]`
+		pattern := c.string(`\A` + space + `+|(?<!` + space + `)` + space + `+\z`)
+		return c.call(invokeVirtual, stringDesc, "replaceAll", stringDesc, []string{stringDesc, stringDesc},
+			ref(a), ref(pattern), ref(c.string("")))
 	case "slice":
 		return c.stringSlice(a, args[1], args[2])
 	case "bytes":

@@ -37,6 +37,9 @@ type program struct {
 	floatFormats   map[*methodRef]bool
 	android        *androidProgram
 	archiveMethods map[string]*methodRef
+	roomMethods    map[string]*methodRef
+	jniBridge      *class
+	jniMethods     map[string]*methodRef
 }
 type callable struct {
 	function *ir.Func
@@ -55,16 +58,21 @@ func Emit(p *ir.Program) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return images[0], nil
+	return images.DEX[0], nil
 }
 
-func EmitAPK(p *ir.Program, poolLimit int) ([][]byte, error) {
+type APKImage struct {
+	DEX        [][]byte
+	JNISymbols []string
+}
+
+func EmitAPK(p *ir.Program, poolLimit int) (APKImage, error) {
 	return emit(p, true, poolLimit)
 }
 
-func emit(p *ir.Program, apk bool, poolLimit int) (data [][]byte, err error) {
+func emit(p *ir.Program, apk bool, poolLimit int) (data APKImage, err error) {
 	if err = ir.Verify(p); err != nil {
-		return nil, err
+		return APKImage{}, err
 	}
 	defer func() {
 		if r := recover(); r != nil {
@@ -98,13 +106,14 @@ func emit(p *ir.Program, apk bool, poolLimit int) (data [][]byte, err error) {
 	b.entry(p.Entry, p.EntrySite)
 	if apk {
 		b.androidLauncher()
-		return b.d.writeAPK(b.class, poolLimit)
+		images, err := b.d.writeAPK(b.class, poolLimit)
+		return APKImage{DEX: images, JNISymbols: b.jniSymbols()}, err
 	}
 	image, err := b.d.write()
 	if err != nil {
-		return nil, err
+		return APKImage{}, err
 	}
-	return [][]byte{image}, nil
+	return APKImage{DEX: [][]byte{image}}, nil
 }
 func desc(t *types.Type) string {
 	switch t.Kind {
@@ -127,8 +136,14 @@ func desc(t *types.Type) string {
 	case types.Error:
 		return errorDesc(t)
 	case types.Opaque:
+		if t == stdlib.RoomDatabase {
+			return databaseDesc
+		}
 		if t == stdlib.AndroidView {
 			return viewDesc
+		}
+		if t == stdlib.AndroidTask {
+			return runnableDesc
 		}
 		if t == stdlib.ArchiveEntry {
 			return objectArray

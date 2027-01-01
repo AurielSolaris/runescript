@@ -348,7 +348,11 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
   and verify native input and the result screen after the window-inset fix.
 - [ ] Document physical arm64 and representative OEM configurations and
   verify them with the full compatibility checks.
-- [ ] Evaluate AAB publishing and JNI integration when an app needs them.
+- [x] Use the NekoChat pilot to validate Android SQLite through `rune:room`,
+  an NDK-built scripted reply through `rune:jni`, and Activity-scoped
+  callback cancellation on both emulator profiles.
+- [ ] Add the native inference interface and test it on physical arm64.
+- [ ] Evaluate AAB publishing when an app needs it.
 
 [Android DEX guide and emulator setup](guide/56-android-dex.md#prepare-a-test-emulator) · [Architecture and milestones](design/android-dex.md).
 

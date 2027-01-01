@@ -178,6 +178,8 @@ private int text() {
     if (string.len(s) != 7 || string.runeCount(s) != 3 || string.index(s, "🙂") != 3) { return 141; }
     if (string.slice(s, 1, 3) != "é" || string.compare("𐀀", "") <= 0) { return 142; }
     if ((char)"🙂" != '🙂' || (string)'🙂' != "🙂") { return 143; }
+    if (string.trimSpace("\u{0085}\u{00a0}a  b\u{3000}") != "a  b") { return 145; }
+    if (string.trimSpace("\u{2003}\u{202f}") != "" || string.trimSpace("\u{001c}x") != "\u{001c}x") { return 146; }
     if (string.len("a\u{0}b") != 3 || string.index("a\u{0}b", "b") != 2) { return 144; }
     trace(s, nullable(int.null), 42);
     trace((float64)"1e21", (float64)"1e-6", (float64)"1e-7", (float32)"1.2", (float64)"5e-324");

@@ -64,7 +64,8 @@ const usage = `usage:
                              --app-label, --android-sdk, --android-build-tools,
                              --android-keystore, --android-res, --android-assets,
                              --android-dex-limit, --android-release, --android-key-alias,
-                             --app-version-code, --app-version-name
+                             --app-version-code, --app-version-name,
+                             --android-jni-source, --android-jni-abis, --android-ndk
   runescript build [flags] --target board [--board <id>] [--emit asm|obj|elf] [-o <out>] <file>
                              cross-compile a board program (default artifact: ELF)
   runescript boards          list supported board targets
@@ -357,6 +358,12 @@ func build(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&android.VersionName, "app-version-name", "1", "Android app version name")
 	fs.StringVar(&android.Resources, "android-res", "", "Android resource directory")
 	fs.StringVar(&android.Assets, "android-assets", "", "Android raw assets directory")
+	fs.StringVar(&android.NDK, "android-ndk", "", "Android NDK root")
+	fs.StringVar(&android.JNIABIs, "android-jni-abis", "", "comma-separated JNI ABIs (default arm64-v8a,x86_64)")
+	fs.Func("android-jni-source", "C or C++ source for the APK JNI library; repeat for multiple files", func(path string) error {
+		android.JNISources = append(android.JNISources, path)
+		return nil
+	})
 	var assets []string
 	fs.Func("asset", "", func(path string) error {
 		assets = append(assets, path)
@@ -566,9 +573,10 @@ func build(args []string, stdout, stderr io.Writer) int {
 		}, stderr)
 	}
 	if *target == "apk" {
-		emit := func(p *ir.Program) ([][]byte, error) { return dexgen.EmitAPK(p, *androidDEXLimit) }
-		return buildMachine(in, "APK", emit, func(dex [][]byte) error {
-			return androidbuild.Build(dex, *out, android)
+		emit := func(p *ir.Program) (dexgen.APKImage, error) { return dexgen.EmitAPK(p, *androidDEXLimit) }
+		return buildMachine(in, "APK", emit, func(image dexgen.APKImage) error {
+			android.JNISymbols = image.JNISymbols
+			return androidbuild.Build(image.DEX, *out, android)
 		}, stderr)
 	}
 	if boardTarget {

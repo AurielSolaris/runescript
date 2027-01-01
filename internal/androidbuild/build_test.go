@@ -35,7 +35,7 @@ func TestAddDEXPreservesResourceEntries(t *testing.T) {
 		}
 
 		output := filepath.Join(dir, "unsigned.apk")
-		err = addDEX(source, output, [][]byte{[]byte("native DEX"), []byte("secondary DEX")})
+		err = addCode(source, output, [][]byte{[]byte("native DEX"), []byte("secondary DEX")}, nil)
 		if duplicate {
 			if err == nil {
 				t.Fatal("accepted duplicate classes.dex")

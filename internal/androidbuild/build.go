@@ -22,6 +22,8 @@ type Options struct {
 	Release                                                    bool
 	KeyAlias, VersionName                                      string
 	VersionCode                                                uint
+	NDK, JNIABIs                                               string
+	JNISources, JNISymbols                                     []string
 }
 
 var appID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
@@ -90,6 +92,14 @@ func Build(dex [][]byte, output string, opts Options) error {
 		return nil
 	}
 
+	libraries, err := compileJNI(work, opts)
+	if err != nil {
+		return err
+	}
+	nativeAttributes := ""
+	if len(libraries) != 0 {
+		nativeAttributes = ` android:extractNativeLibs="false"`
+	}
 	var label, version strings.Builder
 	if err := xml.EscapeText(&label, []byte(opts.Label)); err != nil {
 		return err
@@ -99,10 +109,10 @@ func Build(dex [][]byte, output string, opts Options) error {
 	}
 	manifest := fmt.Sprintf(`<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="%d" android:versionName="%s">
 <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36"/>
-<application android:label="%s" android:debuggable="%t" android:allowBackup="false">
+<application android:label="%s" android:debuggable="%t" android:allowBackup="false"%s>
 <activity android:name="%s" android:exported="true" android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:windowSoftInputMode="adjustResize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-</activity></application></manifest>`, opts.AppID, opts.VersionCode, version.String(), label.String(), !opts.Release, Launcher)
+</activity></application></manifest>`, opts.AppID, opts.VersionCode, version.String(), label.String(), !opts.Release, nativeAttributes, Launcher)
 	manifestPath := filepath.Join(work, "AndroidManifest.xml")
 	if err := os.WriteFile(manifestPath, []byte(manifest), 0o600); err != nil {
 		return err
@@ -123,7 +133,7 @@ func Build(dex [][]byte, output string, opts Options) error {
 		return err
 	}
 	unsigned, aligned, signed := filepath.Join(work, "unsigned.apk"), filepath.Join(work, "aligned.apk"), filepath.Join(work, "signed.apk")
-	if err := addDEX(resourceAPK, unsigned, dex); err != nil {
+	if err := addCode(resourceAPK, unsigned, dex, libraries); err != nil {
 		return err
 	}
 	if err := cmd("zipalign", "-P", "16", "-f", "4", unsigned, aligned); err != nil {
@@ -145,7 +155,7 @@ func Build(dex [][]byte, output string, opts Options) error {
 	}
 	return os.Rename(signed, output)
 }
-func addDEX(resources, output string, dex [][]byte) (err error) {
+func addCode(resources, output string, dex [][]byte, libraries []nativeLibrary) (err error) {
 	if len(dex) == 0 {
 		return fmt.Errorf("APK requires at least one DEX image")
 	}
@@ -171,6 +181,11 @@ func addDEX(resources, output string, dex [][]byte) (err error) {
 			name = fmt.Sprintf("classes%d.dex", i+1)
 		}
 		if err := out.Add(name, zip.Deflate, image); err != nil {
+			return err
+		}
+	}
+	for _, library := range libraries {
+		if err := out.Add(library.archivePath, zip.Store, library.data); err != nil {
 			return err
 		}
 	}

@@ -19,7 +19,7 @@ these core features.
 | Objects | Struct copies and equality, class identity, constructors, inheritance, interface dispatch, properties and lazy static fields. |
 | Calls | Cross-module direct calls, noncapturing functions and bound methods. Generated calls currently accept up to eight argument words. |
 | Collections | Growable arrays, checked indexing, slicing, stable sort and sets. |
-| Text | Interpolation, trace, UTF-8 byte operations and selected `std:string` functions including `len`, `index`, `lastIndex`, `runeCount`, `slice`, `compare` and `bytes`. |
+| Text | Interpolation, trace, UTF-8 byte operations and selected `std:string` functions including `len`, `index`, `lastIndex`, `runeCount`, `slice`, `compare`, `trimSpace` and `bytes`. |
 
 Unsupported standard library calls, browser features, and native inline
 code produce target diagnostics. A standalone build emits one DEX file and

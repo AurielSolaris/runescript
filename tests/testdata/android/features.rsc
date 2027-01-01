@@ -1,6 +1,7 @@
 package main;
 
 use "rune:android";
+use "rune:room";
 
 private class Rows {
     public static int made = 0;
@@ -11,6 +12,46 @@ private class Rows {
         android.View view = android.textField(key);
         if (key == "a") { Rows.first = view; }
         return view;
+    }
+}
+
+private class Store {
+    public static room.Database db;
+
+    public static void create() {
+        room.execute(Store.db, "CREATE TABLE items(id INTEGER PRIMARY KEY, body TEXT, note TEXT)", []);
+        room.setVersion(Store.db, 1);
+    }
+
+    public static void abort() {
+        room.execute(Store.db, "INSERT INTO items(body) VALUES (?)", ["discard"]);
+        throw new ArgumentError("rollback", 4);
+    }
+}
+
+private void verifyDatabase() {
+    Store.db = room.open("features.db");
+    try {
+        room.transaction(Store.db, Store.create);
+        room.execute(Store.db, "INSERT INTO items(body, note) VALUES (?, ?)", ["élan's message", string.null]);
+        try {
+            room.transaction(Store.db, Store.abort);
+            throw new Error("rollback callback returned");
+        } catch (ArgumentError e) {
+            if (e.message != "rollback") { throw e; }
+        }
+        Array<Array<string>> rows = room.query(Store.db, "SELECT body, note FROM items WHERE body <> ? ORDER BY id", ["ignore"]);
+        if (room.version(Store.db) != 1 || rows.length != 1 || rows[0][0] != "élan's message" || !rows[0][1].isNull) {
+            throw new Error("database binding, null, or rollback");
+        }
+        try {
+            android.log((string)room.query(Store.db, "SELECT body FROM no_table", []).length);
+            throw new Error("invalid SQL was accepted");
+        } catch (Error e) {
+            if (e.errorID != 4) { throw e; }
+        }
+    } finally {
+        room.close(Store.db);
     }
 }
 
@@ -27,6 +68,7 @@ private android.View screen(android.View rows) {
 }
 
 protected int main() {
+    verifyDatabase();
     if (android.sdkVersion() < 23) { throw new Error("SDK binding"); }
     if (android.resourceString("feature_title", "") != "Native RuneScript features") {
         throw new Error("linked resource");

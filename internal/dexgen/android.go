@@ -29,7 +29,7 @@ type androidProgram struct {
 	activity, screen, routes, history *fieldRef
 	show, back, click                 *methodRef
 	input, updateKeyed, assetText     *methodRef
-	content                           *fieldRef
+	content, taskHandler              *fieldRef
 	lifecycle                         map[string]*fieldRef
 	usesInput, usesLifecycle          bool
 	usesClicks, usesRoutes            bool
@@ -84,6 +84,9 @@ func (b *program) androidMethod(class *class, name, result string, flags uint32,
 func (b *program) androidLauncher() {
 	a := b.android
 	activity := b.d.addClass(launcherDesc, activityDesc)
+	if a.taskHandler != nil {
+		activity.fields = append(activity.fields, &field{a.taskHandler, 0})
+	}
 	ctor := b.androidMethod(activity, "<init>", "V", 0x10001, false)
 	ctor.call(invokeDirect, activityDesc, "<init>", "V", nil, ref(8))
 	ctor.ret("V", 0)
@@ -92,6 +95,9 @@ func (b *program) androidLauncher() {
 	create := b.androidMethod(activity, "onCreate", "V", 0x0004, true, bundleDesc)
 	create.call(invokeSuper, activityDesc, "onCreate", "V", []string{bundleDesc}, ref(8), ref(9))
 	create.staticSet(a.activity, 8)
+	if a.taskHandler != nil {
+		create.androidCreateTaskHandler()
+	}
 	if a.content != nil || a.usesRoutes {
 		create.androidContent()
 	}
@@ -142,6 +148,10 @@ func (b *program) androidLauncher() {
 		destroy.staticSet(a.content, destroy.const32(0))
 	}
 	destroy.mark(other)
+	if a.taskHandler != nil {
+		destroy.call(invokeVirtual, handlerDesc, "removeCallbacksAndMessages", "V", []string{objectDesc},
+			ref(destroy.activityHandler(8)), ref(destroy.const32(0)))
+	}
 	destroy.ret("V", 0)
 	destroy.finish()
 
@@ -172,7 +182,7 @@ func (b *program) androidLauncher() {
 		back.finish()
 		b.androidRouting()
 	}
-	if a.usesClicks || a.usesLifecycle {
+	if a.usesClicks || a.usesLifecycle || a.taskHandler != nil {
 		b.androidVoidDispatch()
 	}
 	if a.usesClicks {
@@ -180,6 +190,9 @@ func (b *program) androidLauncher() {
 	}
 	if a.usesInput {
 		b.androidInput()
+	}
+	if a.taskHandler != nil {
+		b.androidRunnable()
 	}
 }
 
@@ -385,6 +398,15 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		c.nonnull(args[0])
 		c.call(invokeVirtual, groupDesc, "addView", "V", []string{viewDesc}, ref(view), at(0))
 		return view
+	case "fillHeight":
+		c.nonnull(args[0])
+		const layoutParams = "Landroid/widget/LinearLayout$LayoutParams;"
+		params := c.new(layoutParams)
+		c.call(invokeDirect, layoutParams, "<init>", "V", []string{"I", "I", "F"},
+			ref(params), word(c.const32(-1)), word(c.const32(0)), word(c.const32(0x3f800000)))
+		c.call(invokeVirtual, viewDesc, "setLayoutParams", "V", []string{"Landroid/view/ViewGroup$LayoutParams;"},
+			at(0), ref(params))
+		return args[0]
 	case "keyedColumn":
 		view := c.androidWidget(linearDesc)
 		c.call(invokeVirtual, linearDesc, "setOrientation", "V", []string{"I"}, ref(view), word(c.const32(1)))
@@ -447,6 +469,12 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		return c.call(invokeInterface, preferencesDesc, "getString", stringDesc, []string{stringDesc, stringDesc}, ref(c.androidPrefs()), at(0), at(1))
 	case "put", "remove":
 		c.androidEdit(name, args)
+	case "after":
+		return c.androidAfter(args[0], args[1])
+	case "cancelTask":
+		c.nonnull(args[0])
+		c.call(invokeVirtual, handlerDesc, "removeCallbacks", "V", []string{runnableDesc},
+			ref(c.androidTaskHandler()), at(0))
 	case "log":
 		c.call(invokeStatic, "Landroid/util/Log;", "i", "I", []string{stringDesc, stringDesc}, ref(c.string("RuneScript")), at(0))
 	case "finish":

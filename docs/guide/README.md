@@ -65,6 +65,7 @@ The following chapters use their planned chapter numbers.
 56. [Android DEX compilation](56-android-dex.md) covers the direct target and ART tests.
 57. [Native Android apps with `rune:android`](57-rune-android.md) covers APK builds, views, CSS, events, routing and storage.
 58. [ZIP, TAR and gzip with `rune:archive`](58-rune-archive.md) covers bounded archive operations in the VM and under ART.
+59. [Android databases and native libraries](59-android-room-jni.md) covers `rune:room` and `rune:jni`.
 
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 

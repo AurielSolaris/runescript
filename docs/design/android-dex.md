@@ -386,10 +386,23 @@ The APK runtime uses RuneScript-generated code and public device platform
 APIs. Multidex, keyed views and release signing add no redistributed
 dependencies. AAPT2, zipalign and apksigner remain installed SDK tools.
 Physical arm64 and OEM validation, services, receivers, providers,
-permission APIs, automatic reactive template blocks, JNI and AAB remain
-follow-on scope.
+permission APIs, automatic reactive template blocks, expanded JNI and AAB
+remain follow-on scope.
 
 ### NekoChat as an integration application
+
+Develop the port and the general Android bindings in the same slices. Add a
+platform API when a port flow needs it, and validate the API through the
+port as well as small compiler fixtures. Keep NekoChat code, resources and
+dependencies in the app project.
+
+The initial pilot stores ordered messages through `rune:room` and uses
+`rune:jni` for a scripted C++ reply. Its composer fills the space below a
+scrolling transcript and delayed replies are cancellable Activity tasks.
+Both emulator profiles passed send, reply, cancellation and restart.
+The optional JNI build uses installed NDK Clang and packages only the
+selected ABIs. See the [SQLite and JNI guide](../guide/59-android-room-jni.md)
+for the binding and dependency boundaries.
 
 Use the sibling NekoChat checkout (`aff9ac9` at planning time) as the behavioral reference for a separate app port. Its Compose screens, `ChatViewModel`, Room database, `NativeBridge`, foreground download service and voice code exercise distinct Android target capabilities. Use a separate development application ID so the port can coexist with the installed NekoChat and test data stays isolated. Retain the scalar ART fixture as the fast, mandatory compiler gate.
 
