@@ -6,6 +6,8 @@
 
 <p align="center">A statically typed, general-purpose language inspired by ActionScript, implemented in Go.</p>
 
+<p align="center"><a href="https://ko-fi.com/aurielsolaris">Support RuneScript with a voluntary donation on Ko-fi</a></p>
+
 <p align="center"><strong>English</strong> · <a href="localization/bn/README.md" lang="bn">বাংলা</a> (Bengali) · <a href="localization/heb/README.md" lang="he">עברית</a> (Hebrew)</p>
 
 ---
@@ -261,6 +263,25 @@ With the Android SDK and debug keystore set up, build the native counter example
 runescript build --target apk --app-id org.example.runecounter \
   -o counter.apk examples/android/counter.rsc
 ```
+
+#### Android APK benchmark
+
+The native counter example was compared with a handwritten Java counter
+compiled with D8 in debug mode. Both signed debug APKs used native Android
+views and passed the same counter, click, and Back checks.
+
+| Metric | Java + D8 | RuneScript direct DEX |
+| --- | ---: | ---: |
+| API 23 median cold launch | 580 ms | 589 ms |
+| API 37 median cold launch | 1,025 ms | 1,011 ms |
+| Signed debug APK | 12.4 KiB | 16.4 KiB |
+| Uncompressed `classes.dex` | 5.7 KiB | 11.0 KiB |
+
+Cold launch is the Android activity launch time reported by `am start -W`
+after a process force-stop. On each x86-64 emulator, the order of the two APKs was
+alternated, with 10 measured launches per APK after two
+warm-up launches. The median gaps were small relative to run-to-run variation.
+Sustained ART throughput remains unmeasured.
 
 ### Experimental Linux x86 and x86-64 backends
 
