@@ -57,7 +57,7 @@ const usage = `usage:
                              --externlibc <native|gnu|musl|directory> selects the platform libc
                              --cc <compiler> selects the C compiler driver
   runescript build [flags] --target dex [-o <out.dex>] <file>
-                             emit experimental standalone DEX (limited int subset)
+                             emit experimental standalone Android DEX
   runescript build [flags] --target board [--board <id>] [--emit asm|obj|elf] [-o <out>] <file>
                              cross-compile a board program (default artifact: ELF)
   runescript boards          list supported board targets

@@ -13,7 +13,16 @@ import (
 )
 
 func TestDEXBuild(t *testing.T) {
-	src := filepath.Join("..", "..", "tests", "testdata", "dex", "branch-call.rsc")
+	t.Chdir(filepath.Join("..", ".."))
+	for _, name := range []string{"branch-call.rsc", "core.rsc", "numeric-parity.rsc"} {
+		t.Run(name, func(t *testing.T) {
+			checkDEXBuild(t, filepath.Join("tests", "testdata", "dex", name))
+		})
+	}
+}
+
+func checkDEXBuild(t *testing.T, src string) {
+	t.Helper()
 	var stderr bytes.Buffer
 	if code := cli([]string{"run", src}, io.Discard, &stderr); code != 42 {
 		t.Fatalf("reference run returned %d, want 42: %s", code, &stderr)
@@ -38,8 +47,8 @@ func TestDEXBuild(t *testing.T) {
 	if got := binary.LittleEndian.Uint32(image[32:]); int(got) != len(image) {
 		t.Fatalf("header reports %d bytes, want %d", got, len(image))
 	}
-	if got := binary.LittleEndian.Uint32(image[88:]); got != 2 {
-		t.Fatalf("header reports %d methods, want 2", got)
+	if got := binary.LittleEndian.Uint32(image[88:]); got < 2 {
+		t.Fatalf("header reports %d methods, expected an entry and other method references", got)
 	}
 	digest := sha1.Sum(image[32:])
 	if !bytes.Equal(image[12:32], digest[:]) || binary.LittleEndian.Uint32(image[8:]) != adler32.Checksum(image[12:]) {
@@ -50,10 +59,10 @@ func TestDEXBuild(t *testing.T) {
 	}
 }
 
-func TestDEXRejectsNullableValuesAndUncheckedArithmetic(t *testing.T) {
+func TestDEXRejectsUnsupportedTargetOperations(t *testing.T) {
 	for _, source := range []string{
-		"package p; protected int main() { return int.null; }",
-		"package p; private int inc(int n) { return n + 1; } protected int main() { return inc(2147483647); }",
+		"package p; use \"std:process\"; protected int main() { return process.args().length; }",
+		"package p; private int many(int a, int b, int c, int d, int e, int f, int g, int h, int i) { return i; } protected int main() { return many(1,2,3,4,5,6,7,8,9); }",
 	} {
 		src := write(t, source)
 		out := filepath.Join(t.TempDir(), "classes.dex")
@@ -66,4 +75,17 @@ func TestDEXRejectsNullableValuesAndUncheckedArithmetic(t *testing.T) {
 			t.Fatalf("failed build left an artifact or stat failed: %v", err)
 		}
 	}
+}
+
+func TestDEXFarBranch(t *testing.T) {
+	var source strings.Builder
+	source.WriteString("package main;\nprivate int select(int n) {\n  if (n != 0) {\n")
+	for range 6500 {
+		source.WriteString("    n = 7;\n")
+	}
+	source.WriteString("    return n;\n  }\n  return 42;\n}\nprotected int main() { return select(0); }\n")
+	// Parameters are read-only. Use a deliberately sizable block of local
+	// assignments so the skipped arm is beyond if-*'s short displacement.
+	program := strings.Replace(source.String(), "int n) {\n  if", "int input) {\n  int n = input;\n  if", 1)
+	checkDEXBuild(t, write(t, program))
 }

@@ -333,7 +333,13 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
 - [x] Install and launch a disposable APK containing RuneScript-generated DEX
   on both images. The fixture supplies its own Activity.
 - [ ] Produce and launch a signed APK with `build --target apk`.
-- [ ] Expand core semantics, then add Android APIs, native UI and `std:archive`.
+- [x] Expand the DEX core language subset and check VM parity on both ART images.
+  The fixtures cover typed nulls, checked numbers, strings, collections, objects,
+  function values, modules and exceptions. The emitter includes source positions.
+- [ ] Add `rune:android` components, native UI, typed events and storage.
+  Carry over `rune:dom` and `rune:ui` template syntax and compile inline
+  and linked CSS to supported native View properties.
+- [ ] Add portable `std:archive` and Android runtime adapters.
 - [ ] Add multidex and broader device coverage.
 
 [Android DEX guide and emulator setup](guide/56-android-dex.md#prepare-a-test-emulator) · [Architecture and milestones](design/android-dex.md).

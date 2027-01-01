@@ -2,8 +2,8 @@
 # Run the RuneScript smoke fixture on ART without the RuneScript APK builder.
 set -euo pipefail
 
-if [[ $# != 4 ]]; then
-    echo "usage: $0 RUNESCRIPT ANDROID_SDK BUILD_TOOLS_VERSION DEVICE_SERIAL" >&2
+if [[ $# != 4 && $# != 5 ]]; then
+    echo "usage: $0 RUNESCRIPT ANDROID_SDK BUILD_TOOLS_VERSION DEVICE_SERIAL [FIXTURE]" >&2
     exit 2
 fi
 
@@ -13,7 +13,7 @@ build_tools="$sdk/build-tools/$3"
 adb="$sdk/platform-tools/adb"
 serial=$4
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-fixture="$root/tests/testdata/dex/branch-call.rsc"
+fixture=${5:-"$root/tests/testdata/dex/branch-call.rsc"}
 work=$(mktemp -d)
 remote=
 cleanup() {
@@ -25,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 
 reference=0
-"$runescript" run "$fixture" || reference=$?
+"$runescript" run "$fixture" >"$work/reference.out" || reference=$?
 if [[ $reference != 42 ]]; then
     echo "RuneScript reference returned $reference, expected 42" >&2
     exit 1
@@ -62,6 +62,8 @@ if [[ ! $remote =~ ^/data/local/tmp/runescript-dex\.[a-zA-Z0-9]+$ ]]; then
     exit 1
 fi
 "$adb" -s "$serial" push "$work/program.jar" "$work/harness.jar" "$remote/"
-result=$("$adb" -s "$serial" shell dalvikvm -Xverify:all -cp "$remote/harness.jar:$remote/program.jar" DexSmoke "$reference")
-printf '%s\n' "$result"
-printf '%s\n' "$result" | tr -d '\r' | grep -qx "RUNESCRIPT_DEX_RESULT=$reference"
+"$adb" -s "$serial" shell dalvikvm -Xverify:all -cp "$remote/harness.jar:$remote/program.jar" DexSmoke "$reference" |
+    sed 's/\r$//' | tee "$work/art.out"
+tail -n 1 "$work/art.out" | grep -qx "RUNESCRIPT_DEX_RESULT=$reference"
+sed '$d' "$work/art.out" >"$work/art-trace.out"
+diff -u "$work/reference.out" "$work/art-trace.out"
