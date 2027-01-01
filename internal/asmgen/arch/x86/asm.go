@@ -19,6 +19,7 @@ const prelude = `global main
 extern _GLOBAL_OFFSET_TABLE_
 extern rs_init, rs_exit, rs_host, rs_pending, rs_uncaught, rs_alloc_struct
 extern rs_integer, rs_float, rs_print, rs_fail32
+extern rs_async_finish
 section .bss
 alignb 16
 stack_base: resb 8388608
@@ -50,6 +51,10 @@ main:
     call fn0
     sub esp, 12
     push eax
+%ifdef RS_ASYNC
+    call rs_async_finish
+    mov [esp], eax
+%endif
     call rs_exit
 pending:
     mov ecx, [esi+rs_pending wrt ..got]
@@ -86,6 +91,7 @@ type generator struct {
 	uiDesktop                             bool
 	matrix                                bool
 	crypto                                bool
+	async                                 bool
 	simd                                  bool
 	constructorEnd                        int
 }
@@ -109,6 +115,9 @@ func Emit(p *ir.Program, simd bool, cSymbols map[*ir.Func]string) ([]byte, error
 			return nil, g.err
 		}
 	}
+	if g.async {
+		g.code.WriteString(asyncBridge)
+	}
 	g.line("section .rodata")
 	g.code.Write(g.data.Bytes())
 	g.line("section .note.GNU-stack noalloc noexec nowrite progbits")
@@ -124,6 +133,9 @@ func Emit(p *ir.Program, simd bool, cSymbols map[*ir.Func]string) ([]byte, error
 	}
 	if g.uiDesktop {
 		header += abi.UIDesktopMarker
+	}
+	if g.async {
+		header += abi.AsyncMarker + abi.AsyncDefine
 	}
 	return append([]byte(header), g.code.Bytes()...), nil
 }

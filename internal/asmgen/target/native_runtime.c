@@ -68,7 +68,8 @@ enum { CONCAT, COMPARE, ARGS, PREFIX, IO_ERROR, OPEN, READ_INPUT,
        SIMD_SHUFFLE32, SIMD_EXP32, SIMD_EXP_APPROX32,
        SIMD_ADD64, SIMD_SUB64, SIMD_MUL64, SIMD_DIV64,
        SIMD_EQ64, SIMD_LT64, SIMD_DOT64, SIMD_SUM64, SIMD_MIN64, SIMD_MAX64,
-       SIMD_SHUFFLE64, SIMD_EXP64, SIMD_EXP_APPROX64, UI_DESKTOP_SHOW, UI_DESKTOP_FRAME, UI_DESKTOP_CLOSE };
+       SIMD_SHUFFLE64, SIMD_EXP64, SIMD_EXP_APPROX64, UI_DESKTOP_SHOW, UI_DESKTOP_FRAME, UI_DESKTOP_CLOSE,
+       ASYNC_SPAWN, ASYNC_AFTER, ASYNC_AWAIT };
 
 // Managed pointers point to allocation starts. The compiler spills live
 // managed values to its private stack before calling an allocating runtime
@@ -91,6 +92,20 @@ static uintptr_t *stack_top;
 static int process_argc;
 static char **process_argv;
 Error *rs_pending;
+
+#ifdef RS_USE_ASYNC
+typedef struct AsyncTask {
+    rune_async_event event;
+    uintptr_t callback;
+    Error *failure;
+    const Site *depth_site;
+    struct AsyncTask *link;
+    bool running, done, observed;
+} AsyncTask;
+
+static rune_async_queue async_queue;
+static AsyncTask *async_active, *async_failed, *async_last_failure;
+#endif
 
 typedef struct { Slot value; unsigned state; } StaticField;
 static void write_bytes(rune_file fd, const void *data, size_t length) {
@@ -184,6 +199,14 @@ static void collect(uintptr_t *stack) {
     for (size_t field = 0; field < static_count; field++)
         if (static_fields[field].state == 2)
             mark((uintptr_t)static_fields[field].value, index, count);
+#ifdef RS_USE_ASYNC
+    for (rune_async_event *event = async_queue.first; event; event = event->next)
+        mark((uintptr_t)event, index, count);
+    for (AsyncTask *task = async_active; task; task = task->link)
+        mark((uintptr_t)task, index, count);
+    for (AsyncTask *task = async_failed; task; task = task->link)
+        mark((uintptr_t)task, index, count);
+#endif
     // The standard I/O environment owns open readers until explicit close
     // or process exit, even if the program has dropped its last reference.
     for (Block *block = blocks; block; block = block->next)
@@ -302,6 +325,64 @@ static uintptr_t fail(const Site *site, const char *message) {
     rs_pending = render_fault(site, 0, 0, "", message, SIZE_MAX, "");
     return 0;
 }
+
+#ifdef RS_USE_ASYNC
+// The assembly bridge calls a tagged RuneScript function value and returns
+// its uncaught error, restoring the native C frame in either case.
+extern Error *rs_async_invoke(uintptr_t callback, unsigned depth);
+
+static Slot async_schedule(uintptr_t callback, int64_t delay, const Site *site) {
+    AsyncTask *task = allocate(sizeof(*task), 2, offsetof(AsyncTask, callback) / sizeof(uintptr_t));
+    *task = (AsyncTask){.callback = callback, .depth_site = site};
+    int64_t deadline = clock_nanos(CLOCK_MONOTONIC) + delay * INT64_C(1000000);
+    rune_async_enqueue(&async_queue, &task->event, deadline);
+    return (uintptr_t)task;
+}
+
+static void async_next(unsigned depth) {
+    int64_t now = clock_nanos(CLOCK_MONOTONIC);
+    rune_async_event *event = rune_async_take_ready(&async_queue, now);
+    while (!event) {
+        int64_t ns = async_queue.first->deadline - now;
+        int64_t ms = ns / 1000000 + (ns % 1000000 != 0);
+        if (rune_sleep_ms(ms) < 0) {
+            static const char message[] = "runescript: native async timer failed\n";
+            write_bytes(RUNE_STDERR, message, sizeof(message) - 1);
+            exit(1);
+        }
+        now = clock_nanos(CLOCK_MONOTONIC);
+        event = rune_async_take_ready(&async_queue, now);
+    }
+    AsyncTask *task = (AsyncTask *)event;
+    if (depth >= 10000)
+        rs_uncaught(render_fault(task->depth_site, 0, 0, "", "", 0, ""));
+    task->link = async_active;
+    async_active = task;
+    task->running = true;
+    task->failure = rs_async_invoke(task->callback, depth);
+    task->callback = 0;
+    task->running = false;
+    task->done = true;
+    async_active = task->link;
+    task->link = NULL;
+    if (task->failure) {
+        if (async_last_failure)
+            async_last_failure->link = task;
+        else
+            async_failed = task;
+        async_last_failure = task;
+    }
+}
+
+int rs_async_finish(int status) {
+    while (async_queue.first)
+        async_next(0);
+    for (AsyncTask *task = async_failed; task; task = task->link)
+        if (!task->observed)
+            rs_uncaught(task->failure);
+    return status;
+}
+#endif
 
 static uintptr_t fail_bytes(const Site *site, const char *before, Bytes *value, const char *after) {
     rs_pending = render_fault(site, 0, 0, before, value->data, value->size, after);
@@ -843,6 +924,30 @@ Slot rs_host(int operation, Slot *stack, size_t count, const Site *site) {
     Bytes *a = (Bytes *)(uintptr_t)first;
     Bytes *b = (Bytes *)(uintptr_t)second;
     switch (operation) {
+#ifdef RS_USE_ASYNC
+    case ASYNC_SPAWN:
+        return async_schedule((uintptr_t)first, 0, (const Site *)(uintptr_t)second);
+    case ASYNC_AFTER:
+        if ((int64_t)first < 0) {
+            fail(site, "delay must be nonnegative");
+            rs_pending->kind = 1;
+            return 0;
+        }
+        return async_schedule((uintptr_t)second, (int64_t)first, (const Site *)(uintptr_t)stack[0]);
+    case ASYNC_AWAIT: {
+        AsyncTask *task = (AsyncTask *)(uintptr_t)first;
+        if (task->running) {
+            fail(site, "task is already running");
+            rs_pending->kind = 3;
+            return 0;
+        }
+        while (!task->done)
+            async_next((unsigned)second);
+        task->observed = true;
+        rs_pending = task->failure;
+        return 0;
+    }
+#endif
 #ifdef RS_USE_UI_DESKTOP
     case UI_DESKTOP_CLOSE:
         close_ui_window();

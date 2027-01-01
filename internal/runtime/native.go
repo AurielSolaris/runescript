@@ -16,6 +16,9 @@ import (
 // range-checked against the declared result type.
 func (in *interp) native(e *ir.CallNative, args []Value) Value {
 	f := e.Func
+	if f.Package == "async" {
+		return in.asyncNative(e, args)
+	}
 	goArgs := make([]any, len(args))
 	for i, a := range args {
 		switch a.Kind {

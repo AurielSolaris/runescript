@@ -77,6 +77,10 @@ func LinkNative(native NativeOutput, output string, opts LinkOptions) error {
 	body, crypto := bytes.CutPrefix(body, []byte(abi.CryptoMarker))
 	body, matrix := bytes.CutPrefix(body, []byte(abi.MatrixMarker))
 	body, uiDesktop := bytes.CutPrefix(body, []byte(abi.UIDesktopMarker))
+	body, async := bytes.CutPrefix(body, []byte(abi.AsyncMarker))
+	if async {
+		body = bytes.TrimPrefix(body, []byte(abi.AsyncDefine))
+	}
 	if bytes.HasPrefix(body, []byte(x86.Header)) {
 		profile, format = X86, "elf32"
 	}
@@ -129,6 +133,9 @@ func LinkNative(native NativeOutput, output string, opts LinkOptions) error {
 	}
 	if uiDesktop {
 		args = append(args, "-DRS_USE_UI_DESKTOP", "-ldl")
+	}
+	if async {
+		args = append(args, "-DRS_USE_ASYNC")
 	}
 	if graphics {
 		gfxFlags, err := systemRaylib(dir, toolchain)

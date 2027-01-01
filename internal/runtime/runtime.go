@@ -43,6 +43,10 @@ type interp struct {
 	// olds are the old elements of the compound element assignments
 	// (a[i] += v) being evaluated, innermost last (ir.IndexOld).
 	olds []Value
+
+	asyncPending  asyncQueue
+	asyncFailures []*asyncTask
+	asyncOrder    uint64
 }
 
 // Run executes the program's entry point and returns main's result as the
@@ -128,7 +132,9 @@ func runCompatible(p *ir.Program, env *stdlib.Env, codeCache map[*ir.Func]statem
 			}
 		}
 	}()
-	return int(in.requireValue(in.call(p.Entry, nil, p.EntrySite), p.EntrySite).Int), nil
+	result := in.requireValue(in.call(p.Entry, nil, p.EntrySite), p.EntrySite)
+	in.finishTasks()
+	return int(result.Int), nil
 }
 
 // callValue prepends a bound receiver while ordinary functions use their

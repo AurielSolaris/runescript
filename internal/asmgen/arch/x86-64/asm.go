@@ -31,7 +31,7 @@ func Emit(p *ir.Program, cSymbols map[*ir.Func]string) ([]byte, error) {
 	}
 	g.line("    lea rsp, [rs_stack_top]")
 	g.line("%%ifdef RS_RUNTIME\n    mov rdx, rsp\n    call rs_init wrt ..plt\n%%endif")
-	g.line("    call rs_fn_0\n    mov edi, eax\n    call exit wrt ..plt")
+	g.line("    call rs_fn_0\n%%ifdef RS_ASYNC\n    mov edi, eax\n    call rs_async_finish wrt ..plt\n%%endif\n    mov edi, eax\n    call exit wrt ..plt")
 	for i := 0; i < len(g.pending); i++ {
 		g.function(g.pending[i], i)
 		if g.err != nil {
@@ -40,6 +40,9 @@ func Emit(p *ir.Program, cSymbols map[*ir.Func]string) ([]byte, error) {
 	}
 	g.code.WriteString(g.cold.String())
 	g.code.WriteString(decimal128)
+	if g.async {
+		g.code.WriteString(asyncBridge)
+	}
 	if g.host {
 		g.code.WriteString(exceptionRuntime)
 	}
@@ -59,6 +62,9 @@ func Emit(p *ir.Program, cSymbols map[*ir.Func]string) ([]byte, error) {
 		}
 		if g.uiDesktop {
 			header += abi.UIDesktopMarker
+		}
+		if g.async {
+			header += abi.AsyncMarker + abi.AsyncDefine
 		}
 		return append([]byte(header+hostHeader), g.code.Bytes()...), nil
 	}
@@ -82,6 +88,7 @@ type generator struct {
 	uiDesktop         bool
 	matrix            bool
 	crypto            bool
+	async             bool
 	handlers, finally int
 	oldIndexWord      int
 	constructorEnd    int

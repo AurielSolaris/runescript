@@ -28,6 +28,14 @@ adapter and links `libcrypto` when a program calls `std:crypto`. The native
 runtime passes packed byte arrays directly to the library. See
 [`std:crypto` and native build requirements](../docs/guide/50-std-crypto.md).
 
+## Cooperative task scheduling
+
+[`async.h`](async.h) provides a single-threaded deadline queue for
+caller-owned events. It uses monotonic timestamps supplied by the caller
+and dispatches equal deadlines in insertion order. The Linux native
+runtime uses this queue for [`std:async`](../docs/guide/56-std-async.md)
+on x86 and x86-64.
+
 ## CPU profiles
 
 `profile.go` supplies GCC/Clang options for the target ABI. Scalar `x86`

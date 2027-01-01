@@ -13,6 +13,9 @@ import (
 // runtime's conversion.
 func TestSignaturesMatchImplementations(t *testing.T) {
 	for _, path := range Paths() {
+		if path == "async" {
+			continue // The VM calls these directly, as covered by TestAsyncInGoVM.
+		}
 		for _, f := range Lookup(path).All() {
 			name := f.Name
 			lanes := 0
