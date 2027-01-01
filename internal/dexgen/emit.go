@@ -9,6 +9,7 @@ import (
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
 	"github.com/AurielSolaris/runescript/internal/ir"
 	"github.com/AurielSolaris/runescript/internal/types"
+	"github.com/AurielSolaris/runescript/stdlib"
 )
 
 const (
@@ -23,17 +24,19 @@ const (
 )
 
 type program struct {
-	d            *dexFile
-	class        *class
-	funcs        []*ir.Func
-	methods      map[*ir.Func]*methodRef
-	ids          map[*ir.Func]int
-	callables    []callable
-	statics      map[*ir.Func]static
-	spans        map[ir.Stmt]ir.Span
-	errors       map[*types.Type]*methodRef
-	errorID      *fieldRef
-	floatFormats map[*methodRef]bool
+	d              *dexFile
+	class          *class
+	funcs          []*ir.Func
+	methods        map[*ir.Func]*methodRef
+	ids            map[*ir.Func]int
+	callables      []callable
+	statics        map[*ir.Func]static
+	spans          map[ir.Stmt]ir.Span
+	errors         map[*types.Type]*methodRef
+	errorID        *fieldRef
+	floatFormats   map[*methodRef]bool
+	android        *androidProgram
+	archiveMethods map[string]*methodRef
 }
 type callable struct {
 	function *ir.Func
@@ -47,7 +50,10 @@ type static struct {
 func targetDiagnostic(site ir.Span, msg string) error {
 	return diagnostics.New(diagnostics.TargetDEX, site, "DEX target: %s", msg)
 }
-func Emit(p *ir.Program) (data []byte, err error) {
+func Emit(p *ir.Program) ([]byte, error)    { return emit(p, false) }
+func EmitAPK(p *ir.Program) ([]byte, error) { return emit(p, true) }
+
+func emit(p *ir.Program, apk bool) (data []byte, err error) {
 	if err = ir.Verify(p); err != nil {
 		return nil, err
 	}
@@ -65,6 +71,9 @@ func Emit(p *ir.Program) (data []byte, err error) {
 	}()
 	b := program{d: newDEX(), methods: map[*ir.Func]*methodRef{}, ids: map[*ir.Func]int{}, statics: map[*ir.Func]static{}, spans: p.Spans, errors: map[*types.Type]*methodRef{}}
 	b.class = b.d.addClass(programClass, objectDesc)
+	if apk {
+		b.android = b.androidFields()
+	}
 	b.buildErrors()
 	for _, f := range p.Funcs {
 		b.addFunc(f)
@@ -78,6 +87,9 @@ func Emit(p *ir.Program) (data []byte, err error) {
 		}
 	}
 	b.entry(p.Entry, p.EntrySite)
+	if apk {
+		b.androidLauncher()
+	}
 	return b.d.write()
 }
 func desc(t *types.Type) string {
@@ -100,6 +112,13 @@ func desc(t *types.Type) string {
 		return objectArray
 	case types.Error:
 		return errorDesc(t)
+	case types.Opaque:
+		if t == stdlib.AndroidView {
+			return viewDesc
+		}
+		if t == stdlib.ArchiveEntry {
+			return objectArray
+		}
 	}
 	return ""
 }

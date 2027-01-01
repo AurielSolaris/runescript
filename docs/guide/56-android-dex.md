@@ -24,7 +24,7 @@ these core features.
 Unsupported standard library calls, browser features, and native inline
 code produce target diagnostics. A standalone build emits one DEX file and
 includes source line positions. Android platform bindings, application
-packaging, and an Android stdlib are separate milestones.
+packaging and Android APIs are covered by the [APK and native app guide](57-rune-android.md).
 
 ## Performance
 
@@ -95,7 +95,6 @@ Both API 23 and API 37 test images passed this check. The test Activity is
 compiled separately with D8. The application logic comes from RuneScript's
 DEX writer.
 
-The planned `--target apk` will package application DEX with a manifest and
-resources and produce a signed installable APK. Follow the
-[Android architecture and roadmap](../design/android-dex.md) for implementation
-and compatibility details.
+The [native Android guide](57-rune-android.md) covers the compiler-generated
+launcher and `--target apk`. Follow the [Android architecture and roadmap](../design/android-dex.md)
+for compatibility details.

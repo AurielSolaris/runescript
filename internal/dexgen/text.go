@@ -113,6 +113,12 @@ func (c *compiler) byteLen(bytes register) register {
 	return r
 }
 func (c *compiler) native(n *ir.CallNative) register {
+	if n.Func.Package == "rune:android" {
+		return c.androidCall(n)
+	}
+	if n.Func.Package == "rune:archive" {
+		return c.archiveCall(n)
+	}
 	if n.Func.Package != "string" {
 		unsupported(n.Site, "standard library function %s.%s", n.Func.Package, n.Func.Name)
 	}

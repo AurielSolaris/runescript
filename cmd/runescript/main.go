@@ -14,6 +14,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/AurielSolaris/runescript/internal/androidbuild"
 	"github.com/AurielSolaris/runescript/internal/asmgen"
 	"github.com/AurielSolaris/runescript/internal/boardgen"
 	"github.com/AurielSolaris/runescript/internal/dexgen"
@@ -58,6 +59,10 @@ const usage = `usage:
                              --cc <compiler> selects the C compiler driver
   runescript build [flags] --target dex [-o <out.dex>] <file>
                              emit experimental standalone Android DEX
+  runescript build [flags] --target apk --app-id <id> [-o <out.apk>] <file>
+                             build an Android debug APK with a generated launcher
+                             --app-label, --android-sdk, --android-build-tools,
+                             --android-keystore, --android-res, --android-assets
   runescript build [flags] --target board [--board <id>] [--emit asm|obj|elf] [-o <out>] <file>
                              cross-compile a board program (default artifact: ELF)
   runescript boards          list supported board targets
@@ -337,6 +342,14 @@ func build(args []string, stdout, stderr io.Writer) int {
 	minify := fs.Bool("minify", false, "")
 	splitRoutes := fs.Bool("split-routes", false, "")
 	extractCSS := fs.Bool("extract-css", false, "")
+	var android androidbuild.Options
+	fs.StringVar(&android.AppID, "app-id", "", "Android application ID")
+	fs.StringVar(&android.Label, "app-label", "", "Android launcher label")
+	fs.StringVar(&android.SDK, "android-sdk", "", "Android SDK root")
+	fs.StringVar(&android.BuildTools, "android-build-tools", "36.0.0", "Android SDK Build Tools version")
+	fs.StringVar(&android.KeyStore, "android-keystore", "", "Android debug keystore")
+	fs.StringVar(&android.Resources, "android-res", "", "Android resource directory")
+	fs.StringVar(&android.Assets, "android-assets", "", "Android raw assets directory")
 	var assets []string
 	fs.Func("asset", "", func(path string) error {
 		assets = append(assets, path)
@@ -373,6 +386,21 @@ func build(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "runescript: unknown board artifact %q (expected asm, obj or elf)\n", *emit)
 		return exitUsage
 	}
+	if *target != "apk" {
+		var flagName string
+		fs.Visit(func(f *flag.Flag) {
+			if strings.HasPrefix(f.Name, "android-") || f.Name == "app-id" || f.Name == "app-label" {
+				flagName = f.Name
+			}
+		})
+		if flagName != "" {
+			fmt.Fprintf(stderr, "runescript: --%s requires --target apk\n", flagName)
+			return exitUsage
+		}
+	} else if android.AppID == "" {
+		fmt.Fprintln(stderr, "runescript: --target apk requires --app-id")
+		return exitUsage
+	}
 	if linkerFlag != "" && *target != "native" {
 		fmt.Fprintf(stderr, "runescript: --%s requires --target native\n", linkerFlag)
 		return exitUsage
@@ -400,8 +428,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitUsage
 	}
-	if *target != "js" && *target != "wasm" && *target != "web" && *target != "dex" && !nativeTarget && !boardTarget {
-		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web, asm, native, dex, board)\n", *target)
+	if *target != "js" && *target != "wasm" && *target != "web" && *target != "dex" && *target != "apk" && !nativeTarget && !boardTarget {
+		fmt.Fprintf(stderr, "runescript: unknown target %q (supported: js, wasm, web, asm, native, dex, apk, board)\n", *target)
 		return exitUsage
 	}
 	if *sourceMap && *target != "js" && *target != "web" {
@@ -484,6 +512,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 			*out += "-native"
 		case "dex":
 			*out += ".dex"
+		case "apk":
+			*out += ".apk"
 		case "board":
 			*out += format.Extension()
 		default:
@@ -521,7 +551,14 @@ func build(args []string, stdout, stderr io.Writer) int {
 		}, stderr)
 	}
 	if *target == "dex" {
-		return buildMachine(in, *out, "DEX", dexgen.Emit, stderr)
+		return buildMachine(in, "DEX", dexgen.Emit, func(dex []byte) error {
+			return os.WriteFile(*out, dex, 0o644)
+		}, stderr)
+	}
+	if *target == "apk" {
+		return buildMachine(in, "APK", dexgen.EmitAPK, func(dex []byte) error {
+			return androidbuild.Build(dex, *out, android)
+		}, stderr)
 	}
 	if boardTarget {
 		return buildBoard(in, *board, format, *out, stderr)
@@ -570,7 +607,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func buildMachine(in driver.Input, output, target string, emit func(*ir.Program) ([]byte, error), stderr io.Writer) int {
+func buildMachine(in driver.Input, target string, emit func(*ir.Program) ([]byte, error), write func([]byte) error, stderr io.Writer) int {
 	info, ds, err := driver.CheckInput(in)
 	if len(ds) != 0 {
 		report(stderr, ds)
@@ -598,7 +635,7 @@ func buildMachine(in driver.Input, output, target string, emit func(*ir.Program)
 		}
 		return exitCompileError
 	}
-	if err := os.WriteFile(output, image, 0o644); err != nil {
+	if err := write(image); err != nil {
 		fmt.Fprintf(stderr, "runescript: %v\n", err)
 		return exitUsage
 	}

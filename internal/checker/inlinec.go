@@ -51,5 +51,11 @@ func (info *Info) InlineCDiagnostics(target string, arch inlineasm.Architecture)
 }
 
 func (info *Info) InlineNativeDiagnostics(target string) []*diagnostics.Diagnostic {
-	return diagnostics.SortByPosition(append(info.InlineAsmDiagnostics(target), info.InlineCDiagnostics(target, 0)...))
+	ds := append(info.InlineAsmDiagnostics(target), info.InlineCDiagnostics(target, 0)...)
+	if target != "APK" {
+		for _, use := range info.AndroidUses {
+			ds = append(ds, diagnostics.New(diagnostics.TargetDEX, use.PathSpan, "rune:android requires build --target apk"))
+		}
+	}
+	return diagnostics.SortByPosition(ds)
 }

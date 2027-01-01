@@ -1,0 +1,29 @@
+package stdlib
+
+import "github.com/AurielSolaris/runescript/internal/types"
+
+// AndroidView is the checked handle for an Activity-owned native View.
+var AndroidView = types.NewOpaque("android.View")
+
+func init() {
+	p := &Package{Path: "rune:android", Qualifier: "android", NativeOnly: true, NoJavaScript: true,
+		Types: map[string]*types.Type{"View": AndroidView}}
+	view, text, integer, boolean, void := AndroidView, types.StringT, types.Int, types.BoolT, types.VoidT
+	callback := types.NewFunc(nil, void)
+	factory := types.NewFunc(nil, view)
+	views := types.NewArray(view)
+	p.add(
+		fn("column", view, nil, views), fn("row", view, nil, views), fn("box", view, nil, views),
+		fn("text", view, nil, text), fn("button", view, nil, text, callback), fn("textField", view, nil, text),
+		fn("writeText", void, nil, view, text), fn("readText", text, nil, view),
+		fn("onInput", view, nil, view, types.NewFunc([]*types.Type{text}, void)),
+		fn("background", view, nil, view, integer), fn("foreground", view, nil, view, integer),
+		fn("fontSize", view, nil, view, integer), fn("padding", view, nil, view, integer),
+		fn("render", void, nil, view), fn("route", void, nil, text, factory),
+		fn("navigate", void, nil, text), fn("back", boolean, nil), fn("currentRoute", text, nil),
+		fn("get", text, nil, text, text), fn("put", void, nil, text, text), fn("remove", void, nil, text),
+		fn("log", void, nil, text), fn("finish", void, nil),
+		fn("onResume", void, nil, callback), fn("onPause", void, nil, callback), fn("onDestroy", void, nil, callback),
+	)
+	register(p)
+}

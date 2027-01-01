@@ -8,10 +8,12 @@ import (
 )
 
 const (
-	invokeVirtual = 0x74
-	invokeDirect  = 0x76
-	invokeStatic  = 0x77
-	scratch       = 8
+	invokeVirtual   = 0x74
+	invokeSuper     = 0x75
+	invokeInterface = 0x78
+	invokeDirect    = 0x76
+	invokeStatic    = 0x77
+	scratch         = 8
 )
 
 type register uint16

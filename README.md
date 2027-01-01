@@ -108,6 +108,7 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
 | Web | `build --target web` builds multi-page sites with shared runtime modules, CSS or SCSS, static HTML, and optional hydration. |
 | Linux native | `build --target asm` emits NASM source. `build --target native` links supported programs as Linux x86 or x86-64 executables. |
 | Embedded boards | `runescript boards` lists targets. `build --target board` cross-compiles a checked RuneScript program for the Raspberry Pi Pico, Pico W, or Pico 2 and emits Thumb assembly, an ARM object, or an SRAM-linked ELF. |
+| Android APK | `build --target apk --app-id <id>` packages a signed debug APK with a generated launcher. [Native Android app guide](docs/guide/57-rune-android.md) |
 | Android DEX (experimental) | `build --target dex` emits standalone DEX for covered core language features. [Android DEX guide](docs/guide/56-android-dex.md) |
 | Browser graphics | `build --target wasm` bundles the Go VM with Raylib's WebAssembly backend. |
 
@@ -248,9 +249,18 @@ and exceptions against the RuneScript VM. The emitter selects compact
 instructions and uses primitive operations for eligible signed arithmetic.
 A test APK also launches the generated DEX on both images. The
 [Android DEX guide](docs/guide/56-android-dex.md) lists coverage and test commands.
-The production APK command is planned as `build --target apk`. The
-`rune:android` roadmap covers native components, typed events and storage,
-and shared template syntax with inline and linked CSS.
+Use [`build --target apk`](docs/guide/57-rune-android.md) to build a signed
+debug APK. `rune:android` provides native Views and templates, inline and
+linked CSS, typed events, named routes and app-private storage.
+[`rune:archive`](docs/guide/58-rune-archive.md) provides ZIP, USTAR and gzip
+in the Go VM and on ART.
+
+With the Android SDK and debug keystore set up, build the native counter example.
+
+```sh
+runescript build --target apk --app-id org.example.runecounter \
+  -o counter.apk examples/android/counter.rsc
+```
 
 ### Experimental Linux x86 and x86-64 backends
 
@@ -876,6 +886,7 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [Markdown, URLs and HTML escaping](docs/guide/44-markdown-url.md) · [Runnable example](examples/content.rsc)
 - [Styling](docs/guide/46-styling.md) · [Web CLI](docs/guide/47-web-cli.md) · [HMR, DevTools and browser testing](docs/guide/48-browser-tools.md)
 - [Android DEX compilation and ART testing](docs/guide/56-android-dex.md) · [Android target design](docs/design/android-dex.md)
+- [Native Android apps with `rune:android`](docs/guide/57-rune-android.md) · [Archive operations with `rune:archive`](docs/guide/58-rune-archive.md)
 - [Desktop and WASM graphics](docs/guide/25-native-graphics.md)
 - [Diagnostics reference](docs/guide/08-diagnostics.md)
 - [Coming from ActionScript 3](docs/guide/09-coming-from-actionscript.md)

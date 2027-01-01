@@ -1,0 +1,111 @@
+# 57. Native Android apps with rune:android
+
+`rune:android` builds native Android views and binds events directly to
+RuneScript callbacks. The APK contains an emitted DEX launcher Activity and
+the application code. Build Tools link resources, align the package, and
+sign it with an Android debug keystore.
+
+## Build and launch
+
+Set `ANDROID_HOME` to the SDK root. Install SDK Platform 36 and Build Tools
+36.0.0, and have a JDK on `PATH`. The builder uses
+`~/.android/debug.keystore` by default. Android Studio creates this
+development key when it builds a debug app. To provide an existing standard
+debug keystore, pass `--android-keystore`.
+
+```sh
+go build -o ./runescript ./cmd/runescript
+./runescript build --target apk --app-id org.example.runecounter \
+  --app-label "RuneScript Counter" -o counter.apk examples/android/counter.rsc
+"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 install -r counter.apk
+"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 shell am start -n \
+  org.example.runecounter/runescript.generated.RuneActivity
+```
+
+The generated debug app declares minimum API 23, target API 36, and one
+exported launcher. A source file without an explicit output path produces
+a sibling `.apk`. Use `--android-sdk` or `--android-build-tools` to select
+the installed toolchain. Use `--android-res` and `--android-assets` to
+package a resource tree or raw assets. This command currently produces
+debug APKs.
+
+## Templates and native views
+
+A function returning `android.View` can end in the same
+`template { … }` syntax used for `rune:dom` and `rune:ui`. Use
+`{{ expression }}` for text or a child view. The initial components are
+`Column`, `Row`, `Box`, `Text`, `TextField`, and `Button`. Containers
+take child views and text controls take text. The corresponding procedural
+constructors are `column`, `row`, `box`, `text`, `textField`, and
+`button`.
+
+[The counter example](../../examples/android/counter.rsc) uses
+`on:click={{ increment }}` on a button and
+`on:input={{ saveDraft }}` on a text field. Button callbacks have signature
+`void()`. Input callbacks have signature `void(string)` and receive the
+current text after an edit. The procedural `onInput(view, handler)` attaches
+a text listener. `readText(view)` and `writeText(view, value)` access
+native text controls.
+
+## Inline, scoped and linked CSS
+
+Use literal `style="…"` on a view, `css="…"` or `css:scope="…"` on
+a component, and a project-local stylesheet link inside a template.
+
+```html
+<Column class="screen" css=".title { font-size: 24sp; }">
+    <link rel="stylesheet" href="./counter.css" />
+    <Text class="title" style="color: #203050;">RuneScript Counter</Text>
+</Column>
+```
+
+The compiler reads the linked CSS relative to the source file and confines
+reads to the project root. Selectors include component types, classes, IDs,
+and descendants. The cascade uses selector specificity and source order,
+with inline declarations taking precedence. Text color and font size can
+inherit within the template. Supported declarations are `background-color`,
+`color`, `padding`, `font-size`, and `flex-direction` for rows and columns.
+Padding uses dp and text size uses sp. Legacy `px` spellings map to the
+corresponding logical Android units. The compiler reports unsupported
+selectors and properties.
+
+## Routes, lifecycle and storage
+
+| API | Behavior |
+| --- | --- |
+| `render(view)` | Mount one View tree directly into the Activity. |
+| `route(name, factory)` | Register an `android.View()` factory for a named screen. |
+| `navigate(name)` | Mount a fresh view for a registered route and save the previous name on the Back stack. |
+| `back()` | Restore the previous named route and report whether one existed. Android Back uses the same stack. |
+| `currentRoute()` | Read the current route name, which can be `string.null` before navigation. |
+| `onResume(callback)`, `onPause(callback)`, `onDestroy(callback)` | Register a `void()` callback for the corresponding Activity event. Each registration replaces the callback for that event. |
+| `get(key, default)`, `put(key, value)`, `remove(key)` | Read or modify app-private string preferences. Writes persist across process restarts. |
+| `log(text)`, `finish()` | Log to the Android `RuneScript` tag or finish the Activity. |
+
+The generated launcher enters `main()` on the Activity thread. Register
+routes and lifecycle callbacks there. The launcher saves the current route
+and named Back stack in Android instance state. Keep durable settings in
+storage and recreate Views through route factories. Preference writes are
+synchronous, so use them for small values.
+
+This milestone covers Activity applications and basic native events.
+Services, receivers, providers, permissions, deep links, reactive template
+blocks, and release signing have separate scope in the
+[Android target roadmap](../design/android-dex.md).
+
+## Test on an emulator
+
+```sh
+scripts/android/check-android-app.sh ./runescript "$ANDROID_HOME" 36.0.0 emulator-5554
+```
+
+The smoke test uses Python 3 and ADB to inspect native widgets, send input,
+navigate through the app, and check that state survives a process restart.
+See the [emulator setup guide](56-android-dex.md#prepare-a-test-emulator)
+for the API 23 and API 37 images.
+
+The counter smoke test passed on the API 23 and API 37 x86-64 emulator
+images. It checks that the linked stylesheet changes native layout and that
+text entry, click handlers, Android Back, and persisted state work in the
+installed APK. Physical devices and other Android builds require their own
+verification.

@@ -14,7 +14,7 @@ import (
 
 func TestDEXBuild(t *testing.T) {
 	t.Chdir(filepath.Join("..", ".."))
-	for _, name := range []string{"branch-call.rsc", "core.rsc", "numeric-parity.rsc"} {
+	for _, name := range []string{"branch-call.rsc", "core.rsc", "numeric-parity.rsc", "archive.rsc"} {
 		t.Run(name, func(t *testing.T) {
 			checkDEXBuild(t, filepath.Join("tests", "testdata", "dex", name))
 		})

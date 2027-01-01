@@ -62,7 +62,9 @@ The following chapters use their planned chapter numbers.
 53. [Native application UI with `rune:ui`](53-rune-ui.md) covers templates, styles, widgets, and Linux OpenGL presentation.
 54. [Embedded boards and GPIO](54-boards-gpio.md) covers target selection, Pico family firmware, and digital I/O.
 55. [Pico peripheral modules](55-board-peripherals.md) covers UART, SPI, I²C, PWM, and GPIO edge interrupts.
-56. [Android DEX compilation](56-android-dex.md) covers the experimental target and how to run its test fixture on ART.
+56. [Android DEX compilation](56-android-dex.md) covers the direct target and ART tests.
+57. [Native Android apps with `rune:android`](57-rune-android.md) covers APK builds, views, CSS, events, routing and storage.
+58. [ZIP, TAR and gzip with `rune:archive`](58-rune-archive.md) covers bounded archive operations in the VM and under ART.
 
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 

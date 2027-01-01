@@ -37,6 +37,7 @@ type fieldRef struct {
 }
 type class struct {
 	name, super string
+	interfaces  []string
 	fields      []*field
 	methods     []*method
 }
@@ -47,6 +48,7 @@ type field struct {
 type method struct {
 	ref             *methodRef
 	flags           uint32
+	virtual         bool
 	regs, ins, outs uint16
 	code            []uint16
 	fixes           []fixup
@@ -159,6 +161,9 @@ type file struct {
 
 func (d *dexFile) write() ([]byte, error) {
 	for _, c := range d.classes {
+		for _, iface := range c.interfaces {
+			d.typ(iface)
+		}
 		for _, m := range c.methods {
 			for _, p := range m.debug {
 				if p.file != "" {
@@ -276,13 +281,30 @@ func (d *dexFile) write() ([]byte, error) {
 			lists = append(lists, p)
 		}
 	}
-	f.start(0x1001, len(lists))
+	count := len(lists)
+	for _, class := range d.classes {
+		if len(class.interfaces) != 0 {
+			count++
+		}
+	}
+	f.start(0x1001, count)
 	for _, p := range lists {
 		f.align()
 		f.put32(protoIDs+p.index*12+8, f.offset())
 		f.u32(uint32(len(p.params)))
 		for _, t := range p.params {
 			f.u16(uint16(ti(t)))
+		}
+	}
+	for i, c := range d.classes {
+		if len(c.interfaces) == 0 {
+			continue
+		}
+		f.align()
+		f.put32(classDefs+uint32(i)*32+12, f.offset())
+		f.u32(uint32(len(c.interfaces)))
+		for _, iface := range c.interfaces {
+			f.u16(uint16(ti(iface)))
 		}
 	}
 	f.start(0x2002, len(stringNames))
@@ -359,7 +381,15 @@ func (d *dexFile) write() ([]byte, error) {
 				instance = append(instance, field)
 			}
 		}
-		f.uleb(uint32(len(static)), uint32(len(instance)), uint32(len(c.methods)), 0)
+		var direct, virtual []*method
+		for _, m := range c.methods {
+			if m.virtual {
+				virtual = append(virtual, m)
+			} else {
+				direct = append(direct, m)
+			}
+		}
+		f.uleb(uint32(len(static)), uint32(len(instance)), uint32(len(direct)), uint32(len(virtual)))
 		for _, list := range [][]*field{static, instance} {
 			slices.SortFunc(list, func(a, b *field) int { return cmp.Compare(a.ref.index, b.ref.index) })
 			var previous uint32
@@ -368,11 +398,13 @@ func (d *dexFile) write() ([]byte, error) {
 				previous = field.ref.index
 			}
 		}
-		slices.SortFunc(c.methods, func(a, b *method) int { return cmp.Compare(a.ref.index, b.ref.index) })
-		var previous uint32
-		for _, m := range c.methods {
-			f.uleb(m.ref.index-previous, m.flags, codeOffsets[m])
-			previous = m.ref.index
+		for _, list := range [][]*method{direct, virtual} {
+			slices.SortFunc(list, func(a, b *method) int { return cmp.Compare(a.ref.index, b.ref.index) })
+			var previous uint32
+			for _, m := range list {
+				f.uleb(m.ref.index-previous, m.flags, codeOffsets[m])
+				previous = m.ref.index
+			}
 		}
 	}
 	f.align()

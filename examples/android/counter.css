@@ -1,0 +1,7 @@
+.screen {
+    background-color: #f0f4fb;
+    padding: 24dp;
+}
+.screen .title {
+    color: #204580;
+}
