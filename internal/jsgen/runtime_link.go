@@ -10,7 +10,7 @@ import (
 const runtimeExport = "export."
 
 var (
-	runtimeDecl       = regexp.MustCompile(`^  (?:function|class|const|let) ([A-Za-z_$][\w$]*)`)
+	runtimeDecl       = regexp.MustCompile(`^  (?:async function|function|class|const|let) ([A-Za-z_$][\w$]*)`)
 	runtimeMember     = regexp.MustCompile(`^    ([A-Za-z_$][\w$]*)[:(,]`)
 	runtimeIdentifier = regexp.MustCompile(`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`)
 	runtimeObjects    = map[string]string{

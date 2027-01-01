@@ -95,8 +95,9 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
   [CSV, matrices, and versions](docs/guide/22-csv-matrix-semver.md) ·
   [Time](docs/guide/27-std-time.md)
 - **Cooperative tasks.** `std:async` queues callbacks with `spawn` and
-  `after` and waits for them with `await`. Supported only in the Go VM
-  and Linux native x86 and x86-64 builds. [Async guide](docs/guide/56-std-async.md)
+  `after` and waits for them with `await`. Supported only in the Go VM,
+  Linux native x86 and x86-64 builds, and standalone Node.js modules.
+  [Async guide](docs/guide/56-std-async.md)
 - **HTTP and cryptography.** The Go VM provides an HTTP client and uses Go's
   standard library for random bytes, SHA-2, HMAC-SHA-256, and AES-GCM.
   Linux NASM builds use the system OpenSSL `libcrypto` for cryptography.
@@ -357,8 +358,8 @@ The suite includes:
   JavaScript for programs they both support (skipped without Node.js);
 - Node.js runs of programs that call JavaScript through `extern`, including
   JavaScript that returns wrong values on purpose;
-- a check that generated JavaScript uses nothing newer than ES2015 plus
-  `BigInt`, `??`, and modules;
+- a check that browser-compatible JavaScript uses nothing newer than
+  ES2015 plus `BigInt`, `??`, and modules;
 - tests for the dev server, the file watcher, and `run --watch`;
 - a check that every program in the documentation compiles, and that the
   translations keep every code block of the English pages.

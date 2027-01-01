@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/AurielSolaris/runescript/internal/diagnostics"
@@ -76,11 +78,101 @@ protected int main() { async.spawn(work); return 0; }`
 	}
 }
 
-func TestAsyncRejectedOnJavaScript(t *testing.T) {
+func TestAsyncRejectedOnWeb(t *testing.T) {
 	const source = `package app;
 use "std:async";
 private void work() {}
 protected int main() { async.spawn(work); return 0; }`
+	for _, opts := range []jsgen.Options{{BrowserEntry: true}, {BrowserOnly: true}} {
+		_, ds, err := jsbuild.Build("async.rsc", []byte(source), opts)
+		if err != nil || len(ds) != 1 || ds[0].Code != diagnostics.TargetNoJavaScript {
+			t.Fatalf("diagnostics %v, error %v", ds, err)
+		}
+	}
+}
+
+func TestAsyncNodeEventLoop(t *testing.T) {
+	path := node(t)
+	const source = `package app;
+use "std:async" as tasks;
+
+private void work() { trace("task"); }
+private void failure() { throw new RangeError("task failure"); }
+private void onExit() { trace("post-main"); }
+private int wait() {
+    tasks.await(tasks.after(30, work));
+    return 2;
+}
+private class Counter {
+    public static int n = wait();
+    public int value = 1;
+    public void() then = () => trace("unexpected host continuation");
+}
+private Counter pendingCounter() {
+    tasks.await(tasks.spawn(() => {}));
+    return new Counter();
+}
+
+protected int main() {
+    trace("main");
+    int() operation = wait;
+    Array<int> counts = [1];
+    Counter() makeCounter = pendingCounter;
+    Counter c = makeCounter();
+    counts[0] += operation();
+    c.value += operation();
+    Counter.n += operation();
+    trace(counts[0], c.value, Counter.n);
+    tasks.Task failed = tasks.spawn(failure);
+    try { tasks.await(failed); }
+    catch (RangeError e) { trace(e.message); }
+    tasks.spawn(onExit);
+    return 7;
+}`
+	module := compileJS(t, []byte(source))
+	h := filepath.Join(filepath.Dir(module), "event-loop.mjs")
+	if err := os.WriteFile(h, []byte(`import { run } from "./prog.mjs";
+const code = await run({ trace(line) {
+  console.log(line);
+  if (line === "main") setTimeout(() => console.log("host timer"), 0);
+}});
+process.exitCode = code;
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code := runNode(t, path, h)
+	if out != "main\nhost timer\ntask\ntask\ntask\ntask\n3 3 4\ntask failure\npost-main\n" || stderr != "" || code != 7 {
+		t.Fatalf("stdout %q, stderr %q, exit %d", out, stderr, code)
+	}
+	out, stderr, code = runNode(t, path, module)
+	if out != "main\ntask\ntask\ntask\ntask\n3 3 4\ntask failure\npost-main\n" || stderr != "" || code != 7 {
+		t.Fatalf("CLI stdout %q, stderr %q, exit %d", out, stderr, code)
+	}
+}
+
+func TestAsyncNodeUnawaitedFailure(t *testing.T) {
+	path := node(t)
+	src := []byte(`package app;
+use "std:async";
+private void failTask() { throw new Error("unobserved"); }
+protected int main() { async.spawn(failTask); return 0; }`)
+	if got, want := runJS(t, path, src), interpret(t, src); got != want {
+		t.Fatalf("Node %+v, VM %+v", got, want)
+	}
+}
+
+func TestAsyncNodeRejectsSuspendingSortComparator(t *testing.T) {
+	const source = `package app;
+use "std:async";
+private bool compare(int a, int b) {
+    async.await(async.spawn(() => {}));
+    return a < b;
+}
+protected int main() {
+    Array<int> items = [2, 1];
+    items.sort(compare);
+    return 0;
+}`
 	_, ds, err := jsbuild.Build("async.rsc", []byte(source), jsgen.Options{})
 	if err != nil || len(ds) != 1 || ds[0].Code != diagnostics.TargetNoJavaScript {
 		t.Fatalf("diagnostics %v, error %v", ds, err)

@@ -6,6 +6,8 @@ type reachability struct {
 	funcs   map[*ir.Func]bool
 	externs map[*ir.Extern]bool
 	pending []*ir.Func
+	async   *ir.CallNative
+	browser bool
 }
 
 // reachable walks the verified IR from this module's entry. Named function
@@ -43,6 +45,12 @@ func (r *reachability) visit(node any) ir.WalkAction {
 		r.function(n.Func)
 	case *ir.CallExtern:
 		r.externs[n.Extern] = true
+	case *ir.CallNative:
+		if n.Func.Package == "async" && r.async == nil {
+			r.async = n
+		}
+	case *ir.Template, *ir.RenderApp, *ir.BrowserCall:
+		r.browser = true
 	}
 	return ir.WalkChildren
 }

@@ -6,7 +6,7 @@ func init() {
 	task := types.NewOpaque("async.Task")
 	callback := types.NewFunc(nil, types.VoidT)
 	p := &Package{
-		Path: "async", Qualifier: "async", NoJavaScript: true,
+		Path: "async", Qualifier: "async",
 		Types: map[string]*types.Type{"Task": task},
 	}
 	// The VM and native runtimes dispatch these calls directly.

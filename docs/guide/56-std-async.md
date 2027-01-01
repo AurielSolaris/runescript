@@ -1,7 +1,8 @@
 # Cooperative tasks with `std:async`
 
-`std:async` is supported only by the Go VM and Linux native builds for
-x86 and x86-64. A task runs a callback with the signature `void()`.
+`std:async` supports only the Go VM, Linux native builds for x86 and x86-64,
+and standalone Node.js modules. A task runs a callback with the
+signature `void()`.
 
 ```runescript
 package app;
@@ -29,6 +30,15 @@ protected int main() {
 
 Callbacks run one at a time when the program awaits a task or after
 `main` returns successfully. Callbacks can await other tasks. Awaiting a
-task already on the call stack throws an `ArgumentError`. The VM finishes
+task already on the call stack throws an `ArgumentError`. The runtime finishes
 pending tasks before exiting and reports failures from tasks whose errors
 were never observed through `await`.
+
+For Node.js, build with `runescript build --target js` and run the module
+with Node.js 24.2 or newer. Timers leave the Node.js event loop free while
+`async.await` waits. If you import the generated module, use
+`const exitCode = await run()`. Each module instance supports one active
+run at a time. Synchronous library callbacks, such as array sort
+comparators, must finish synchronously. [Node.js entry point API](https://nodejs.org/api/esm.html#importmetamain)
+
+Browser and web builds are outside the scope of this JavaScript support.

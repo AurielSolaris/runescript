@@ -15,7 +15,7 @@ func (g *gen) funcDecl(f *ir.Func) {
 	defer g.enterFunc()()
 	params := g.params(f)
 	g.pending = g.marker(f.Span)
-	g.line("function %s(%s) {", g.funcName(f), params)
+	g.line("%sfunction %s(%s) {", g.asyncPrefix(f), g.funcName(f), params)
 	g.indent++
 	g.funcBody(f)
 	g.indent--
@@ -62,6 +62,8 @@ func (g *gen) funcBody(f *ir.Func) {
 	g.line("try {")
 	g.indent++
 	prev := g.component
+	savedReturn := g.boxReturn
+	g.boxReturn = g.async != nil && g.async.functions[f]
 	if g.development && f.Type.Result.Kind == types.Element {
 		g.component = g.funcName(f)
 		g.use("devSession")
@@ -70,6 +72,7 @@ func (g *gen) funcBody(f *ir.Func) {
 		g.component = ""
 	}
 	g.stmts(f.Body.Stmts)
+	g.boxReturn = savedReturn
 	g.component = prev
 	g.indent--
 	g.line("} catch ($e) {")
@@ -108,6 +111,8 @@ func (g *gen) stmt(s ir.Stmt) {
 	case *ir.Return:
 		if s.Value == nil {
 			g.line("return;")
+		} else if g.boxReturn {
+			g.line("return { value: %s };", g.expr(s.Value, precAssign))
 		} else {
 			g.line("return %s;", g.expr(s.Value, precLowest))
 		}
@@ -230,20 +235,46 @@ func (g *gen) simple(s ir.Stmt) string {
 		site := g.site(s.Site)
 		if s.Compound {
 			// $o is the old element (ir.IndexOld) in the value.
-			return fmt.Sprintf("%s(%s, %s, ($o) => %s, %d)", g.use("aupd"), g.expr(s.X, precAssign),
-				g.expr(s.I, precAssign), g.expr(s.Value, precAssign), site)
+			helper := "aupd"
+			async := g.async != nil && g.async.suspends(s.Value)
+			if async {
+				helper = "aupdAsync"
+			}
+			return withAwait(fmt.Sprintf("%s(%s, %s, %s, %d)", g.use(helper), g.expr(s.X, precAssign),
+				g.expr(s.I, precAssign), g.updateCallback("$o", s.Value, async), site), async)
 		}
 		return fmt.Sprintf("%s(%s, %s, %s, %d)", g.use("aset"), g.expr(s.X, precAssign),
 			g.expr(s.I, precAssign), g.expr(s.Value, precAssign), site)
 	case *ir.StaticSet:
-		return fmt.Sprintf("%s(%s, %d, () => %s)", g.use("staticSet"), g.funcName(s.Init), g.site(s.Site), g.expr(s.Value, precAssign))
+		helper := "staticSet"
+		initAsync := g.async != nil && g.async.functions[s.Init]
+		valueAsync := g.async != nil && g.async.suspends(s.Value)
+		if initAsync || valueAsync {
+			helper = "staticSetAsync"
+		}
+		return withAwait(fmt.Sprintf("%s(%s, %d, %s)", g.use(helper), g.funcName(s.Init), g.site(s.Site),
+			g.updateCallback("", s.Value, valueAsync)), initAsync || valueAsync)
 	case *ir.ObjectSet:
 		key := fieldKey(s.X.Type().Fields[s.Index].Name)
 		if s.Compound {
 			// $o is the old field (ir.IndexOld) in the value.
-			return fmt.Sprintf("%s(%s, %s, ($o) => %s)", g.use("fupd"), g.expr(s.X, precAssign), quote(key), g.expr(s.Value, precAssign))
+			helper := "fupd"
+			async := g.async != nil && g.async.suspends(s.Value)
+			if async {
+				helper = "fupdAsync"
+			}
+			return withAwait(fmt.Sprintf("%s(%s, %s, %s)", g.use(helper), g.expr(s.X, precAssign), quote(key),
+				g.updateCallback("$o", s.Value, async)), async)
 		}
 		return fmt.Sprintf("%s.%s = %s", g.expr(s.X, precCall), key, g.expr(s.Value, precAssign))
 	}
 	panic(fmt.Sprintf("jsgen: unexpected simple statement %T", s))
+}
+
+func (g *gen) updateCallback(params string, expr ir.Expr, async bool) string {
+	value := g.expr(expr, precAssign)
+	if async {
+		return fmt.Sprintf("async (%s) => ({ value: %s })", params, value)
+	}
+	return fmt.Sprintf("(%s) => %s", params, value)
 }
