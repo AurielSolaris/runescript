@@ -63,6 +63,10 @@ The following chapters use their planned chapter numbers.
 54. [Embedded boards and GPIO](54-boards-gpio.md) covers target selection, Pico family firmware, and digital I/O.
 55. [Pico peripheral modules](55-board-peripherals.md) covers UART, SPI, I²C, PWM, and GPIO edge interrupts.
 56. [Cooperative tasks with `std:async`](56-std-async.md) covers the Go VM, Linux native x86 and x86-64, and Node.js.
+57. [Android DEX compilation](57-android-dex.md) covers the direct target and ART tests.
+58. [Native Android apps with `rune:android`](58-rune-android.md) covers APK builds, views, CSS, events, routing and storage.
+59. [ZIP, TAR and gzip with `rune:archive`](59-rune-archive.md) covers bounded archive operations in the VM and under ART.
+60. [Android databases and native libraries](60-android-room-jni.md) covers `rune:room` and `rune:jni`.
 
 See also [Sets with `Set<T>`](sets.md) and the [roadmap](../ROADMAP.md).
 

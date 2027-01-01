@@ -155,6 +155,23 @@ go test ./...
 > `.rsm` ফাইল। Perl-এর মতো, এক্সটেনশন কেবল একটি প্রথা: CLI এবং ফাইল `use` যেকোনো
 > নামের ফাইল গ্রহণ করে, যদি ফাইলটিতে RuneScript থাকে।
 
+## পরীক্ষামূলক Android DEX ও APK
+
+RuneScript সরাসরি ART-এর জন্য DEX তৈরি করে। [Android DEX গাইডে](../../docs/guide/57-android-dex.md) সমর্থিত বৈশিষ্ট্য ও পরীক্ষার পদ্ধতি দেওয়া আছে।
+
+```sh
+./runescript build --target dex -o classes.dex tests/testdata/dex/branch-call.rsc
+```
+
+Android SDK ও ডিবাগ কীস্টোর সেট আপ করে নেটিভ কাউন্টারের স্বাক্ষরিত APK তৈরি করুন।
+
+```sh
+runescript build --target apk --app-id org.example.runecounter \
+  -o counter.apk examples/android/counter.rsc
+```
+
+[নেটিভ Android গাইডে](../../docs/guide/58-rune-android.md) ভিউ, মাল্টিডেক্স, স্বাক্ষর ও ডিভাইস পরীক্ষার বিবরণ আছে। [SQLite ও JNI গাইডে](../../docs/guide/60-android-room-jni.md) ডেটাবেস ও নেটিভ লাইব্রেরি ব্যবহারের পদ্ধতি আছে।
+
 ## নেটিভ বিল্ড ও Rune libc
 
 লিনাক্সে ৩২-বিট x86 এবং ৬৪-বিট x86-64 এক্সিকিউটেবল তৈরি করা যায়। ৩২-বিট বিল্ডের জন্য ৩২-বিট glibc ডেভেলপমেন্ট ফাইল লাগবে। `--simd` ফ্ল্যাগ দিয়ে x86-এ SSE2 চালু করা যায়।

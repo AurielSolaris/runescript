@@ -6,6 +6,10 @@
 
 <p align="center">A statically typed, general-purpose language inspired by ActionScript, implemented in Go.</p>
 
+<p align="center">
+  <a href="https://ko-fi.com/aurielsolaris"><img src="assets/support-me-on-kofi.png" alt="Support RuneScript with a voluntary donation on Ko-fi" width="196"></a>
+</p>
+
 <p align="center"><strong>English</strong> · <a href="localization/bn/README.md" lang="bn">বাংলা</a> (Bengali) · <a href="localization/heb/README.md" lang="he">עברית</a> (Hebrew)</p>
 
 ---
@@ -112,6 +116,8 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
 | Web | `build --target web` builds multi-page sites with shared runtime modules, CSS or SCSS, static HTML, and optional hydration. |
 | Linux native | `build --target asm` emits NASM source. `build --target native` links supported programs as Linux x86 or x86-64 executables. |
 | Embedded boards | `runescript boards` lists targets. `build --target board` cross-compiles a checked RuneScript program for the Raspberry Pi Pico, Pico W, or Pico 2 and emits Thumb assembly, an ARM object, or an SRAM-linked ELF. |
+| Android APK | `build --target apk --app-id <id>` packages a signed APK with a generated launcher and automatic multidex. [Native Android app guide](docs/guide/58-rune-android.md) |
+| Android DEX (experimental) | `build --target dex` emits standalone DEX for covered core language features. [Android DEX guide](docs/guide/57-android-dex.md) |
 | Browser graphics | `build --target wasm` bundles the Go VM with Raylib's WebAssembly backend. |
 
 Native helpers can use `__C__x86_64 { … };` or `__C__x86 { … };` as their
@@ -238,6 +244,64 @@ executes staged RuneScript sources with raylib. The browser binary excludes
 the JavaScript and NASM emitters, dev server, and language server. In a
 Linux x86-64 build, `app.wasm` decreased from 29.56 MB to 7.22 MB raw
 and from 6.77 MB to 1.89 MB gzipped. [Graphics guide](docs/guide/25-native-graphics.md)
+
+### Experimental Android DEX target
+
+```sh
+./runescript build --target dex -o classes.dex tests/testdata/dex/branch-call.rsc
+```
+
+RuneScript emits DEX directly for ART. The API 23 and API 37 fixtures compare
+checked numbers, typed nulls, collections, objects, function values, modules,
+and exceptions against the RuneScript VM. The emitter selects compact
+instructions and uses primitive operations for eligible signed arithmetic.
+A test APK also launches the generated DEX on both images. The
+[Android DEX guide](docs/guide/57-android-dex.md) lists coverage and test commands.
+Use [`build --target apk`](docs/guide/58-rune-android.md) to build a signed
+debug APK. `rune:android` provides native Views and templates, inline and
+linked CSS, keyed View reuse, typed events, named routes and app-private
+storage. It also reads packaged assets and localized string resources.
+[`rune:archive`](docs/guide/59-rune-archive.md) provides ZIP, USTAR and gzip
+in the Go VM and on ART.
+
+On Android, `rune:room` provides app-private SQLite and explicit
+transactions. `rune:jni` packages NDK-built C and C++ sources behind typed
+DEX calls. [Android SQLite and JNI guide](docs/guide/60-android-room-jni.md)
+
+With the Android SDK and debug keystore set up, build the native counter example.
+
+```sh
+runescript build --target apk --app-id org.example.runecounter \
+  -o counter.apk examples/android/counter.rsc
+```
+
+APK builds support release signing and automatically split oversized DEX
+identifier pools across `classes.dex`, `classes2.dex`, and later files.
+The compiler-generated multidex APK and the release fixture both ran on
+API 23 and API 37 x86-64 emulators. A physical phone also ran the
+release-signed three-DEX counter and showed both screens after the
+window-inset fix. The build profile uses minimum API 23 and compile and
+target API 36. See the [Android guide](docs/guide/58-rune-android.md)
+for signing options and device tests.
+
+#### Android APK benchmark
+
+The native counter example was compared with a handwritten Java counter
+compiled with D8 in debug mode. Both signed debug APKs used native Android
+views and passed the same counter, click, and Back checks.
+
+| Metric | Java + D8 | RuneScript direct DEX |
+| --- | ---: | ---: |
+| API 23 median cold launch | 580 ms | 589 ms |
+| API 37 median cold launch | 1,025 ms | 1,011 ms |
+| Signed debug APK | 12.4 KiB | 16.4 KiB |
+| Uncompressed `classes.dex` | 5.7 KiB | 11.0 KiB |
+
+Cold launch is the Android activity launch time reported by `am start -W`
+after a process force-stop. On each x86-64 emulator, the order of the two APKs was
+alternated, with 10 measured launches per APK after two
+warm-up launches. The median gaps were small relative to run-to-run variation.
+Sustained ART throughput remains unmeasured.
 
 ### Experimental Linux x86 and x86-64 backends
 
@@ -862,6 +926,8 @@ CGO_ENABLED=1 go build -tags runescript_gfx -o snake-linux-amd64 ./examples/nati
 - [Computed signals and effects](docs/guide/31-reactivity.md) · [Scheduling](docs/guide/41-scheduling.md)
 - [Markdown, URLs and HTML escaping](docs/guide/44-markdown-url.md) · [Runnable example](examples/content.rsc)
 - [Styling](docs/guide/46-styling.md) · [Web CLI](docs/guide/47-web-cli.md) · [HMR, DevTools and browser testing](docs/guide/48-browser-tools.md)
+- [Android DEX compilation and ART testing](docs/guide/57-android-dex.md) · [Android target design](docs/design/android-dex.md)
+- [Native Android apps with `rune:android`](docs/guide/58-rune-android.md) · [Archive operations with `rune:archive`](docs/guide/59-rune-archive.md)
 - [Desktop and WASM graphics](docs/guide/25-native-graphics.md)
 - [Diagnostics reference](docs/guide/08-diagnostics.md)
 - [Coming from ActionScript 3](docs/guide/09-coming-from-actionscript.md)

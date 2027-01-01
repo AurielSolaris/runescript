@@ -1,0 +1,4 @@
+package dexfixture;
+public semver version = 1.0.0;
+
+public int crossModule(int x) { return x + 1; }

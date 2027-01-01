@@ -170,6 +170,31 @@ go test ./...
 > כמו ב-Perl, הסיומת היא מוסכמה בלבד: ה-CLI והוראות `use` של קבצים מקבלים כל שם
 > קובץ, כל עוד הקובץ מכיל RuneScript.
 
+## בניית DEX ו־APK ניסיונית ל־Android
+
+RuneScript מפיק DEX ישירות עבור ART. [מדריך DEX ל־Android](../../docs/guide/57-android-dex.md) מתאר את היכולות הנתמכות ואת הבדיקות.
+
+</div>
+
+```sh
+./runescript build --target dex -o classes.dex tests/testdata/dex/branch-call.rsc
+```
+
+<div dir="rtl">
+
+לאחר הגדרת Android SDK ומאגר מפתחות לניפוי שגיאות, אפשר לבנות APK חתום לדוגמת המונה.
+
+</div>
+
+```sh
+runescript build --target apk --app-id org.example.runecounter \
+  -o counter.apk examples/android/counter.rsc
+```
+
+<div dir="rtl">
+
+[מדריך יישומי Android](../../docs/guide/58-rune-android.md) מתאר תצוגות, ריבוי קובצי DEX, חתימה ובדיקות במכשיר. [מדריך SQLite ו־JNI](../../docs/guide/60-android-room-jni.md) מתאר שימוש במסדי נתונים ובספריות מקומיות.
+
 ## בנייה לקוד מכונה ו־Rune libc
 
 בלינוקס אפשר לבנות קובצי הרצה ל־x86 ול־x86-64. בנייה ל־32 סיביות דורשת קובצי פיתוח של glibc ל־32 סיביות. הדגל `--simd` מפעיל SSE2 עבור x86.

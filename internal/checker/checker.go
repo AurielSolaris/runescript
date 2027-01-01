@@ -63,11 +63,12 @@ type Info struct {
 	// DOM reports whether the program uses rune:dom; DOMUses are those
 	// use declarations. Signals maps calls that create, read, or set a
 	// rune; DOMCalls maps calls of rune:dom functions to their name.
-	DOM        bool
-	DOMUses    []*ast.UseDecl
-	NativeUses []*ast.UseDecl
-	Signals    map[*ast.CallExpr]SignalOp
-	DOMCalls   map[*ast.CallExpr]string
+	DOM         bool
+	DOMUses     []*ast.UseDecl
+	NativeUses  []*ast.UseDecl
+	AndroidUses []*ast.UseDecl
+	Signals     map[*ast.CallExpr]SignalOp
+	DOMCalls    map[*ast.CallExpr]string
 	// QualRefs maps pkg.name used as a value to the function it names.
 	QualRefs map[*ast.SelectorExpr]*FuncSym
 	// TypeRefs holds the type every written type resolved to.
@@ -360,7 +361,9 @@ func (c *checker) useDecls(f *loader.File) {
 					WithHelp("available: std:" + strings.Join(paths, ", std:"))
 				continue
 			}
-			if pkg.NativeOnly {
+			if pkg.Path == "rune:android" || pkg.Path == "rune:room" || pkg.Path == "rune:jni" {
+				c.info.AndroidUses = append(c.info.AndroidUses, u.Decl)
+			} else if pkg.NativeOnly && pkg.Path != "rune:archive" {
 				c.info.NativeUses = append(c.info.NativeUses, u.Decl)
 			}
 			q := u.Qualifier

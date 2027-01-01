@@ -252,6 +252,7 @@ func (l *loader) loadInPackage(src *diagnostics.Source, info os.FileInfo, bundle
 	}
 	before := len(l.diags)
 	l.lowerUITemplates(file)
+	l.lowerAndroidTemplates(file, src)
 	if len(l.diags) != before {
 		return f
 	}
@@ -314,7 +315,7 @@ func Classify(path string) (Kind, string) {
 		return UseBundled, "ui"
 	case "rune.gfx", "rune.gui", "rune.unix":
 		return UseStd, "rune:" + path[len("rune."):]
-	case "rune:gfx", "rune:gui", "rune:unix", "rune:ui/desktop":
+	case "rune:gfx", "rune:gui", "rune:unix", "rune:ui/desktop", "rune:android", "rune:archive", "rune:room", "rune:jni":
 		return UseStd, path
 	}
 	if name, ok := strings.CutPrefix(path, "std:"); ok {

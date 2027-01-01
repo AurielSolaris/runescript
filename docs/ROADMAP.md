@@ -326,6 +326,36 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
 - [ ] Evaluate a precompiled WebAssembly input format against the bundled
   source runner before adding a new artifact format.
 
+## Android
+
+- [x] Emit standalone DEX for integer branches and direct calls.
+- [x] Run the generated fixture under ART on pinned API 23 and API 37 images.
+- [x] Install and launch a disposable APK containing RuneScript-generated DEX
+  on both images. The fixture supplies its own Activity.
+- [x] Produce and launch debug and release-signed APKs with `build --target apk`.
+- [x] Expand the DEX core language subset and check VM parity on both ART images.
+  The fixtures cover typed nulls, checked numbers, strings, collections, objects,
+  function values, modules and exceptions. The emitter includes source positions.
+- [x] Add the initial [`rune:android`](guide/58-rune-android.md) Activity module
+  with native views, typed events, routing, app storage, and inline and linked CSS.
+- [x] Add [`rune:archive`](guide/59-rune-archive.md) ZIP, USTAR and gzip in the
+  Go VM and Android DEX.
+- [ ] Expand lifecycle components, permissions, Android bindings, and reactive
+  templates beyond the initial Activity UI.
+- [x] Split APK DEX automatically and verify cross-DEX execution on API 23 and 37.
+- [x] Add keyed native UI composition, scrolling, asset and resource bindings.
+- [x] Launch the release-signed multidex counter on a physical Android phone
+  and verify native input and the result screen after the window-inset fix.
+- [ ] Document physical arm64 and representative OEM configurations and
+  verify them with the full compatibility checks.
+- [x] Use the NekoChat pilot to validate Android SQLite through `rune:room`,
+  an NDK-built scripted reply through `rune:jni`, and Activity-scoped
+  callback cancellation on both emulator profiles.
+- [ ] Add the native inference interface and test it on physical arm64.
+- [ ] Evaluate AAB publishing when an app needs it.
+
+[Android DEX guide and emulator setup](guide/57-android-dex.md#prepare-a-test-emulator) · [Architecture and milestones](design/android-dex.md).
+
 ## Later
 
 - [ ] Audio in `rune:gfx`
