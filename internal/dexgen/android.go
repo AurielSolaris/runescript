@@ -7,6 +7,7 @@ import (
 )
 
 const (
+	linearDesc       = "Landroid/widget/LinearLayout;"
 	activityDesc     = "Landroid/app/Activity;"
 	launcherDesc     = "Lrunescript/generated/RuneActivity;"
 	viewDesc         = "Landroid/view/View;"
@@ -27,7 +28,7 @@ const (
 type androidProgram struct {
 	activity, screen, routes, history *fieldRef
 	show, back, click                 *methodRef
-	input                             *methodRef
+	input, updateKeyed, assetText     *methodRef
 	lifecycle                         map[string]*fieldRef
 	usesInput, usesLifecycle          bool
 	usesClicks, usesRoutes            bool
@@ -303,7 +304,7 @@ func (c *compiler) androidWidget(t string) register {
 	return view
 }
 func (c *compiler) androidContainer(name string, children register) register {
-	t := "Landroid/widget/LinearLayout;"
+	t := linearDesc
 	if name == "box" {
 		t = "Landroid/widget/FrameLayout;"
 	}
@@ -369,6 +370,29 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 	switch name := n.Func.Name; name {
 	case "column", "row", "box":
 		return c.androidContainer(name, args[0])
+	case "scroll":
+		view := c.androidWidget("Landroid/widget/ScrollView;")
+		c.nonnull(args[0])
+		c.call(invokeVirtual, groupDesc, "addView", "V", []string{viewDesc}, ref(view), at(0))
+		return view
+	case "keyedColumn":
+		view := c.androidWidget(linearDesc)
+		c.call(invokeVirtual, linearDesc, "setOrientation", "V", []string{"I"}, ref(view), word(c.const32(1)))
+		c.call(invokeVirtual, viewDesc, "setTag", "V", []string{objectDesc}, ref(view), ref(c.plainObject(mapDesc)))
+		c.invoke(invokeStatic, c.b.androidKeyedMethod(), ref(view), at(0), at(1))
+		return view
+	case "updateKeyedColumn":
+		c.invoke(invokeStatic, c.b.androidKeyedMethod(), at(0), at(1), at(2))
+	case "assetText":
+		return c.invoke(invokeStatic, c.b.androidAssetMethod(), at(0))
+	case "resourceString":
+		return c.androidResourceString(args[0], args[1])
+	case "sdkVersion":
+		sdk := c.d.field("Landroid/os/Build$VERSION;", "SDK_INT", "I")
+		value := c.take(1)
+		c.emit(0x60 | uint16(value)<<8)
+		c.index(&sdk.symbol, false)
+		return c.boxInt(value)
 	case "text", "button", "textField":
 		t := map[string]string{"text": textViewDesc, "button": "Landroid/widget/Button;", "textField": "Landroid/widget/EditText;"}[name]
 		view := c.androidWidget(t)

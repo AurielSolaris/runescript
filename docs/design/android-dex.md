@@ -4,7 +4,7 @@ Research and architecture proposal for RuneScript at `02390eb`, including the wo
 
 **Recommendation.** Add a Go backend that lowers verified RuneScript IR to a typed DEX control-flow representation and emits standard DEX directly. Add a separate APK builder that consumes the same DEX artifact and delegates Android resource linking, alignment, and signing to installed SDK tools. Generate an Android component adapter as ordinary DEX. Use ART for managed execution and memory, and use small compiled helpers for RuneScript semantics. Build the Android UI around RuneScript templates and typed components, with Android Views as the initial presenter.
 
-**First release boundary.** Ship a single-DEX, directly installable APK for a documented language subset. Use DEX `035` with conservative descriptor names, and pin `minSdk=23`, `compileSdk=36` and `targetSdk=36` for the reference profile. API 23 is the initial test floor. Compatibility claims apply to the tested device and runtime configurations. Features outside the implemented subset receive source-located diagnostics. Require actual startup and execution on ART before advertising Android support.
+**Initial milestone boundary.** Start with a single-DEX, directly installable APK for a documented language subset. Use DEX `035` with conservative descriptor names, and pin `minSdk=23`, `compileSdk=36` and `targetSdk=36` for the reference profile. API 23 is the initial test floor. Compatibility claims apply to the tested device and runtime configurations. Features outside the implemented subset receive source-located diagnostics. Require actual startup and execution on ART before advertising Android support.
 
 ## A. Android architecture
 
@@ -87,7 +87,7 @@ The local D8 fixture included a static Java method with descriptor `(JJ)J`. Its 
 2. **Code structure.** Decode every instruction, reject version-invalid opcodes and bad operand widths, validate branch and payload destinations and try ranges, and ensure method frame/prototype agreement.
 3. **Method verification and resolution.** Propagate register states along normal and exception edges. Reads must be initialized and compatible with the operation. Merges must yield types usable by downstream instructions. Validate wide pair consistency, uninitialized allocation and constructor transitions, invocation kinds, access, argument and return types, result adjacency and handler entry. A throwing instruction's exceptional edge must use the exceptional state, which can differ from its successful outgoing state. Run on actual ART with the Android boot classpath. Missing symbols, access errors and linkage need runtime coverage even after structure checks pass.
 4. **Capacity.** The spec caps type IDs and prototype IDs at 65,535 each. Track the ordinary 16-bit field and method reference space as a 65,536-entry emitter budget, including external references. Track string indexes at their use sites because only some encodings have wider forms. Check call-site and method-handle operand widths if enabled, word counts, register limits, branch displacement, protected range and handler sizes, and checked file offsets before writing. Report the exhausted pool or method with actionable counts. Never truncate an index.
-5. **Multidex.** Partition by whole class, compute each partition's transitive reference footprint for its emitted content, and build independent pools for each DEX. Resolve cross-DEX references symbolically through the application class loader. Start with one file and fail on overflow. Later emit `classes.dex`, `classes2.dex`, etc. Android 5.0/API 21 and newer support native APK multidex. Pre-21 bootstrap handling is outside the proposal.
+5. **Multidex.** Partition by whole class, compute each partition's transitive reference footprint for its emitted content, and build independent pools for each DEX. Resolve cross-DEX references symbolically through the application class loader. Emit one file when the application fits. On overflow, emit separate `classes.dex`, `classes2.dex`, and later files. Android 5.0/API 21 and newer support native APK multidex. Pre-21 bootstrap handling is outside the proposal.
 
 Disassembly and independent structural checks catch different failures than ART's verifier. A verifier pass still needs tests that execute the methods and assert RuneScript behavior. [DEX format](https://source.android.com/docs/core/runtime/dex-format) · [Static and bytecode constraints](https://source.android.com/docs/core/runtime/constraints) · [ART method verifier](https://android.googlesource.com/platform/art/%2B/master/runtime/verifier/method_verifier.cc) · [Multidex](https://developer.android.com/build/multidex).
 
@@ -360,8 +360,34 @@ round trips, malformed ZIP input, duplicate names, Unicode ZIP entries and
 traversal rejection. The [native APK smoke test](../../scripts/android/check-android-app.sh)
 exercises click and text events, Back, and storage after process restart.
 
-Services, receivers, providers, permission APIs, reactive template control
-flow, and release signing remain follow-on work. Keep the compiler, packaged application, install behavior and execution assertions independently measurable at every milestone.
+### Milestone 5 implementation
+
+When all references fit, the compiler preserves the single-DEX layout.
+Otherwise it distributes compiler-generated static methods and fields into
+classes, retaining their logical identity and remapping all references to
+their final owners. A deterministic greedy partition budgets the direct
+references from each class's instructions, signatures, fields, interfaces
+and handlers. Each image allocates its own pools and resolves its own
+instruction fixups. A class that still exceeds the budget after subdivision
+produces a build diagnostic. The APK builder packages the numbered DEX
+entries before ZIP alignment and signing. ART links them in the application's
+normal class loader. The standalone DEX command retains its single-file contract.
+
+The host test forces the actual 65,536-method limit with 65,537 synthetic
+definitions, checks individually that the methods survive, and compares
+both output builds byte for byte. A reduced test budget splits the real
+counter into three DEX files and exercises cross-DEX startup, callbacks,
+navigation and preferences. The release fixture uses a temporary key and
+verifies linked strings, assets, API level lookup, native scrolling and
+keyed View reuse on API 23 and API 37 x86-64 emulators. The build profile
+uses minimum API 23 and compile and target API 36.
+
+The APK runtime uses RuneScript-generated code and public device platform
+APIs. Multidex, keyed views and release signing add no redistributed
+dependencies. AAPT2, zipalign and apksigner remain installed SDK tools.
+Physical arm64 and OEM validation, services, receivers, providers,
+permission APIs, automatic reactive template blocks, JNI and AAB remain
+follow-on scope.
 
 ### NekoChat as an integration application
 

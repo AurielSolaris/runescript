@@ -332,7 +332,7 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
 - [x] Run the generated fixture under ART on pinned API 23 and API 37 images.
 - [x] Install and launch a disposable APK containing RuneScript-generated DEX
   on both images. The fixture supplies its own Activity.
-- [x] Produce and launch a signed debug APK with `build --target apk`; release signing remains open.
+- [x] Produce and launch debug and release-signed APKs with `build --target apk`.
 - [x] Expand the DEX core language subset and check VM parity on both ART images.
   The fixtures cover typed nulls, checked numbers, strings, collections, objects,
   function values, modules and exceptions. The emitter includes source positions.
@@ -342,7 +342,10 @@ Depends on: floats (v0.5), arrays (v0.6), classes or opaque native types (v0.8),
   Go VM and Android DEX.
 - [ ] Expand lifecycle components, permissions, Android bindings, and reactive
   templates beyond the initial Activity UI.
-- [ ] Add multidex and broader device coverage.
+- [x] Split APK DEX automatically and verify cross-DEX execution on API 23 and 37.
+- [x] Add keyed native UI composition, scrolling, asset and resource bindings.
+- [ ] Expand compatibility evidence to physical arm64 and representative OEM devices.
+- [ ] Evaluate AAB publishing and JNI integration when an app needs them.
 
 [Android DEX guide and emulator setup](guide/56-android-dex.md#prepare-a-test-emulator) · [Architecture and milestones](design/android-dex.md).
 

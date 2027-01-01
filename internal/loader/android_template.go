@@ -220,12 +220,12 @@ func (c *androidMarkup) view(el *ast.MElement, ancestors []uiMarkup) ast.Expr {
 	}
 	path[len(path)-1] = node
 
-	build := map[string]string{"Column": "column", "Row": "row", "Box": "box", "Text": "text", "Button": "button", "TextField": "textField"}[el.Name]
+	build := map[string]string{"Column": "column", "Row": "row", "Box": "box", "Scroll": "scroll", "Text": "text", "Button": "button", "TextField": "textField"}[el.Name]
 	if build == "" {
 		c.loader.errorf(diagnostics.TmplUnknownElement, span, "unknown Android component <%s>", el.Name)
 		return uiIdent("invalidAndroidView", span)
 	}
-	viewGroup := build == "column" || build == "row" || build == "box"
+	viewGroup := build == "column" || build == "row" || build == "box" || build == "scroll"
 	for _, attr := range el.Attrs {
 		k := attr.Name
 		switch k {
@@ -248,7 +248,7 @@ func (c *androidMarkup) view(el *ast.MElement, ancestors []uiMarkup) ast.Expr {
 	}
 	var expr ast.Expr
 	if viewGroup {
-		if axis := values["flex-direction"]; axis != "" && build != "box" {
+		if axis := values["flex-direction"]; axis != "" && (build == "column" || build == "row") {
 			build = axis
 		}
 		var nodes []ast.Expr
@@ -262,7 +262,15 @@ func (c *androidMarkup) view(el *ast.MElement, ancestors []uiMarkup) ast.Expr {
 				c.styleError(child.NodeSpan(), "%s expects components or interpolated Views", el.Name)
 			}
 		}
-		expr = c.call(build, span, &ast.ArrayLit{Elems: nodes, Span: span})
+		if build == "scroll" {
+			if len(nodes) != 1 {
+				c.styleError(span, "Scroll expects one child View; wrap multiple children in a Column")
+				return uiIdent("invalidAndroidView", span)
+			}
+			expr = c.call(build, span, nodes[0])
+		} else {
+			expr = c.call(build, span, &ast.ArrayLit{Elems: nodes, Span: span})
+		}
 	} else {
 		var text ast.Expr = &ast.StringLit{Value: "", Span: span}
 		if a := attrs["text"]; a != nil {

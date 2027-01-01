@@ -181,6 +181,10 @@ func (c *compiler) streamInput(list register, op string) register {
 	return input
 }
 func (c *compiler) streamBytes(in, total register, op string) register {
+	return c.readStream(in, total, func() { c.archiveLimit(total, archiveio.MaxBytes, op) })
+}
+
+func (c *compiler) readStream(in, total register, checkLimit func()) register {
 	out := c.plainObject(byteOutput)
 	buffer := c.array(byteArray, c.const32(4096))
 	loop, done := &label{}, &label{}
@@ -188,7 +192,7 @@ func (c *compiler) streamBytes(in, total register, op string) register {
 	read := c.call(invokeVirtual, inputStream, "read", "I", []string{byteArray}, ref(in), ref(buffer))
 	c.ifZero(0x3a, read, done)
 	c.move(total, word(c.intBinary(0x90, total, read)))
-	c.archiveLimit(total, archiveio.MaxBytes, op)
+	checkLimit()
 	c.call(invokeVirtual, outputStream, "write", "V", []string{byteArray, "I", "I"}, ref(out), ref(buffer), word(c.const32(0)), word(read))
 	c.jump(loop)
 	c.mark(done)

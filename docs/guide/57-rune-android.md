@@ -3,7 +3,7 @@
 `rune:android` builds native Android views and binds events directly to
 RuneScript callbacks. The APK contains an emitted DEX launcher Activity and
 the application code. Build Tools link resources, align the package, and
-sign it with an Android debug keystore.
+sign it with the selected keystore.
 
 ## Build and launch
 
@@ -26,18 +26,63 @@ The generated debug app declares minimum API 23, target API 36, and one
 exported launcher. A source file without an explicit output path produces
 a sibling `.apk`. Use `--android-sdk` or `--android-build-tools` to select
 the installed toolchain. Use `--android-res` and `--android-assets` to
-package a resource tree or raw assets. This command currently produces
-debug APKs.
+package a resource tree or raw assets. APK builds use debug signing by default.
+Use `--app-version-code` and `--app-version-name` to set Android package
+version metadata. Both default to `1`.
+
+## Release signing and multidex
+
+Use `--android-release` with a caller-provided keystore and alias. Set
+`RUNESCRIPT_ANDROID_KS_PASS` in the build environment for the keystore
+password. If the key uses a separate password, set
+`RUNESCRIPT_ANDROID_KEY_PASS` as well.
+
+```sh
+./runescript build --target apk --android-release --app-id org.example.runecounter \
+  --app-version-code 2 --app-version-name 1.1 \
+  --android-keystore release.jks --android-key-alias release \
+  -o counter-release.apk examples/android/counter.rsc
+```
+
+The release manifest disables debugging. Both profiles align and verify
+the signed APK. APK publication through Google Play has separate packaging
+and policy requirements. [Android signing guide](https://developer.android.com/tools/apksigner)
+
+The APK compiler automatically partitions large programs across
+`classes.dex`, `classes2.dex`, and later entries. Each file has separate
+DEX identifier pools. The Activity launcher and generated program entry
+are placed first. ART loads the entries through the app class loader.
+An indivisible method or generated class whose references exceed a DEX
+pool limit produces a diagnostic. Standalone `--target dex` emits one file.
+For testing, `--android-dex-limit N` reduces the per-file method, field,
+type and prototype budgets.
+
+[Android multidex documentation](https://developer.android.com/build/multidex)
 
 ## Templates and native views
 
 A function returning `android.View` can end in the same
 `template { … }` syntax used for `rune:dom` and `rune:ui`. Use
 `{{ expression }}` for text or a child view. The initial components are
-`Column`, `Row`, `Box`, `Text`, `TextField`, and `Button`. Containers
+`Column`, `Row`, `Box`, `Scroll`, `Text`, `TextField`, and `Button`. Containers
 take child views and text controls take text. The corresponding procedural
 constructors are `column`, `row`, `box`, `text`, `textField`, and
-`button`.
+`button`. Use `<Scroll>` or `android.scroll(view)` for a native vertical
+`ScrollView` with one child.
+
+## Keyed view composition
+
+`android.keyedColumn(keys, factory)` takes an `Array<string>` and a
+`View(string)` factory. Use `android.updateKeyedColumn(column, keys, factory)`
+on the Activity thread to change the order or membership. Existing keys
+retain their View instances and edited text. Each new key invokes the
+factory and requires a fresh unattached View. Duplicate keys raise
+`ArgumentError`. A removed key gets a fresh View if it returns.
+
+The column is a native View and can be interpolated into a template or
+used directly. Updates reattach the children in the supplied order, so
+focus and selection across a reorder depend on Android. Use distinct keys
+for distinct rows. Update content on an existing View explicitly.
 
 [The counter example](../../examples/android/counter.rsc) uses
 `on:click={{ increment }}` on a button and
@@ -80,6 +125,9 @@ selectors and properties.
 | `currentRoute()` | Read the current route name, which can be `string.null` before navigation. |
 | `onResume(callback)`, `onPause(callback)`, `onDestroy(callback)` | Register a `void()` callback for the corresponding Activity event. Each registration replaces the callback for that event. |
 | `get(key, default)`, `put(key, value)`, `remove(key)` | Read or modify app-private string preferences. Writes persist across process restarts. |
+| `resourceString(name, fallback)` | Look up a string packaged with `--android-res` by resource name, using Android's current configuration. Return the fallback for a missing ID. |
+| `assetText(path)` | Read an asset packaged with `--android-assets` as UTF-8 text, with a 1 MiB limit. Missing, oversized, or unreadable assets raise `ArgumentError`. |
+| `sdkVersion()` | Read the connected device's Android API level. |
 | `log(text)`, `finish()` | Log to the Android `RuneScript` tag or finish the Activity. |
 
 The generated launcher enters `main()` on the Activity thread. Register
@@ -89,8 +137,8 @@ storage and recreate Views through route factories. Preference writes are
 synchronous, so use them for small values.
 
 This milestone covers Activity applications and basic native events.
-Services, receivers, providers, permissions, deep links, reactive template
-blocks, and release signing have separate scope in the
+Services, receivers, providers, permissions, deep links, automatic reactive
+template blocks, JNI and AAB have separate scope in the
 [Android target roadmap](../design/android-dex.md).
 
 ## Test on an emulator
@@ -109,3 +157,15 @@ images. It checks that the linked stylesheet changes native layout and that
 text entry, click handlers, Android Back, and persisted state work in the
 installed APK. Physical devices and other Android builds require their own
 verification.
+
+Force the same counter to cross DEX boundaries and run the release fixture.
+
+```sh
+RUNESCRIPT_ANDROID_DEX_LIMIT=55 scripts/android/check-android-app.sh \
+  ./runescript "$ANDROID_HOME" 36.0.0 emulator-5554
+scripts/android/check-android-features.sh ./runescript "$ANDROID_HOME" 36.0.0 emulator-5554
+```
+
+Both checks passed on the API 23 and API 37 images. The release fixture
+generates a disposable signing key and asserts resource lookup, asset reads
+and errors, and state reuse across keyed updates.

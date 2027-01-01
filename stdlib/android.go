@@ -12,8 +12,13 @@ func init() {
 	callback := types.NewFunc(nil, void)
 	factory := types.NewFunc(nil, view)
 	views := types.NewArray(view)
+	keys := types.NewArray(text)
+	keyedFactory := types.NewFunc([]*types.Type{text}, view)
 	p.add(
 		fn("column", view, nil, views), fn("row", view, nil, views), fn("box", view, nil, views),
+		fn("scroll", view, nil, view), fn("keyedColumn", view, nil, keys, keyedFactory),
+		fn("updateKeyedColumn", void, nil, view, keys, keyedFactory),
+		fn("assetText", text, nil, text), fn("resourceString", text, nil, text, text), fn("sdkVersion", integer, nil),
 		fn("text", view, nil, text), fn("button", view, nil, text, callback), fn("textField", view, nil, text),
 		fn("writeText", void, nil, view, text), fn("readText", text, nil, view),
 		fn("onInput", view, nil, view, types.NewFunc([]*types.Type{text}, void)),

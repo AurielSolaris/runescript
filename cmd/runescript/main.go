@@ -62,7 +62,9 @@ const usage = `usage:
   runescript build [flags] --target apk --app-id <id> [-o <out.apk>] <file>
                              build an Android debug APK with a generated launcher
                              --app-label, --android-sdk, --android-build-tools,
-                             --android-keystore, --android-res, --android-assets
+                             --android-keystore, --android-res, --android-assets,
+                             --android-dex-limit, --android-release, --android-key-alias,
+                             --app-version-code, --app-version-name
   runescript build [flags] --target board [--board <id>] [--emit asm|obj|elf] [-o <out>] <file>
                              cross-compile a board program (default artifact: ELF)
   runescript boards          list supported board targets
@@ -343,11 +345,16 @@ func build(args []string, stdout, stderr io.Writer) int {
 	splitRoutes := fs.Bool("split-routes", false, "")
 	extractCSS := fs.Bool("extract-css", false, "")
 	var android androidbuild.Options
+	androidDEXLimit := fs.Int("android-dex-limit", 0, "testing cap for indexed references per APK DEX (0 = format limits)")
 	fs.StringVar(&android.AppID, "app-id", "", "Android application ID")
 	fs.StringVar(&android.Label, "app-label", "", "Android launcher label")
 	fs.StringVar(&android.SDK, "android-sdk", "", "Android SDK root")
 	fs.StringVar(&android.BuildTools, "android-build-tools", "36.0.0", "Android SDK Build Tools version")
-	fs.StringVar(&android.KeyStore, "android-keystore", "", "Android debug keystore")
+	fs.StringVar(&android.KeyStore, "android-keystore", "", "Android signing keystore")
+	fs.BoolVar(&android.Release, "android-release", false, "sign a non-debuggable APK with an explicit keystore")
+	fs.StringVar(&android.KeyAlias, "android-key-alias", "", "release keystore alias")
+	fs.UintVar(&android.VersionCode, "app-version-code", 1, "Android app version code")
+	fs.StringVar(&android.VersionName, "app-version-name", "1", "Android app version name")
 	fs.StringVar(&android.Resources, "android-res", "", "Android resource directory")
 	fs.StringVar(&android.Assets, "android-assets", "", "Android raw assets directory")
 	var assets []string
@@ -389,7 +396,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	if *target != "apk" {
 		var flagName string
 		fs.Visit(func(f *flag.Flag) {
-			if strings.HasPrefix(f.Name, "android-") || f.Name == "app-id" || f.Name == "app-label" {
+			if strings.HasPrefix(f.Name, "android-") || strings.HasPrefix(f.Name, "app-") {
 				flagName = f.Name
 			}
 		})
@@ -397,6 +404,9 @@ func build(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "runescript: --%s requires --target apk\n", flagName)
 			return exitUsage
 		}
+	} else if *androidDEXLimit < 0 || *androidDEXLimit > 65536 {
+		fmt.Fprintln(stderr, "runescript: --android-dex-limit must be in 0..65536")
+		return exitUsage
 	} else if android.AppID == "" {
 		fmt.Fprintln(stderr, "runescript: --target apk requires --app-id")
 		return exitUsage
@@ -556,7 +566,8 @@ func build(args []string, stdout, stderr io.Writer) int {
 		}, stderr)
 	}
 	if *target == "apk" {
-		return buildMachine(in, "APK", dexgen.EmitAPK, func(dex []byte) error {
+		emit := func(p *ir.Program) ([][]byte, error) { return dexgen.EmitAPK(p, *androidDEXLimit) }
+		return buildMachine(in, "APK", emit, func(dex [][]byte) error {
 			return androidbuild.Build(dex, *out, android)
 		}, stderr)
 	}
@@ -607,7 +618,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func buildMachine(in driver.Input, target string, emit func(*ir.Program) ([]byte, error), write func([]byte) error, stderr io.Writer) int {
+func buildMachine[T any](in driver.Input, target string, emit func(*ir.Program) (T, error), write func(T) error, stderr io.Writer) int {
 	info, ds, err := driver.CheckInput(in)
 	if len(ds) != 0 {
 		report(stderr, ds)

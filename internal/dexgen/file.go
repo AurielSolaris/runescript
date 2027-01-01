@@ -159,7 +159,7 @@ type file struct {
 	mapItems []section
 }
 
-func (d *dexFile) write() ([]byte, error) {
+func (d *dexFile) registerMetadata() {
 	for _, c := range d.classes {
 		for _, iface := range c.interfaces {
 			d.typ(iface)
@@ -177,7 +177,17 @@ func (d *dexFile) write() ([]byte, error) {
 			}
 		}
 	}
-	if len(d.types) > 65535 || len(d.protos) > 65535 || len(d.methods) > 65536 || len(d.fields) > 65536 {
+}
+
+func (d *dexFile) fits(limit int) bool {
+	return len(d.types) <= min(65535, limit) && len(d.protos) <= min(65535, limit) &&
+		len(d.methods) <= limit && len(d.fields) <= limit
+}
+
+func (d *dexFile) write() ([]byte, error) {
+	d.registerMetadata()
+
+	if !d.fits(65536) {
 		return nil, fmt.Errorf("DEX identifier pool limit exceeded")
 	}
 	stringNames := make([]string, 0, len(d.strings))

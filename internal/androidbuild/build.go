@@ -19,13 +19,16 @@ const Launcher = "runescript.generated.RuneActivity"
 
 type Options struct {
 	SDK, BuildTools, AppID, Label, Resources, Assets, KeyStore string
+	Release                                                    bool
+	KeyAlias, VersionName                                      string
+	VersionCode                                                uint
 }
 
 var appID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
 
-// Build produces a signed debug APK. SDK tools handle binary resources,
+// Build produces a signed APK. SDK tools handle binary resources,
 // alignment and signing; the DEX never passes through a classfile compiler.
-func Build(dex []byte, output string, opts Options) error {
+func Build(dex [][]byte, output string, opts Options) error {
 	if !appID.MatchString(opts.AppID) {
 		return fmt.Errorf("invalid Android application ID %q", opts.AppID)
 	}
@@ -39,8 +42,31 @@ func Build(dex []byte, output string, opts Options) error {
 	if opts.SDK == "" {
 		opts.SDK = filepath.Join(home, "Android", "Sdk")
 	}
-	if opts.KeyStore == "" {
-		opts.KeyStore = filepath.Join(home, ".android", "debug.keystore")
+	if opts.VersionCode == 0 || opts.VersionCode > 2147483647 || opts.VersionName == "" {
+		return fmt.Errorf("Android app version requires a positive 32-bit code and a nonempty name")
+	}
+	signingArgs := []string{"--ks-key-alias", "androiddebugkey", "--ks-pass", "pass:android", "--key-pass", "pass:android"}
+	if opts.Release {
+		if opts.KeyStore == "" || opts.KeyAlias == "" {
+			return fmt.Errorf("--android-release requires --android-keystore and --android-key-alias")
+		}
+		if opts.KeyAlias == "androiddebugkey" {
+			return fmt.Errorf("--android-release requires a release key alias")
+		}
+		if os.Getenv("RUNESCRIPT_ANDROID_KS_PASS") == "" {
+			return fmt.Errorf("--android-release requires RUNESCRIPT_ANDROID_KS_PASS")
+		}
+		signingArgs = []string{"--ks-key-alias", opts.KeyAlias, "--ks-pass", "env:RUNESCRIPT_ANDROID_KS_PASS"}
+		if os.Getenv("RUNESCRIPT_ANDROID_KEY_PASS") != "" {
+			signingArgs = append(signingArgs, "--key-pass", "env:RUNESCRIPT_ANDROID_KEY_PASS")
+		}
+	} else {
+		if opts.KeyAlias != "" {
+			return fmt.Errorf("--android-key-alias requires --android-release")
+		}
+		if opts.KeyStore == "" {
+			opts.KeyStore = filepath.Join(home, ".android", "debug.keystore")
+		}
 	}
 	if opts.Label == "" {
 		opts.Label = opts.AppID
@@ -64,16 +90,19 @@ func Build(dex []byte, output string, opts Options) error {
 		return nil
 	}
 
-	var label strings.Builder
+	var label, version strings.Builder
 	if err := xml.EscapeText(&label, []byte(opts.Label)); err != nil {
 		return err
 	}
-	manifest := fmt.Sprintf(`<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="1" android:versionName="1">
+	if err := xml.EscapeText(&version, []byte(opts.VersionName)); err != nil {
+		return err
+	}
+	manifest := fmt.Sprintf(`<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="%d" android:versionName="%s">
 <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36"/>
-<application android:label="%s" android:debuggable="true" android:allowBackup="false">
+<application android:label="%s" android:debuggable="%t" android:allowBackup="false">
 <activity android:name="%s" android:exported="true" android:enableOnBackInvokedCallback="false">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-</activity></application></manifest>`, opts.AppID, label.String(), Launcher)
+</activity></application></manifest>`, opts.AppID, opts.VersionCode, version.String(), label.String(), !opts.Release, Launcher)
 	manifestPath := filepath.Join(work, "AndroidManifest.xml")
 	if err := os.WriteFile(manifestPath, []byte(manifest), 0o600); err != nil {
 		return err
@@ -101,10 +130,11 @@ func Build(dex []byte, output string, opts Options) error {
 		return err
 	}
 	if _, err := os.Stat(opts.KeyStore); err != nil {
-		return fmt.Errorf("Android debug keystore: %w (use --android-keystore or generate one with Android Studio)", err)
+		return fmt.Errorf("Android keystore: %w", err)
 	}
-	if err := cmd("apksigner", "sign", "--ks", opts.KeyStore, "--ks-key-alias", "androiddebugkey",
-		"--ks-pass", "pass:android", "--key-pass", "pass:android", "--v4-signing-enabled", "false", "--out", signed, aligned); err != nil {
+	args := append([]string{"sign", "--ks", opts.KeyStore}, signingArgs...)
+	args = append(args, "--v4-signing-enabled", "false", "--out", signed, aligned)
+	if err := cmd("apksigner", args...); err != nil {
 		return err
 	}
 	if err := cmd("apksigner", "verify", signed); err != nil {
@@ -115,7 +145,10 @@ func Build(dex []byte, output string, opts Options) error {
 	}
 	return os.Rename(signed, output)
 }
-func addDEX(resources, output string, dex []byte) (err error) {
+func addDEX(resources, output string, dex [][]byte) (err error) {
+	if len(dex) == 0 {
+		return fmt.Errorf("APK requires at least one DEX image")
+	}
 	input, err := zip.OpenReader(resources)
 	if err != nil {
 		return err
@@ -132,8 +165,14 @@ func addDEX(resources, output string, dex []byte) (err error) {
 			return err
 		}
 	}
-	if err := out.Add("classes.dex", zip.Deflate, dex); err != nil {
-		return err
+	for i, image := range dex {
+		name := "classes.dex"
+		if i != 0 {
+			name = fmt.Sprintf("classes%d.dex", i+1)
+		}
+		if err := out.Add(name, zip.Deflate, image); err != nil {
+			return err
+		}
 	}
 	return out.Close()
 }

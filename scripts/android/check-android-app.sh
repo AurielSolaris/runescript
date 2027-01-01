@@ -22,9 +22,17 @@ if installed_path=$("$adb" -s "$serial" shell pm path "$pkg") && grep -q '^packa
     echo "Test package already exists on $serial" >&2
     exit 1
 fi
-"$runescript" build --target apk --android-sdk "$sdk" --android-build-tools "$3" \
+dex_flags=()
+if [[ -n ${RUNESCRIPT_ANDROID_DEX_LIMIT:-} ]]; then
+    dex_flags=(--android-dex-limit "$RUNESCRIPT_ANDROID_DEX_LIMIT")
+fi
+"$runescript" build --target apk "${dex_flags[@]}" --android-sdk "$sdk" --android-build-tools "$3" \
     --app-id "$pkg" --app-label "RuneScript Android Smoke" \
     -o "$work/smoke.apk" "$root/examples/android/counter.rsc"
+if [[ ${#dex_flags[@]} -ne 0 ]]; then
+    unzip -p "$work/smoke.apk" classes2.dex > "$work/classes2.dex"
+    "$sdk/build-tools/$3/dexdump" "$work/classes2.dex" > /dev/null
+fi
 "$adb" -s "$serial" install --no-incremental "$work/smoke.apk"
 installed=true
 python3 - "$adb" "$serial" "$pkg" <<'PY'

@@ -50,10 +50,19 @@ type static struct {
 func targetDiagnostic(site ir.Span, msg string) error {
 	return diagnostics.New(diagnostics.TargetDEX, site, "DEX target: %s", msg)
 }
-func Emit(p *ir.Program) ([]byte, error)    { return emit(p, false) }
-func EmitAPK(p *ir.Program) ([]byte, error) { return emit(p, true) }
+func Emit(p *ir.Program) ([]byte, error) {
+	images, err := emit(p, false, 0)
+	if err != nil {
+		return nil, err
+	}
+	return images[0], nil
+}
 
-func emit(p *ir.Program, apk bool) (data []byte, err error) {
+func EmitAPK(p *ir.Program, poolLimit int) ([][]byte, error) {
+	return emit(p, true, poolLimit)
+}
+
+func emit(p *ir.Program, apk bool, poolLimit int) (data [][]byte, err error) {
 	if err = ir.Verify(p); err != nil {
 		return nil, err
 	}
@@ -89,8 +98,13 @@ func emit(p *ir.Program, apk bool) (data []byte, err error) {
 	b.entry(p.Entry, p.EntrySite)
 	if apk {
 		b.androidLauncher()
+		return b.d.writeAPK(b.class, poolLimit)
 	}
-	return b.d.write()
+	image, err := b.d.write()
+	if err != nil {
+		return nil, err
+	}
+	return [][]byte{image}, nil
 }
 func desc(t *types.Type) string {
 	switch t.Kind {

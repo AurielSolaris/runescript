@@ -35,7 +35,7 @@ func TestAddDEXPreservesResourceEntries(t *testing.T) {
 		}
 
 		output := filepath.Join(dir, "unsigned.apk")
-		err = addDEX(source, output, []byte("native DEX"))
+		err = addDEX(source, output, [][]byte{[]byte("native DEX"), []byte("secondary DEX")})
 		if duplicate {
 			if err == nil {
 				t.Fatal("accepted duplicate classes.dex")
@@ -50,8 +50,8 @@ func TestAddDEXPreservesResourceEntries(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer apk.Close()
-		if len(apk.File) != 2 || apk.File[0].Name != "resources.arsc" || apk.File[0].Method != zip.Store ||
-			apk.File[1].Name != "classes.dex" {
+		if len(apk.File) != 3 || apk.File[0].Name != "resources.arsc" || apk.File[0].Method != zip.Store ||
+			apk.File[1].Name != "classes.dex" || apk.File[2].Name != "classes2.dex" {
 			t.Fatalf("unexpected APK entries: %v", apk.File)
 		}
 		dex, err := apk.File[1].Open()
