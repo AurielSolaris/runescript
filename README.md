@@ -6,7 +6,9 @@
 
 <p align="center">A statically typed, general-purpose language inspired by ActionScript, implemented in Go.</p>
 
-<p align="center"><a href="https://ko-fi.com/aurielsolaris">Support RuneScript with a voluntary donation on Ko-fi</a></p>
+<p align="center">
+  <a href="https://ko-fi.com/aurielsolaris"><img src="assets/support-me-on-kofi.png" alt="Support RuneScript with a voluntary donation on Ko-fi" width="196"></a>
+</p>
 
 <p align="center"><strong>English</strong> · <a href="localization/bn/README.md" lang="bn">বাংলা</a> (Bengali) · <a href="localization/heb/README.md" lang="he">עברית</a> (Hebrew)</p>
 
