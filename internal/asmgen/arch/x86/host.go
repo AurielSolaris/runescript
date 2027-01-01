@@ -105,6 +105,10 @@ func (g *generator) native(e *ir.CallNative) {
 		return
 	}
 	message := e.Pkg + "." + f.Name + ": %s"
+	if op >= abi.HostAsyncSpawn && op <= abi.HostAsyncAwait {
+		g.asyncCall(op, e, message)
+		return
+	}
 	if abi.UsesUIDesktop(op) {
 		g.uiDesktop = true
 	}

@@ -11,6 +11,8 @@ const GraphicsMarker = "; RuneScript requires system raylib\n"
 const UIDesktopMarker = "; RuneScript requires the OpenGL desktop presenter\n"
 const MatrixMarker = "; RuneScript requires native matrix support\n"
 const CryptoMarker = "; RuneScript requires system libcrypto\n"
+const AsyncMarker = "; RuneScript requires native async support\n"
+const AsyncDefine = "%define RS_ASYNC\n"
 
 // Keep these IDs in sync with the native runtime's operation enum.
 const (
@@ -159,6 +161,9 @@ const (
 	HostUIDesktopShow
 	HostUIDesktopFrame
 	HostUIDesktopClose
+	HostAsyncSpawn
+	HostAsyncAfter
+	HostAsyncAwait
 )
 
 func UsesUIDesktop(op int) bool {
@@ -179,6 +184,9 @@ func UsesMatrix(op int) bool {
 }
 
 var HostFunctions = map[string]int{
+	"async.spawn":           HostAsyncSpawn,
+	"async.after":           HostAsyncAfter,
+	"async.await":           HostAsyncAwait,
 	"rune:ui/desktop.show":  HostUIDesktopShow,
 	"rune:ui/desktop.frame": HostUIDesktopFrame,
 	"rune:ui/desktop.close": HostUIDesktopClose,
@@ -276,7 +284,7 @@ func Reference(t *types.Type) bool {
 		return true
 	case types.Opaque:
 		return t.Name == "io.Reader" || t.Name == "json.Value" ||
-			t.Name == "string.Builder" || t.Name == "string.Replacer"
+			t.Name == "string.Builder" || t.Name == "string.Replacer" || t.Name == "async.Task"
 	case types.Array:
 		return SlotArray(t)
 	}

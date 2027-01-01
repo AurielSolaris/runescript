@@ -12,6 +12,7 @@ import (
 const hostHeader = `%define RS_RUNTIME 1
 extern rs_init, rs_host, rs_pending, rs_make_fault, rs_uncaught, rs_trace_value
 extern rs_alloc_struct
+extern rs_async_finish
 `
 
 func (g *generator) emitNull(t *types.Type) {
@@ -214,6 +215,10 @@ func (g *generator) native(e *ir.CallNative) {
 		kind = 1 // std:string slice faults are RangeError.
 	}
 	site := g.faultFormatKind(diagnostics.RunNativeFailed, e.Site, message, kind)
+	if op >= abi.HostAsyncSpawn && op <= abi.HostAsyncAwait {
+		g.asyncCall(op, e, site)
+		return
+	}
 	if abi.UsesMatrix(op) {
 		g.host, g.matrix = true, true
 		for _, arg := range e.Args {

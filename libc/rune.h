@@ -5,6 +5,7 @@
 #include "format.h"
 #include "alloc.h"
 #include "buffer.h"
+#include "async.h"
 #if defined(_WIN32)
 #include "windows/io.h"
 #elif defined(__linux__)

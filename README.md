@@ -94,6 +94,9 @@ work. [Roadmap](docs/ROADMAP.md#v100-release-targets)
   [JSON](docs/guide/21-json.md) ·
   [CSV, matrices, and versions](docs/guide/22-csv-matrix-semver.md) ·
   [Time](docs/guide/27-std-time.md)
+- **Cooperative tasks.** `std:async` queues callbacks with `spawn` and
+  `after` and waits for them with `await`. Supported only in the Go VM
+  and Linux native x86 and x86-64 builds. [Async guide](docs/guide/56-std-async.md)
 - **HTTP and cryptography.** The Go VM provides an HTTP client and uses Go's
   standard library for random bytes, SHA-2, HMAC-SHA-256, and AES-GCM.
   Linux NASM builds use the system OpenSSL `libcrypto` for cryptography.

@@ -134,6 +134,10 @@ comparator. Sets support membership and append. Native I/O includes
 command-line arguments and byte streams. Selected string and JSON
 operations include `string.cut`, builders, and replacers.
 
+[`std:async`](56-std-async.md) supports cooperative tasks on both Linux
+native architectures, x86 and x86-64. Callbacks execute on the program
+thread while awaiting a task or after `main` returns successfully.
+
 [`std:crypto`](50-std-crypto.md) uses the system OpenSSL library for random
 bytes and text, SHA-2, HMAC-SHA-256, and AES-GCM. Compiling a program that calls
 it requires the OpenSSL 3 or later development library for the selected CPU
