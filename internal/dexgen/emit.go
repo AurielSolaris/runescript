@@ -145,6 +145,9 @@ func desc(t *types.Type) string {
 		if t == stdlib.AndroidTask {
 			return runnableDesc
 		}
+		if t == stdlib.AndroidFont {
+			return typefaceDesc
+		}
 		if t == stdlib.ArchiveEntry {
 			return objectArray
 		}

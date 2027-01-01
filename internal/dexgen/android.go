@@ -29,6 +29,7 @@ type androidProgram struct {
 	activity, screen, routes, history *fieldRef
 	show, back, click                 *methodRef
 	input, updateKeyed, assetText     *methodRef
+	loadFont                          *methodRef
 	content, taskHandler              *fieldRef
 	lifecycle                         map[string]*fieldRef
 	usesInput, usesLifecycle          bool
@@ -491,6 +492,12 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		c.emit(0x4082)
 		c.move(f, word(0))
 		c.call(invokeVirtual, textViewDesc, "setTextSize", "V", []string{"F"}, ref(c.androidTextView(args[0])), word(f))
+		return args[0]
+	case "loadFont":
+		return c.invoke(invokeStatic, c.b.androidFontMethod(), at(0))
+	case "font":
+		c.nonnull(args[1])
+		c.call(invokeVirtual, textViewDesc, "setTypeface", "V", []string{typefaceDesc}, ref(c.androidTextView(args[0])), at(1))
 		return args[0]
 	case "padding":
 		dp := c.intValue(args[1])

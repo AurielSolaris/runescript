@@ -8,9 +8,12 @@ var AndroidView = types.NewOpaque("android.View")
 // AndroidTask identifies a queued Activity callback.
 var AndroidTask = types.NewOpaque("android.Task")
 
+// AndroidFont is a reusable native typeface loaded from an APK asset.
+var AndroidFont = types.NewOpaque("android.Font")
+
 func init() {
 	p := &Package{Path: "rune:android", Qualifier: "android", NativeOnly: true, NoJavaScript: true,
-		Types: map[string]*types.Type{"View": AndroidView, "Task": AndroidTask}}
+		Types: map[string]*types.Type{"View": AndroidView, "Task": AndroidTask, "Font": AndroidFont}}
 	view, text, integer, boolean, void := AndroidView, types.StringT, types.Int, types.BoolT, types.VoidT
 	callback := types.NewFunc(nil, void)
 	factory := types.NewFunc(nil, view)
@@ -27,6 +30,7 @@ func init() {
 		fn("onInput", view, nil, view, types.NewFunc([]*types.Type{text}, void)),
 		fn("background", view, nil, view, integer), fn("foreground", view, nil, view, integer),
 		fn("fontSize", view, nil, view, integer), fn("padding", view, nil, view, integer),
+		fn("loadFont", AndroidFont, nil, text), fn("font", view, nil, view, AndroidFont),
 		fn("render", void, nil, view), fn("route", void, nil, text, factory),
 		fn("navigate", void, nil, text), fn("back", boolean, nil), fn("currentRoute", text, nil),
 		fn("get", text, nil, text, text), fn("put", void, nil, text, text), fn("remove", void, nil, text),

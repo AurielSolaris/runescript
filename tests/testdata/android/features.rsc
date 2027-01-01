@@ -55,12 +55,42 @@ private void verifyDatabase() {
     }
 }
 
-private android.View screen(android.View rows) {
+private android.Font loadFixtureFont() {
+    android.Font face = android.loadFont("fixture");
+    try {
+        android.Font absent = android.loadFont("missing");
+        android.render(android.font(android.text("missing"), absent));
+        throw new Error("missing font succeeded");
+    } catch (ArgumentError e) {
+        if (e.errorID != 4) { throw e; }
+    }
+    try {
+        android.Font invalid = android.loadFont("invalid");
+        android.render(android.font(android.text("invalid"), invalid));
+        throw new Error("invalid font succeeded");
+    } catch (ArgumentError e) {
+        if (e.errorID != 4) { throw e; }
+    }
+    try {
+        android.View invalid = android.font(android.column([]), face);
+        android.render(invalid);
+        throw new Error("container accepted a font");
+    } catch (TypeError e) {
+        if (e.errorID != 13) { throw e; }
+    }
+    if (android.sdkVersion() >= 26) {
+        face = android.loadFont("test_family");
+    }
+    return face;
+}
+
+private android.View screen(android.View rows, android.Font face) {
     string title = android.resourceString("feature_title", "missing");
+    android.View heading = android.font(android.text(title), face);
     template {
         <Scroll>
             <Column>
-                <Text>{{ title }}</Text>
+                {{ heading }}
                 {{ rows }}
             </Column>
         </Scroll>
@@ -106,7 +136,10 @@ protected int main() {
     if (Rows.made != 4 || android.readText(Rows.first) != "a") {
         throw new Error("removed View was reused");
     }
-    android.render(screen(rows));
+    android.Font face = loadFixtureFont();
+    android.View editor = android.font(Rows.first, face);
+    if (android.readText(editor) != "a") { throw new Error("font changed editor text"); }
+    android.render(screen(rows, face));
     android.log(android.assetText("marker.txt"));
     return 0;
 }

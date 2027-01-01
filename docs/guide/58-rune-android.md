@@ -116,6 +116,25 @@ Padding uses dp and text size uses sp. Legacy `px` spellings map to the
 corresponding logical Android units. The compiler reports unsupported
 selectors and properties.
 
+## Bundled fonts
+
+Put a TTF or OTF file under `res/font/` and pass the `res` directory to
+`build --target apk --android-res`. AAPT2 records the font in the APK's
+`resources.arsc` table and packages the file under `res/font/`. Pass its resource name without an extension
+to `android.loadFont`. Load a face once and reuse the returned
+`android.Font` across text views, buttons, and text fields.
+
+```runescript
+android.Font body = android.loadFont("body_regular");
+android.View title = android.font(android.text("Welcome"), body);
+```
+
+`android.font` returns the same View so it can be interpolated in a
+template or composed with other View modifiers. A missing or unreadable
+font resource raises `ArgumentError`. Applying a font to a non-text View
+raises `TypeError`. Individual font files work starting at API 23.
+XML font families use platform font loading and require API 26 or newer.
+
 ## Routes, lifecycle and storage
 
 | API | Behavior |

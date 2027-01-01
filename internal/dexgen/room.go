@@ -75,7 +75,7 @@ func (b *program) roomMethod(name string) *methodRef {
 		output = c.queryRoom()
 	case "transaction":
 		c.call(invokeVirtual, databaseDesc, "beginTransaction", "V", nil, ref(8))
-		c.roomFinally(func() {
+		c.finallyDo(func() {
 			c.dispatchedValue(9, types.NewFunc(nil, types.VoidT), nil)
 			c.call(invokeVirtual, databaseDesc, "setTransactionSuccessful", "V", nil, ref(8))
 		}, func() { c.call(invokeVirtual, databaseDesc, "endTransaction", "V", nil, ref(8)) })
@@ -114,7 +114,7 @@ func (c *compiler) queryRoom() register {
 	args := c.cast(c.call(invokeVirtual, listDesc, "toArray", objectArray, []string{objectArray}, ref(10), ref(strings)), stringArray)
 	cursor := c.call(invokeVirtual, databaseDesc, "rawQuery", cursorDesc, []string{stringDesc, stringArray}, ref(8), ref(9), ref(args))
 	rows := c.plainObject(listDesc)
-	c.roomFinally(func() {
+	c.finallyDo(func() {
 		count := c.call(invokeInterface, cursorDesc, "getColumnCount", "I", nil, ref(cursor))
 		next, done := &label{}, &label{}
 		c.mark(next)
@@ -138,7 +138,7 @@ func (c *compiler) queryRoom() register {
 
 // Release an already acquired resource on all exits without replacing a
 // pending exception if cleanup fails.
-func (c *compiler) roomFinally(work, cleanup func()) {
+func (c *compiler) finallyDo(work, cleanup func()) {
 	start := c.pc()
 	work()
 	end := c.pc()
