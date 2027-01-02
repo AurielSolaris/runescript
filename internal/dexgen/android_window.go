@@ -71,3 +71,26 @@ func (b *program) emitAndroidInsetsListener() {
 	apply.ret(insetsDesc, 10)
 	apply.finish()
 }
+
+func (c *compiler) androidSystemBars(color, lightIcons register) {
+	const windowDesc = "Landroid/view/Window;"
+	window := c.call(invokeVirtual, activityDesc, "getWindow", windowDesc, nil, ref(c.staticGet(c.b.android.activity)))
+	decor := c.call(invokeVirtual, windowDesc, "getDecorView", viewDesc, nil, ref(window))
+	tint := c.intValue(color)
+	root := c.staticGet(c.b.androidContentField())
+	noRoot := &label{}
+	c.ifZero(0x38, root, noRoot)
+	c.call(invokeVirtual, viewDesc, "setBackgroundColor", "V", []string{"I"}, ref(root), word(tint))
+	c.mark(noRoot)
+	c.call(invokeVirtual, windowDesc, "setStatusBarColor", "V", []string{"I"}, ref(window), word(tint))
+	c.call(invokeVirtual, windowDesc, "setNavigationBarColor", "V", []string{"I"}, ref(window), word(tint))
+	flags := c.call(invokeVirtual, viewDesc, "getSystemUiVisibility", "I", nil, ref(decor))
+	mask := c.const32(0x2010) // LIGHT_STATUS_BAR | LIGHT_NAVIGATION_BAR
+	updated := c.take(1)
+	c.move(updated, word(c.intBinary(0x95, flags, c.const32(^int32(0x2010)))))
+	apply := &label{}
+	c.ifZero(0x39, c.androidBool(lightIcons), apply)
+	c.move(updated, word(c.intBinary(0x96, updated, mask)))
+	c.mark(apply)
+	c.call(invokeVirtual, viewDesc, "setSystemUiVisibility", "V", []string{"I"}, ref(decor), word(updated))
+}

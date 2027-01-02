@@ -88,3 +88,50 @@ func (c *compiler) androidScrollEnd(view register) {
 		ref(scroll), word(c.const32(0)), word(end))
 	c.mark(done)
 }
+
+func (c *compiler) androidPixelInt(dp register) register {
+	return c.call(invokeStatic, "Ljava/lang/Math;", "round", "I", []string{"F"}, word(c.androidPixels(dp)))
+}
+
+func (c *compiler) androidBool(value register) register {
+	c.nonnull(value)
+	return c.call(invokeVirtual, boolDesc, "booleanValue", "Z", nil, ref(value))
+}
+
+func (c *compiler) androidClick(view, callback register) {
+	c.b.android.usesClicks = true
+	c.nonnull(callback)
+	handle := c.new(listenerDesc)
+	c.call(invokeDirect, listenerDesc, "<init>", "V", []string{objectArray}, ref(handle), ref(callback))
+	c.call(invokeVirtual, viewDesc, "setOnClickListener", "V", []string{clickInterface}, ref(view), ref(handle))
+}
+
+func (c *compiler) androidGravity(view, gravity register) {
+	text, done := &label{}, &label{}
+	c.move(7, ref(view))
+	c.emit(0x7020) // instance-of v0, v7
+	c.index(c.d.typ(linearDesc), false)
+	c.ifZero(0x38, 0, text)
+	container := c.take(1)
+	c.move(container, ref(view))
+	c.call(invokeVirtual, linearDesc, "setGravity", "V", []string{"I"}, ref(c.cast(container, linearDesc)), word(c.intValue(gravity)))
+	c.jump(done)
+	c.mark(text)
+	c.call(invokeVirtual, textViewDesc, "setGravity", "V", []string{"I"}, ref(c.androidTextView(view)), word(c.intValue(gravity)))
+	c.mark(done)
+}
+
+func (c *compiler) androidGradient(view, top, bottom register) {
+	const gradient = "Landroid/graphics/drawable/GradientDrawable;"
+	const orientation = "Landroid/graphics/drawable/GradientDrawable$Orientation;"
+	colors := c.array("[I", c.const32(2))
+	for i, color := range []register{top, bottom} {
+		value := c.intValue(color)
+		index := c.const32(int32(i))
+		c.emit(0x4b|uint16(value)<<8, uint16(colors)|uint16(index)<<8) // aput
+	}
+	order := c.staticGet(c.d.field(orientation, "TOP_BOTTOM", orientation))
+	drawable := c.new(gradient)
+	c.call(invokeDirect, gradient, "<init>", "V", []string{orientation, "[I"}, ref(drawable), ref(order), ref(colors))
+	c.call(invokeVirtual, viewDesc, "setBackground", "V", []string{drawableDesc}, ref(view), ref(drawable))
+}

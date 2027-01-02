@@ -410,7 +410,7 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		return view
 	case "scrollEnd":
 		c.androidScrollEnd(args[0])
-	case "fillHeight", "fillWidth", "weightWidth":
+	case "fillHeight", "fillWidth", "weightWidth", "wrapWidth":
 		c.nonnull(args[0])
 		const layoutParams = "Landroid/widget/LinearLayout$LayoutParams;"
 		params := c.new(layoutParams)
@@ -419,6 +419,8 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 			height, weight = -2, 0
 		} else if name == "weightWidth" {
 			width, height = 0, -2
+		} else if name == "wrapWidth" {
+			width, height, weight = -2, -2, 0
 		}
 		c.call(invokeDirect, layoutParams, "<init>", "V", []string{"I", "I", "F"},
 			ref(params), word(c.const32(width)), word(c.const32(height)), word(c.const32(weight)))
@@ -444,10 +446,7 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		view := c.androidWidget(t)
 		c.call(invokeVirtual, textViewDesc, "setText", "V", []string{charSequence}, ref(view), at(0))
 		if name == "button" {
-			a.usesClicks = true
-			handle := c.new(listenerDesc)
-			c.call(invokeDirect, listenerDesc, "<init>", "V", []string{objectArray}, ref(handle), at(1))
-			c.call(invokeVirtual, viewDesc, "setOnClickListener", "V", []string{clickInterface}, ref(view), ref(handle))
+			c.androidClick(view, args[1])
 		}
 		return view
 	case "writeText":
@@ -528,6 +527,9 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 	case "background":
 		c.call(invokeVirtual, viewDesc, "setBackgroundColor", "V", []string{"I"}, at(0), word(c.intValue(args[1])))
 		return args[0]
+	case "gradientBackground":
+		c.androidGradient(args[0], args[1], args[2])
+		return args[0]
 	case "roundedBackground":
 		c.androidRounded(args[0], args[1], args[2], args[3])
 		return args[0]
@@ -547,24 +549,47 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		c.nonnull(args[1])
 		c.call(invokeVirtual, textViewDesc, "setTypeface", "V", []string{typefaceDesc}, ref(c.androidTextView(args[0])), at(1))
 		return args[0]
-	case "padding":
-		dp := c.intValue(args[1])
-		res := c.call(invokeVirtual, activityDesc, "getResources", "Landroid/content/res/Resources;", nil, ref(c.staticGet(a.activity)))
-		metrics := c.call(invokeVirtual, "Landroid/content/res/Resources;", "getDisplayMetrics", "Landroid/util/DisplayMetrics;", nil, ref(res))
-		density := c.d.field("Landroid/util/DisplayMetrics;", "density", "F")
-		c.move(5, ref(metrics))
-		c.emit(0x5052)
-		c.index(&density.symbol, false)
-		d := c.take(1)
-		c.move(d, word(0))
-		c.move(4, word(dp))
-		c.emit(0x4082)
-		f := c.take(1)
-		c.move(f, word(0))
-		c.emit(0xa8|uint16(f)<<8, uint16(f)|uint16(d)<<8)
-		px := c.call(invokeStatic, "Ljava/lang/Math;", "round", "I", []string{"F"}, word(f))
-		c.call(invokeVirtual, viewDesc, "setPadding", "V", []string{"I", "I", "I", "I"}, at(0), word(px), word(px), word(px), word(px))
+	case "padding", "paddingEdges":
+		padding := []operand{at(0)}
+		if name == "padding" {
+			px := word(c.androidPixelInt(args[1]))
+			padding = append(padding, px, px, px, px)
+		} else {
+			for _, edge := range args[1:] {
+				padding = append(padding, word(c.androidPixelInt(edge)))
+			}
+		}
+		c.call(invokeVirtual, viewDesc, "setPadding", "V", []string{"I", "I", "I", "I"}, padding...)
 		return args[0]
+	case "minSize":
+		c.call(invokeVirtual, viewDesc, "setMinimumWidth", "V", []string{"I"}, at(0), word(c.androidPixelInt(args[1])))
+		c.call(invokeVirtual, viewDesc, "setMinimumHeight", "V", []string{"I"}, at(0), word(c.androidPixelInt(args[2])))
+		return args[0]
+	case "maxTextWidth":
+		c.call(invokeVirtual, textViewDesc, "setMaxWidth", "V", []string{"I"}, ref(c.androidTextView(args[0])), word(c.androidPixelInt(args[1])))
+		return args[0]
+	case "hintColor":
+		c.call(invokeVirtual, textViewDesc, "setHintTextColor", "V", []string{"I"}, ref(c.androidTextView(args[0])), word(c.intValue(args[1])))
+		return args[0]
+	case "allCaps":
+		c.call(invokeVirtual, textViewDesc, "setAllCaps", "V", []string{"Z"}, ref(c.androidTextView(args[0])), word(c.androidBool(args[1])))
+		return args[0]
+	case "onClick":
+		c.call(invokeVirtual, viewDesc, "setContentDescription", "V", []string{charSequence}, at(0), at(1))
+		c.androidClick(args[0], args[2])
+		return args[0]
+	case "gravity":
+		c.androidGravity(args[0], args[1])
+		return args[0]
+	case "visible":
+		visibility := c.const32(0)
+		show := &label{}
+		c.ifZero(0x39, c.androidBool(args[1]), show)
+		c.move(visibility, word(c.const32(8)))
+		c.mark(show)
+		c.call(invokeVirtual, viewDesc, "setVisibility", "V", []string{"I"}, at(0), word(visibility))
+	case "systemBars":
+		c.androidSystemBars(args[0], args[1])
 	default:
 		unsupported(n.Site, "unknown Android operation %s", name)
 	}

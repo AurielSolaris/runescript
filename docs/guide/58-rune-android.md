@@ -158,9 +158,17 @@ XML font families use platform font loading and require API 26 or newer.
 
 | Call | Behavior |
 | --- | --- |
-| `fillWidth(view)`, `weightWidth(view)` | Fill the available width or share the free width in a horizontal layout. |
+| `fillWidth(view)`, `weightWidth(view)`, `wrapWidth(view)` | Fill the available width, share free space in a horizontal layout, or fit the content. |
+| `minSize(view, width, height)`, `maxTextWidth(view, width)` | Set minimum View dimensions or limit a TextView's width in dp. |
+| `paddingEdges(view, left, top, right, bottom)` | Set padding independently on each edge in dp. |
+| `gravity(view, flags)` | Apply Android gravity flags to a row, column or text View. For example, 17 centers content and 5 aligns it to the right. |
+| `visible(view, shows)` | Show a View or hide it and remove it from layout. |
+| `onClick(view, description, callback)` | Give a View a click action and an accessibility description. |
 | `roundedBackground(view, fill, stroke, radius)` | Apply a rounded background with a fill, border color and radius in dp. |
-| `hint(editor, text)` | Set the placeholder for an empty text editor. |
+| `gradientBackground(view, top, bottom)` | Apply a top-to-bottom background using two ARGB colors. |
+| `systemBars(color, lightIcons)` | Set the system bar background and icon appearance for the current Activity. On edge-to-edge Android versions the color paints the Activity inset areas. |
+| `hint(editor, text)`, `hintColor(editor, color)` | Set the placeholder and its ARGB color. |
+| `allCaps(view, enabled)` | Enable or disable automatic uppercasing on a native text View. |
 | `imageResource(name, description, size)` | Create a square image View from a packaged drawable, with an accessibility description and size in dp. |
 | `root(name)`, `refresh()` | Navigate with an empty Back stack or rebuild the current route. |
 | `scrollEnd(view)`, `copyText(text)` | Scroll a scroll View to the bottom or copy plain text to the system clipboard. |
