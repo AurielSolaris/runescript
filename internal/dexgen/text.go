@@ -128,6 +128,11 @@ func (c *compiler) native(n *ir.CallNative) register {
 	if n.Func.Package == "http" {
 		return c.androidHTTPCall(n)
 	}
+	if n.Func.Package == "fs" && n.Func.Name == "exists" && c.b.android != nil {
+		path := c.val(n.Args[0])
+		c.pos(n.Site)
+		return c.invoke(invokeStatic, c.b.androidFSExists(), ref(path))
+	}
 	if n.Func.Package != "string" {
 		unsupported(n.Site, "standard library function %s.%s", n.Func.Package, n.Func.Name)
 	}

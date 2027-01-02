@@ -164,12 +164,12 @@ XML font families use platform font loading and require API 26 or newer.
 | `imageResource(name, description, size)` | Create a square image View from a packaged drawable, with an accessibility description and size in dp. |
 | `root(name)`, `refresh()` | Navigate with an empty Back stack or rebuild the current route. |
 | `scrollEnd(view)`, `copyText(text)` | Scroll a scroll View to the bottom or copy plain text to the system clipboard. |
-| `pathExists(path)` | Check a filesystem path accessible to the app. |
 | `pickFolder(callback)` | Open Android's folder picker. The Activity-scoped callback receives a content URI or `string.null` when cancelled. |
 | `openDocumentFd(folder, name)` | Open a direct child of the picked folder for reading. The caller owns the returned file descriptor. A negative result indicates failure. |
 | `closeDocumentFd(fd)` | Close a descriptor obtained with `openDocumentFd`. Duplicate it first if a native worker needs its own lifetime. |
 
-For HTTP and HTTPS on Android, use [`std:http`](49-std-http.md).
+For HTTP and HTTPS on Android, use [`std:http`](49-std-http.md). For a
+filesystem path, use `std:fs.exists`.
 
 The generated Activity uses a title-bar-free theme. On Android 15 and newer,
 it pads the view host for system bars, display cutouts, and the software

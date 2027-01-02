@@ -32,7 +32,7 @@ type androidProgram struct {
 	loadFont                          *methodRef
 	content, taskHandler              *fieldRef
 	folderCallback                    *fieldRef
-	documentFd                        *methodRef
+	documentFd, fsExists              *methodRef
 	httpRequest, httpInit             *methodRef
 	lifecycle                         map[string]*fieldRef
 	usesInput, usesLifecycle          bool
@@ -515,11 +515,6 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 	case "filesDir":
 		dir := c.call(invokeVirtual, contextDesc, "getFilesDir", fileDesc, nil, ref(c.staticGet(a.activity)))
 		return c.call(invokeVirtual, fileDesc, "getAbsolutePath", stringDesc, nil, ref(dir))
-	case "pathExists":
-		c.nonnull(args[0])
-		file := c.new(fileDesc)
-		c.call(invokeDirect, fileDesc, "<init>", "V", []string{stringDesc}, ref(file), at(0))
-		return c.boxBool(c.call(invokeVirtual, fileDesc, "exists", "Z", nil, ref(file)))
 	case "after":
 		return c.androidAfter(args[0], args[1])
 	case "cancelTask":

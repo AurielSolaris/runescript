@@ -38,7 +38,6 @@ func init() {
 		fn("render", void, nil, view), fn("route", void, nil, text, factory),
 		fn("navigate", void, nil, text), fn("back", boolean, nil), fn("currentRoute", text, nil),
 		fn("refresh", void, nil), fn("root", void, nil, text), fn("copyText", void, nil, text),
-		fn("pathExists", boolean, nil, text),
 		fn("pickFolder", void, nil, types.NewFunc([]*types.Type{text}, void)),
 		fn("openDocumentFd", integer, nil, text, text), fn("closeDocumentFd", void, nil, integer),
 		fn("get", text, nil, text, text), fn("put", void, nil, text, text), fn("remove", void, nil, text),
