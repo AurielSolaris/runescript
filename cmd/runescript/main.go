@@ -576,6 +576,7 @@ func build(args []string, stdout, stderr io.Writer) int {
 		emit := func(p *ir.Program) (dexgen.APKImage, error) { return dexgen.EmitAPK(p, *androidDEXLimit) }
 		return buildMachine(in, "APK", emit, func(image dexgen.APKImage) error {
 			android.JNISymbols = image.JNISymbols
+			android.Internet = image.Internet
 			return androidbuild.Build(image.DEX, *out, android)
 		}, stderr)
 	}

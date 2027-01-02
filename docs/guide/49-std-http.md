@@ -1,6 +1,6 @@
 # HTTP requests with `std:http`
 
-`std:http` wraps Go's [`net/http` client](https://pkg.go.dev/net/http#Client).
+`std:http` provides HTTP and HTTPS on the Go VM and Android APK targets.
 `get` and `request` buffer the response before returning. Use `open` for
 responses you want to consume in chunks.
 
@@ -44,15 +44,29 @@ http.Response response = http.request(
     "POST", url, [["Content-Type", "application/json"]], "{\"count\":1}");
 ```
 
-Requests use Go's default redirect and TLS behavior, with a 30-second total
-timeout and a 16 MiB response body limit. Statuses such as 404 and 500 are
+The Go VM uses its default redirect and TLS behavior and a 30-second total
+timeout. Buffered requests have a 16 MiB response body limit on both targets. Statuses such as 404 and 500 are
 ordinary responses. Invalid requests, transport failures, and oversized bodies
 throw catchable errors.
 
 Browser-hosted Go VM builds are subject to the browser's networking rules.
-Calls require the Go VM. JavaScript and web builds report
+JavaScript and web builds report
 [`ASX-TARGET-005`](08-diagnostics.md#use-errors), and NASM does
 not implement this package.
+
+## Asynchronous requests in Android apps
+
+`http.start(method, url, headers, body)` accepts a string body and starts a
+buffered request on a background thread on Android or a goroutine in the Go
+VM. It returns an `http.Pending`. Call `http.poll(pending)` to read the result.
+It returns a null response while the request is running, returns the response
+once ready, or throws a request error.
+
+From an Android Activity, use `start` and schedule polling with
+`android.after`. Android rejects synchronous `get` and `request` calls on the
+main thread. The APK builder declares `android.permission.INTERNET` when the
+emitted program uses a request. Android uses platform TLS and redirect policy,
+with 30-second connection and read timeouts. Use HTTPS for app requests.
 
 ## Streaming responses
 

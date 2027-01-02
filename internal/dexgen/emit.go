@@ -64,6 +64,7 @@ func Emit(p *ir.Program) ([]byte, error) {
 type APKImage struct {
 	DEX        [][]byte
 	JNISymbols []string
+	Internet   bool
 }
 
 func EmitAPK(p *ir.Program, poolLimit int) (APKImage, error) {
@@ -107,7 +108,7 @@ func emit(p *ir.Program, apk bool, poolLimit int) (data APKImage, err error) {
 	if apk {
 		b.androidLauncher()
 		images, err := b.d.writeAPK(b.class, poolLimit)
-		return APKImage{DEX: images, JNISymbols: b.jniSymbols()}, err
+		return APKImage{DEX: images, JNISymbols: b.jniSymbols(), Internet: b.android.httpRequest != nil}, err
 	}
 	image, err := b.d.write()
 	if err != nil {
@@ -147,6 +148,12 @@ func desc(t *types.Type) string {
 		}
 		if t == stdlib.AndroidFont {
 			return typefaceDesc
+		}
+		if t == stdlib.HTTPResponse {
+			return objectArray
+		}
+		if t == stdlib.HTTPPending {
+			return httpReference
 		}
 		if t == stdlib.ArchiveEntry {
 			return objectArray

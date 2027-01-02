@@ -46,6 +46,8 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 						args[i] = &fileReader{path: "closed"}
 					case "http.Response":
 						args[i] = &httpResponse{}
+					case HTTPPending.Name:
+						args[i] = &httpPending{result: &httpCompletion{response: &httpResponse{}}}
 					case "http.StreamOptions":
 						args[i] = &httpStreamOptions{}
 					case "http.StreamResponse":
@@ -116,6 +118,8 @@ func TestSignaturesMatchImplementations(t *testing.T) {
 					_, ok = out.(*fileReader)
 				case "http.Response":
 					_, ok = out.(*httpResponse)
+				case HTTPPending.Name:
+					_, ok = out.(*httpPending)
 				case "http.StreamOptions":
 					_, ok = out.(*httpStreamOptions)
 				case "http.StreamResponse":

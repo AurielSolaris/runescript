@@ -31,6 +31,9 @@ type androidProgram struct {
 	input, updateKeyed, assetText     *methodRef
 	loadFont                          *methodRef
 	content, taskHandler              *fieldRef
+	folderCallback                    *fieldRef
+	documentFd                        *methodRef
+	httpRequest, httpInit             *methodRef
 	lifecycle                         map[string]*fieldRef
 	usesInput, usesLifecycle          bool
 	usesClicks, usesRoutes            bool
@@ -85,6 +88,9 @@ func (b *program) androidMethod(class *class, name, result string, flags uint32,
 func (b *program) androidLauncher() {
 	a := b.android
 	activity := b.d.addClass(launcherDesc, activityDesc)
+	if a.folderCallback != nil {
+		b.androidFolderResult(activity)
+	}
 	if a.taskHandler != nil {
 		activity.fields = append(activity.fields, &field{a.taskHandler, 0})
 	}
@@ -137,6 +143,9 @@ func (b *program) androidLauncher() {
 	other := &label{}
 	destroy.ifPair(0x33, ref(8), ref(destroy.staticGet(a.activity)), other)
 	destroy.androidLifecycle("onDestroy")
+	if a.folderCallback != nil {
+		destroy.staticSet(a.folderCallback, destroy.const32(0))
+	}
 	for _, name := range []string{"onResume", "onPause", "onDestroy"} {
 		if f := a.lifecycle[name]; f != nil {
 			destroy.staticSet(f, destroy.const32(0))
@@ -399,12 +408,20 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		c.nonnull(args[0])
 		c.call(invokeVirtual, groupDesc, "addView", "V", []string{viewDesc}, ref(view), at(0))
 		return view
-	case "fillHeight":
+	case "scrollEnd":
+		c.androidScrollEnd(args[0])
+	case "fillHeight", "fillWidth", "weightWidth":
 		c.nonnull(args[0])
 		const layoutParams = "Landroid/widget/LinearLayout$LayoutParams;"
 		params := c.new(layoutParams)
+		width, height, weight := int32(-1), int32(0), int32(0x3f800000)
+		if name == "fillWidth" {
+			height, weight = -2, 0
+		} else if name == "weightWidth" {
+			width, height = 0, -2
+		}
 		c.call(invokeDirect, layoutParams, "<init>", "V", []string{"I", "I", "F"},
-			ref(params), word(c.const32(-1)), word(c.const32(0)), word(c.const32(0x3f800000)))
+			ref(params), word(c.const32(width)), word(c.const32(height)), word(c.const32(weight)))
 		c.call(invokeVirtual, viewDesc, "setLayoutParams", "V", []string{"Landroid/view/ViewGroup$LayoutParams;"},
 			at(0), ref(params))
 		return args[0]
@@ -437,6 +454,11 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		c.call(invokeVirtual, textViewDesc, "setText", "V", []string{charSequence}, ref(c.androidTextView(args[0])), at(1))
 	case "readText":
 		return c.objectString(c.call(invokeVirtual, textViewDesc, "getText", charSequence, nil, ref(c.androidTextView(args[0]))))
+	case "hint":
+		c.call(invokeVirtual, textViewDesc, "setHint", "V", []string{charSequence}, ref(c.androidTextView(args[0])), at(1))
+		return args[0]
+	case "imageResource":
+		return c.androidImage(args[0], args[1], args[2])
 	case "onInput":
 		a.usesInput = true
 		view := c.androidTextView(args[0])
@@ -466,6 +488,26 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		return c.boxBool(c.invoke(invokeStatic, a.back))
 	case "currentRoute":
 		return c.staticGet(a.screen)
+	case "refresh":
+		a.usesRoutes = true
+		route := c.staticGet(a.screen)
+		done := &label{}
+		c.ifZero(0x38, route, done)
+		c.invoke(invokeStatic, a.show, ref(route), word(c.const32(0)))
+		c.mark(done)
+	case "root":
+		a.usesRoutes = true
+		c.call(invokeVirtual, listDesc, "clear", "V", nil, ref(c.staticGet(a.history)))
+		c.invoke(invokeStatic, a.show, at(0), word(c.const32(0)))
+	case "copyText":
+		c.androidCopyText(args[0])
+	case "pickFolder":
+		c.androidPickFolder(args[0])
+	case "openDocumentFd":
+		return c.boxInt(c.invoke(invokeStatic, c.b.androidDocumentFdMethod(), at(0), at(1)))
+	case "closeDocumentFd":
+		fd := c.call(invokeStatic, parcelFdDesc, "adoptFd", parcelFdDesc, []string{"I"}, word(c.intValue(args[0])))
+		c.call(invokeVirtual, parcelFdDesc, "close", "V", nil, ref(fd))
 	case "get":
 		return c.call(invokeInterface, preferencesDesc, "getString", stringDesc, []string{stringDesc, stringDesc}, ref(c.androidPrefs()), at(0), at(1))
 	case "put", "remove":
@@ -473,6 +515,11 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 	case "filesDir":
 		dir := c.call(invokeVirtual, contextDesc, "getFilesDir", fileDesc, nil, ref(c.staticGet(a.activity)))
 		return c.call(invokeVirtual, fileDesc, "getAbsolutePath", stringDesc, nil, ref(dir))
+	case "pathExists":
+		c.nonnull(args[0])
+		file := c.new(fileDesc)
+		c.call(invokeDirect, fileDesc, "<init>", "V", []string{stringDesc}, ref(file), at(0))
+		return c.boxBool(c.call(invokeVirtual, fileDesc, "exists", "Z", nil, ref(file)))
 	case "after":
 		return c.androidAfter(args[0], args[1])
 	case "cancelTask":
@@ -485,6 +532,9 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		c.call(invokeVirtual, activityDesc, "finish", "V", nil, ref(c.staticGet(a.activity)))
 	case "background":
 		c.call(invokeVirtual, viewDesc, "setBackgroundColor", "V", []string{"I"}, at(0), word(c.intValue(args[1])))
+		return args[0]
+	case "roundedBackground":
+		c.androidRounded(args[0], args[1], args[2], args[3])
 		return args[0]
 	case "foreground":
 		c.call(invokeVirtual, textViewDesc, "setTextColor", "V", []string{"I"}, ref(c.androidTextView(args[0])), word(c.intValue(args[1])))

@@ -24,6 +24,7 @@ type Options struct {
 	VersionCode                                                uint
 	NDK, JNIABIs                                               string
 	JNISources, JNISymbols                                     []string
+	Internet                                                   bool
 }
 
 var appID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
@@ -107,12 +108,16 @@ func Build(dex [][]byte, output string, opts Options) error {
 	if err := xml.EscapeText(&version, []byte(opts.VersionName)); err != nil {
 		return err
 	}
+	permissions := ""
+	if opts.Internet {
+		permissions = "\n<uses-permission android:name=\"android.permission.INTERNET\"/>"
+	}
 	manifest := fmt.Sprintf(`<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s" android:versionCode="%d" android:versionName="%s">
-<uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36"/>
+<uses-sdk android:minSdkVersion="23" android:targetSdkVersion="36"/>%s
 <application android:label="%s" android:debuggable="%t" android:allowBackup="false"%s>
 <activity android:name="%s" android:exported="true" android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:windowSoftInputMode="adjustResize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-</activity></application></manifest>`, opts.AppID, opts.VersionCode, version.String(), label.String(), !opts.Release, nativeAttributes, Launcher)
+</activity></application></manifest>`, opts.AppID, opts.VersionCode, version.String(), permissions, label.String(), !opts.Release, nativeAttributes, Launcher)
 	manifestPath := filepath.Join(work, "AndroidManifest.xml")
 	if err := os.WriteFile(manifestPath, []byte(manifest), 0o600); err != nil {
 		return err
