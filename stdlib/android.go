@@ -34,6 +34,7 @@ func init() {
 		fn("render", void, nil, view), fn("route", void, nil, text, factory),
 		fn("navigate", void, nil, text), fn("back", boolean, nil), fn("currentRoute", text, nil),
 		fn("get", text, nil, text, text), fn("put", void, nil, text, text), fn("remove", void, nil, text),
+		fn("filesDir", text, nil),
 		fn("after", AndroidTask, nil, integer, callback), fn("cancelTask", void, nil, AndroidTask),
 		fn("log", void, nil, text), fn("finish", void, nil),
 		fn("onResume", void, nil, callback), fn("onPause", void, nil, callback), fn("onDestroy", void, nil, callback),

@@ -470,6 +470,9 @@ func (c *compiler) androidCall(n *ir.CallNative) register {
 		return c.call(invokeInterface, preferencesDesc, "getString", stringDesc, []string{stringDesc, stringDesc}, ref(c.androidPrefs()), at(0), at(1))
 	case "put", "remove":
 		c.androidEdit(name, args)
+	case "filesDir":
+		dir := c.call(invokeVirtual, contextDesc, "getFilesDir", fileDesc, nil, ref(c.staticGet(a.activity)))
+		return c.call(invokeVirtual, fileDesc, "getAbsolutePath", stringDesc, nil, ref(dir))
 	case "after":
 		return c.androidAfter(args[0], args[1])
 	case "cancelTask":

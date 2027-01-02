@@ -146,6 +146,7 @@ XML font families use platform font loading and require API 26 or newer.
 | `currentRoute()` | Read the current route name, which can be `string.null` before navigation. |
 | `onResume(callback)`, `onPause(callback)`, `onDestroy(callback)` | Register a `void()` callback for the corresponding Activity event. Each registration replaces the callback for that event. |
 | `get(key, default)`, `put(key, value)`, `remove(key)` | Read or modify app-private string preferences. Writes persist across process restarts. |
+| `filesDir()` | Return the absolute path to the app's private persistent files directory. |
 | `resourceString(name, fallback)` | Look up a string packaged with `--android-res` by resource name, using Android's current configuration. Return the fallback for a missing ID. |
 | `assetText(path)` | Read an asset packaged with `--android-assets` as UTF-8 text, with a 1 MiB limit. Missing, oversized, or unreadable assets raise `ArgumentError`. |
 | `sdkVersion()` | Read the connected device's Android API level. |
